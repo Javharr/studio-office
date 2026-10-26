@@ -1,6 +1,6 @@
 """Передатчик Мак → облачный офис (Railway). Раз в 30 с отправляет состояние и новые картинки (листы превью, коллажи).
-  OFFICE_URL=https://….up.railway.app OFFICE_TOKEN=… python3 _office/pusher.py
-Обычно запускается сам при входе в систему (launchd, см. README). Настройки можно положить в _office/.env (OFFICE_URL=…, OFFICE_TOKEN=…)."""
+  OFFICE_URL=https://….up.railway.app OFFICE_TOKEN=… python3 ~/projects/office/pusher.py
+Обычно запускается сам при входе в систему (launchd, см. README). Настройки можно положить в ~/projects/office/.env (OFFICE_URL=…, OFFICE_TOKEN=…)."""
 import io, json, os, sys, threading, time, urllib.request
 from urllib.parse import parse_qs, urlparse, quote
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

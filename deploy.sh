@@ -1,6 +1,6 @@
 #!/bin/bash
 # Офис → GitHub (приватный репозиторий) → Railway (автодеплой из репозитория) → передатчик на Маке.
-# Запуск:  bash ~/projects/Videos/_office/deploy.sh
+# Запуск:  bash ~/projects/office/deploy.sh
 # Повторный запуск безопасен: что уже сделано — пропускается.
 set -e
 cd "$(dirname "$0")"

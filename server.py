@@ -1,16 +1,16 @@
 """Офис — сайт-панель студии: кто из сотрудников (чатов Claude / скриптов) чем занят, рендер на трёх машинах, ролики по этапам.
 Два режима:
-  локально (Мак):   python3 _office/server.py           → http://localhost:8770, данные собирает сам
+  локально (Мак):   python3 server.py           → http://localhost:8770, данные собирает сам
   облако (Railway): OFFICE_MODE=cloud python3 server.py  → данные присылает Мак (pusher.py) на /api/push
 Переменные облака: OFFICE_TOKEN — ключ передатчика (заголовок X-Office-Token); OFFICE_USER / OFFICE_PASS — вход на сайт (сессия в cookie на год).
-Только чтение: показывает состояние, ничего не запускает. Сотрудники-чаты отмечаются через  python3 _office/office.py …
+Только чтение: показывает состояние, ничего не запускает. Сотрудники-чаты отмечаются через  python3 office.py …
 """
 import json, os, re, subprocess, threading, time, glob, mimetypes, hmac
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-V = os.path.dirname(HERE)
+V = os.path.expanduser(os.environ.get('OFFICE_VIDEOS', '~/projects/Videos'))   # студия видео (отдел «Видео») — отдельный проект
 B = os.path.join(V, 'stickmen', '_build')
 DRAFTS = os.path.join(V, 'stickmen', 'drafts')
 FINAL = os.path.join(V, 'stickmen', 'final')

@@ -4,7 +4,7 @@
 Нужно: Claude Code на Маке вошёл в аккаунт (`claude` → /login). Лимиты тратятся с этого аккаунта."""
 import json, os, re, shutil, subprocess, threading, time
 
-HERE = os.path.dirname(os.path.abspath(__file__)); V = os.path.dirname(HERE)
+HERE = os.path.dirname(os.path.abspath(__file__)); V = os.path.expanduser(os.environ.get('OFFICE_VIDEOS', '~/projects/Videos'))
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
 NAMES = {'writer': 'Сценарист', 'voice': 'Озвучка', 'animator': 'Аниматор', 'editor': 'Монтажёр'}
 WHO = 'Сайт · Mac'

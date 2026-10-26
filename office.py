@@ -1,11 +1,11 @@
 """Отметиться в офисе (для чатов Claude и скриптов).
-  python3 _office/office.py work animator "сцена «Пицца»" --acc <email аккаунта Claude> --dev Mac
-  python3 _office/office.py wait animator "кадры-превью ждут OK" --acc … --dev …
-  python3 _office/office.py idle animator --acc … --dev …
+  python3 ~/projects/office/office.py work animator "сцена «Пицца»" --acc <email аккаунта Claude> --dev Mac
+  python3 ~/projects/office/office.py wait animator "кадры-превью ждут OK" --acc … --dev …
+  python3 ~/projects/office/office.py idle animator --acc … --dev …
 Столы: writer, voice, animator, editor (farm и boss офис считает сам).
 За одним столом может сидеть несколько чатов (разные аккаунты / устройства) — каждый отмечается своим --acc/--dev.
---acc: email аккаунта превращается в короткое имя по OFFICE_ACCOUNTS из _office/.env («почта=Имя,почта=Имя»), иначе — часть до @.
-С ПК/ноутбука: ssh mac 'python3 ~/projects/Videos/_office/office.py …'.
+--acc: email аккаунта превращается в короткое имя по OFFICE_ACCOUNTS из ~/projects/office/.env («почта=Имя,почта=Имя»), иначе — часть до @.
+С ПК/ноутбука: ssh mac 'python3 ~/projects/office/office.py …'.
 Через 40 мин без отметки чат считается ушедшим."""
 import json, os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); AG = os.path.join(HERE, 'agents.json')
