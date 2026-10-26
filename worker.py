@@ -16,7 +16,7 @@ DESK_RULES = {
     'voice': 'Голоса — в Google AI Studio через расширение Claude in Chrome (инструменты mcp__claude-in-chrome__*), как в _docs/05: '
              'новая вкладка aistudio.google.com/generate-speech, голоса мама Jori, сын Elio, бабушка Lumi, папа Rami, кот Sola, '
              'Style — подача по-английски; скачанный wav из ~/Все скачивания → stickmen/_build/voice_<имя>/, нарезка на реплики, '
-             'проверка Whisper (_shared/_tools/whisper_check.py), неудачные — заново. Свои вкладки закрой в конце. '
+             'проверка Whisper (_shared/_tools/whisper_check.py) и акцента (_shared/_tools/accent_check.py: p(ru) ≥ 0.85 на реплику), неудачные — заново. Свои вкладки закрой в конце. '
              'Итог — drafts/<ролик>/golosa.wav (все реплики подряд с паузой 0,4 с): по нему сайт видит, что озвучка готова. '
              'Если Chrome не отвечает (Мак спит/расширение отключено) — напиши владельцу.',
     'animator': 'Сцена, проверка пересечений, кадры-превью (лист — drafts/<ролик>/preview_sheet.png), после OK — черновик/рендер через vrender.',
