@@ -85,6 +85,13 @@
   .feedline span { background: rgba(18, 19, 28, .86); color: #fff; font-size: clamp(11px, 2.4vw, 13px); padding: 6px 10px; border-radius: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .feedline span:empty { display: none; }
   .feedline b { color: #ffd27a; font-weight: 600; }
+  .who { position: absolute; transform: translate(-50%, 0); pointer-events: none; white-space: nowrap; z-index: 1;
+         font: 600 clamp(8.5px, 2.1vw, 11.5px)/1.25 var(--sans); color: #fff; background: rgba(18, 19, 28, .8); padding: 1px 6px; border-radius: 5px; }
+  .think { position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 27%; z-index: 2;
+           font: 500 clamp(8.5px, 2.1vw, 11.5px)/1.3 var(--sans); color: #151517; background: #fff; padding: 2px 7px; border-radius: 9px; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+  .think.wait { background: #e5373f; color: #fff; }
+  .think.walk { background: #ffcf4a; color: #2a1e00; z-index: 3; }
+  .think:empty, .who:empty { display: none; }
   .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; color: var(--dim); font-size: 12px; }
   .legend span { display: inline-flex; gap: 6px; align-items: center; }
 
@@ -178,7 +185,7 @@
     <div class="kpis" id="kpis"></div>
     <div id="officeView">
       <div class="map" id="map"><canvas id="cv" width="768" height="768" aria-label="Офис сверху: холл в центре, вокруг комнаты отделов"></canvas><div class="feedline"><span id="feedline"></span></div></div>
-      <div class="legend"><span><i class="dot work"></i>работает</span><span><i class="dot wait"></i>ждёт тебя</span><span><i class="dot"></i>свободен</span><span>оранжевая папка — несёт задачу</span></div>
+      <div class="legend"><span><i class="dot work"></i>работает</span><span><i class="dot wait"></i>ждёт тебя</span><span><i class="dot"></i>свободен</span><span>над головой — чем занят сейчас</span><span>жёлтое облачко — несёт задачу</span></div>
       <div class="block"><h3>Все сотрудники <span>нажми — откроется отдел</span></h3><div class="tbl" id="staff"></div></div>
       <section class="mob-today" id="mobToday"></section>
     </div>
@@ -197,35 +204,40 @@
 // the map is 384×384 "pixels": a hall in the middle, five rooms around it, each with one door into the hall
 const DEPTS = [
   { id: 'lobby', name: 'Ресепшен', about: 'сводка дня, напоминания, Telegram', room: [8, 8, 160, 120], label: [88, 22], door: { x: 168, y: 92, side: 'r' },
-    agents: [{ id: 'sec', ini: 'СК', name: 'Секретарь', st: 'wait', now: 'спрашивает: напомнить о лабораторной в 20:00?', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346', done: 21, avg: '1 мин',
+    agents: [{ id: 'sec', think: 'напомнить в 20:00?', ini: 'СК', name: 'Секретарь', st: 'wait', now: 'спрашивает: напомнить о лабораторной в 20:00?', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346', done: 21, avg: '1 мин',
       hist: [['16:40', 'поставил напоминание на 18:30'], ['08:00', 'отправил сводку дня в Telegram']] }] },
-  { id: 'studio', name: 'Студия', about: 'Blocky Life: сценарий → голоса → сцена → ролик', room: [240, 8, 136, 192], label: [308, 30], door: { x: 240, y: 158, side: 'l' },
+  { id: 'studio', name: 'Студия', about: 'Blocky Life: сценарий → голоса → сцена → ролик', room: [240, 8, 136, 192], label: [300, 20], door: { x: 240, y: 158, side: 'l' },
     agents: [
-      { id: 'script', ini: 'СЦ', name: 'Сценарист', st: 'work', now: 'дописывает «Бабушкины заготовки»', seat: [274, 62], hair: '#6b3f22', shirt: '#ff7a45', done: 7, avg: '18 мин', hist: [['16:20', 'написал 3 сценария'], ['вчера', 'поправил «Пиццу»']] },
-      { id: 'sound', ini: 'ОЗ', name: 'Озвучка', st: 'idle', now: 'свободна', seat: [342, 62], hair: '#2b2b2b', shirt: '#8a5cf6', done: 4, avg: '26 мин', hist: [['вчера', 'голоса «Последний кусок», Whisper ок'], ['вс', 'переделала 2 реплики с акцентом']] },
-      { id: 'anim', ini: 'АН', name: 'Аниматор', st: 'wait', now: 'кадры «Бабушкины заготовки» ждут OK', seat: [274, 134], hair: '#5a3a22', shirt: '#2f7cf6', done: 3, avg: '1 ч 40 мин', hist: [['16:05', 'собрал 20 кадров-превью'], ['вчера', 'пересечений: 0']] },
-      { id: 'edit', ini: 'МН', name: 'Монтажёр', st: 'idle', now: 'свободен', seat: [342, 134], hair: '#c9772d', shirt: '#22b8a5', done: 3, avg: '12 мин', hist: [['вчера', 'собрал «Последний кусок»'], ['вчера', 'коллаж и описание']] }] },
+      { id: 'script', think: 'пишу сценарий…', ini: 'СЦ', name: 'Сценарист', st: 'work', now: 'дописывает «Бабушкины заготовки»', seat: [274, 62], hair: '#6b3f22', shirt: '#ff7a45', done: 7, avg: '18 мин', hist: [['16:20', 'написал 3 сценария'], ['вчера', 'поправил «Пиццу»']] },
+      { id: 'sound', think: '', ini: 'ОЗ', name: 'Озвучка', st: 'idle', now: 'свободна', seat: [342, 62], hair: '#2b2b2b', shirt: '#8a5cf6', done: 4, avg: '26 мин', hist: [['вчера', 'голоса «Последний кусок», Whisper ок'], ['вс', 'переделала 2 реплики с акцентом']] },
+      { id: 'anim', think: 'жду твой OK', ini: 'АН', name: 'Аниматор', st: 'wait', now: 'кадры «Бабушкины заготовки» ждут OK', seat: [274, 134], hair: '#5a3a22', shirt: '#2f7cf6', done: 3, avg: '1 ч 40 мин', hist: [['16:05', 'собрал 20 кадров-превью'], ['вчера', 'пересечений: 0']] },
+      { id: 'edit', think: '', ini: 'МН', name: 'Монтажёр', st: 'idle', now: 'свободен', seat: [342, 134], hair: '#c9772d', shirt: '#22b8a5', done: 3, avg: '12 мин', hist: [['вчера', 'собрал «Последний кусок»'], ['вчера', 'коллаж и описание']] }] },
   { id: 'study', name: 'Учёба', about: 'Canvas, Outlook, помощь с темами', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
     agents: [
-      { id: 'cur', ini: 'КР', name: 'Куратор', st: 'idle', now: 'сверил Canvas 5 мин назад', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b', done: 11, avg: '4 мин', hist: [['16:52', 'сверил Canvas: 2 дедлайна'], ['12:00', 'напомнил про эссе']] },
-      { id: 'mail', ini: 'ПЧ', name: 'Почтальон', st: 'work', now: 'разбирает письма Outlook', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c', done: 16, avg: '6 мин', hist: [['16:30', 'разобрал 2 письма'], ['10:05', 'нашёл перенос дедлайна']] },
-      { id: 'tutor', ini: 'РП', name: 'Репетитор', st: 'idle', now: 'объяснит любую тему', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a', done: 5, avg: '22 мин', hist: [['вчера', 'объяснил JOIN и GROUP BY']] }] },
-  { id: 'work', name: 'Работа', about: 'тест-кейсы, документы, созвоны', room: [240, 200, 136, 176], label: [308, 220], door: { x: 240, y: 270, side: 'l' },
+      { id: 'cur', think: '', ini: 'КР', name: 'Куратор', st: 'idle', now: 'сверил Canvas 5 мин назад', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b', done: 11, avg: '4 мин', hist: [['16:52', 'сверил Canvas: 2 дедлайна'], ['12:00', 'напомнил про эссе']] },
+      { id: 'mail', think: 'читаю письма…', ini: 'ПЧ', name: 'Почтальон', st: 'work', now: 'разбирает письма Outlook', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c', done: 16, avg: '6 мин', hist: [['16:30', 'разобрал 2 письма'], ['10:05', 'нашёл перенос дедлайна']] },
+      { id: 'tutor', think: '', ini: 'РП', name: 'Репетитор', st: 'idle', now: 'объяснит любую тему', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a', done: 5, avg: '22 мин', hist: [['вчера', 'объяснил JOIN и GROUP BY']] }] },
+  { id: 'work', name: 'Работа', about: 'тест-кейсы, документы, созвоны', room: [240, 200, 136, 176], label: [308, 292], door: { x: 240, y: 270, side: 'l' },
     agents: [
-      { id: 'qa', ini: 'ТС', name: 'Тестировщик', st: 'work', now: 'пишет тест-кейсы: форма оплаты', seat: [274, 250], hair: '#1f1f1f', shirt: '#3b6fd8', done: 14, avg: '38 мин', hist: [['16:40', 'начал тест-кейсы по форме оплаты'], ['15:10', 'отдал 12 тест-кейсов Писателю']] },
-      { id: 'docs', ini: 'ПС', name: 'Писатель', st: 'idle', now: 'ждёт задачу', seat: [342, 250], hair: '#8a5a32', shirt: '#9aa3b8', done: 9, avg: '25 мин', hist: [['15:12', 'оформил протокол №53']] }] },
+      { id: 'qa', think: 'тест-кейсы…', ini: 'ТС', name: 'Тестировщик', st: 'work', now: 'пишет тест-кейсы: форма оплаты', seat: [274, 250], hair: '#1f1f1f', shirt: '#3b6fd8', done: 14, avg: '38 мин', hist: [['16:40', 'начал тест-кейсы по форме оплаты'], ['15:10', 'отдал 12 тест-кейсов Писателю']] },
+      { id: 'docs', think: '', ini: 'ПС', name: 'Писатель', st: 'idle', now: 'ждёт задачу', seat: [342, 250], hair: '#8a5a32', shirt: '#9aa3b8', done: 9, avg: '25 мин', hist: [['15:12', 'оформил протокол №53']] }] },
   { id: 'kitchen', name: 'Кухня', about: 'кофе и перерыв — сюда ходят свободные', room: [8, 248, 136, 128], label: [76, 284], door: { x: 144, y: 304, side: 'r' }, agents: [] },
 ];
 const AGENDA = [['до 23:59', 1, 'Лабораторная №3 · SQL', 'Canvas · не сдано'], ['14:00', 0, 'Созвон по релизу', 'Outlook · Работа'],
   ['сейчас', 0, 'Кадры «Бабушкины заготовки»', 'Студия · Аниматор ждёт OK'], ['18:30', 0, 'Позвонить в деканат', 'твоё напоминание'], ['пт', 0, 'Эссе по истории', 'Canvas · через 4 дня']];
 const WEEK = { days: ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'], work: [5, 7, 4, 6, 8, 0, 0], study: [6, 4, 7, 3, 5, 2, 5], studio: [3, 2, 4, 1, 3, 2, 2], lobby: [4, 3, 3, 4, 3, 2, 2] };
 // who walks to whom (or to the coffee machine)
-const PLAN = [['script', 'sound', 'отдал сценарий Озвучке'], ['mail', 'sec', 'принёс Секретарю письмо: дедлайн эссе перенесли'],
-  ['qa', 'docs', 'отдал тест-кейсы Писателю'], ['edit', 'coffee', 'пошёл на кухню за кофе'], ['sound', 'anim', 'принесла голоса Аниматору'], ['sec', 'cur', 'спросил Куратора про дедлайн']];
+// [кто, к кому, что в ленте, мысль в пути, мысль получателя потом]
+const PLAN = [['script', 'sound', 'отдал сценарий Озвучке', 'несу сценарий Озвучке', 'озвучиваю 8 реплик…'],
+  ['mail', 'sec', 'принёс Секретарю письмо: дедлайн эссе перенесли', 'несу письмо Секретарю', 'обновляю дедлайны…'],
+  ['qa', 'docs', 'отдал тест-кейсы Писателю', 'несу тест-кейсы', 'оформляю протокол…'],
+  ['edit', 'coffee', 'пошёл на кухню за кофе', 'иду за кофе ☕', ''],
+  ['sound', 'anim', 'принесла голоса Аниматору', 'несу голоса Аниматору', 'собираю сцену…'],
+  ['sec', 'cur', 'спросил Куратора про дедлайн', 'иду к Куратору', 'проверяю Canvas…']];
 const FEED = [['16:52', '<b>Куратор</b> сверил Canvas: 2 дедлайна на неделе'], ['16:40', '<b>Секретарь</b> поставил напоминание на 18:30']];
 const ST = { work: 'работает', wait: 'ждёт тебя', idle: 'свободен', away: 'вышел' };
 
-const AG = {}; DEPTS.forEach(d => d.agents.forEach(a => { AG[a.id] = a; a.dept = d; a.base = a.st; }));
+const AG = {}; DEPTS.forEach(d => d.agents.forEach(a => { AG[a.id] = a; a.dept = d; a.base = a.st; a.baseThink = a.think; }));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let view = 'office', dept = 'studio', tab = 'today';
@@ -347,26 +359,27 @@ const sim = { k: 0, phase: 'rest', t0: 0, path: null, len: 0 };
 const SPEED = 26;                                          // ms per map pixel
 const clock = () => { try { return new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
 function step(ts) {
-  const [aid, target, text] = PLAN[sim.k % PLAN.length], a = AG[aid];
+  const [aid, target, text, carry, after] = PLAN[sim.k % PLAN.length], a = AG[aid];
   const dur = { rest: 1800, out: sim.len * SPEED, give: 1300, back: sim.len * SPEED }[sim.phase];
   if (ts - sim.t0 < dur) return;
   sim.t0 = ts;
-  if (sim.phase === 'rest') { sim.phase = 'out'; sim.path = route(a, target); sim.len = sim.path.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - sim.path[i][0], q[1] - sim.path[i][1]), 0); a.st = 'away'; ui(); }
-  else if (sim.phase === 'out') { sim.phase = 'give'; if (target !== 'coffee') AG[target].st = 'work'; FEED.unshift([clock(), `<b>${a.name}</b> ${text}`]); ui(); }
-  else if (sim.phase === 'give') { sim.phase = 'back'; sim.path = [...sim.path].reverse(); }
-  else { sim.phase = 'rest'; a.st = 'idle'; sim.k++; if (sim.k % PLAN.length === 0) Object.values(AG).forEach(x => x.st = x.base); ui(); }
+  if (sim.phase === 'rest') { sim.phase = 'out'; sim.path = route(a, target); sim.len = sim.path.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - sim.path[i][0], q[1] - sim.path[i][1]), 0); a.st = 'away'; a.walkThink = carry; ui(); }
+  else if (sim.phase === 'out') { sim.phase = 'give'; if (target !== 'coffee') { AG[target].st = 'work'; AG[target].think = after; a.walkThink = 'держи!'; } FEED.unshift([clock(), `<b>${a.name}</b> ${text}`]); ui(); }
+  else if (sim.phase === 'give') { sim.phase = 'back'; sim.path = [...sim.path].reverse(); a.walkThink = target === 'coffee' ? 'с кофе ☕' : 'возвращаюсь'; const t = document.getElementById('th-' + a.id); if (t) t.textContent = a.walkThink; }
+  else { sim.phase = 'rest'; a.st = 'idle'; a.think = ''; a.walkThink = ''; sim.k++; if (sim.k % PLAN.length === 0) Object.values(AG).forEach(x => { x.st = x.base; x.think = x.baseThink; }); ui(); }
 }
 function frame(ts) {
   if (!reduce) step(ts);
   g.drawImage(bg, 0, 0);
   const cur = !reduce && sim.phase !== 'rest' ? PLAN[sim.k % PLAN.length] : null;
-  Object.values(AG).forEach(a => { if (cur && cur[0] === a.id) return; person(a.seat[0], a.seat[1], a, ts, false, false); marker(a.seat[0], a.seat[1], a.st, ts); });
+  Object.values(AG).forEach(a => { if (cur && cur[0] === a.id) return; person(a.seat[0], a.seat[1], a, ts, false, false); });
   if (cur) {
     const a = AG[cur[0]], u = sim.phase === 'give' ? 1 : Math.min(1, (ts - sim.t0) / (sim.len * SPEED)), p = along(sim.path, u);
     g.globalAlpha = .55; g.strokeStyle = '#ffcf4a'; g.lineWidth = 1.5; g.setLineDash([3, 5]); g.beginPath();
     sim.path.forEach((q, i) => i ? g.lineTo(q[0] * S, q[1] * S) : g.moveTo(q[0] * S, q[1] * S)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
     const coffee = cur[1] === 'coffee';
     person(p[0], p[1], a, ts, sim.phase !== 'give', coffee ? sim.phase === 'back' : sim.phase !== 'back');
+    place(a, p);
   }
   const d = DEPTS.find(x => x.id === dept);
   if (d && tab === 'dept') { const [x, y, w, h] = d.room; g.strokeStyle = '#ffcf4a'; g.lineWidth = 3; g.strokeRect(x * S + 1.5, y * S + 1.5, w * S - 3, h * S - 3); }
@@ -376,7 +389,23 @@ function frame(ts) {
 // ================= interface =================
 const count = (st, d) => Object.values(AG).filter(a => (!d || a.dept === d) && a.st === st).length;
 const doneOf = d => d.agents.reduce((s, a) => s + a.done, 0);
+// name under each person + a thought bubble over the head (HTML, so it stays sharp and readable)
+function place(a, p) {
+  const w = document.getElementById('who-' + a.id), t = document.getElementById('th-' + a.id); if (!w) return;
+  w.style.left = t.style.left = (p[0] / 384 * 100) + '%'; w.style.top = ((p[1] + 7) / 384 * 100) + '%'; t.style.top = ((p[1] - 13) / 384 * 100) + '%';
+}
+function people() {
+  const map = document.getElementById('map'); map.querySelectorAll('.who, .think').forEach(e => e.remove());
+  Object.values(AG).forEach(a => {
+    const w = document.createElement('div'); w.className = 'who'; w.id = 'who-' + a.id; w.textContent = a.name;
+    const walking = a.st === 'away', txt = walking ? a.walkThink : a.think;
+    const t = document.createElement('div'); t.id = 'th-' + a.id; t.className = 'think' + (walking ? ' walk' : a.st === 'wait' ? ' wait' : ''); t.textContent = txt || '';
+    map.appendChild(w); map.appendChild(t);
+    if (!walking) place(a, a.seat);
+  });
+}
 function tags() {
+  people();
   const map = document.getElementById('map'); map.querySelectorAll('.tag').forEach(e => e.remove());
   DEPTS.forEach(d => { const e = document.createElement('button'); e.className = 'tag' + (d.id === dept && tab === 'dept' ? ' on' : '');
     e.style.left = (d.label[0] / 384 * 100) + '%'; e.style.top = (d.label[1] / 384 * 100) + '%'; e.setAttribute('aria-label', 'Отдел ' + d.name);
@@ -397,7 +426,7 @@ function deptHTML() {
   return `<div class="phead"><h2><i class="sw" style="background:var(--${d.id})"></i>${d.name}</h2><p>${d.about}</p></div>
     <div class="mini"><div><b>${doneOf(d)}</b><span>за неделю</span></div><div><b>${count('work', d)}</b><span>работают</span></div><div><b style="${count('wait', d) ? 'color:var(--warn)' : ''}">${count('wait', d)}</b><span>ждут тебя</span></div></div>
     <h4>Сотрудники</h4>${d.agents.length ? d.agents.map(a => `<div class="agent"><span class="av">${a.ini}<i class="dot ${a.st}"></i></span><div><b>${a.name}</b> <span class="w">· ${ST[a.st]} · ${a.done} задач, в среднем ${a.avg}</span>
-      <div class="t">${esc(a.now)}</div>${a.st === 'wait' ? `<div class="actions"><button class="btn primary">Посмотреть</button><button class="btn">Ок, продолжай</button></div>` : ''}
+      <div class="t">${esc(a.st === 'away' ? a.walkThink : a.think || a.now)}</div>${a.st === 'wait' ? `<div class="actions"><button class="btn primary">Посмотреть</button><button class="btn">Ок, продолжай</button></div>` : ''}
       <details><summary>Что делал</summary><div class="feed">${a.hist.map(([t, x]) => `<div><span class="mono">${t}</span><span>${esc(x)}</span></div>`).join('')}</div></details></div></div>`).join('')
       : `<p style="color:var(--dim);margin:0">Здесь никто не сидит постоянно — сюда приходят свободные сотрудники.</p>`}
     ${d.agents.length ? `<form class="compose" onsubmit="event.preventDefault()"><input aria-label="Задача отделу" placeholder="Задача для отдела «${d.name}»…"><button>Отправить</button></form>` : ''}`;
@@ -405,7 +434,7 @@ function deptHTML() {
 function staffHTML() {
   return `<table><thead><tr><th>Сотрудник</th><th>Отдел</th><th>Статус</th><th>Сейчас</th><th class="num">За неделю</th></tr></thead><tbody>
     ${Object.values(AG).map(a => `<tr data-dept="${a.dept.id}"><td><span class="who2"><span class="av2">${a.ini}</span>${a.name}</span></td><td><span class="who2"><i class="sw" style="background:var(--${a.dept.id})"></i>${a.dept.name}</span></td>
-      <td><span class="who2"><i class="dot ${a.st}"></i>${ST[a.st]}</span></td><td><span class="now">${esc(a.now)}</span></td><td class="num">${a.done}</td></tr>`).join('')}</tbody></table>`;
+      <td><span class="who2"><i class="dot ${a.st}"></i>${ST[a.st]}</span></td><td><span class="now">${esc(a.st === 'away' ? a.walkThink : a.think || a.now)}</span></td><td class="num">${a.done}</td></tr>`).join('')}</tbody></table>`;
 }
 function overviewHTML() {
   const Wd = 600, Hd = 170, L = 26, B = 22, keys = ['work', 'study', 'studio', 'lobby'], max = 25, bw = (Wd - L) / 7 * .56, y = v => Hd - B - v / max * (Hd - B - 8);
