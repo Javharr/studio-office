@@ -5,3 +5,4 @@ __pycache__/
 pusher.log
 sessions.json
 *.mp3
+secretary_state.json
