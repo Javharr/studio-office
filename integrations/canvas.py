@@ -3,6 +3,11 @@
   python3 integrations/canvas.py              ближайшие дедлайны (14 дней) + просроченное, по-русски
   python3 integrations/canvas.py --days 30    за 30 дней
   python3 integrations/canvas.py --json       то же в JSON (для офиса)
+  python3 integrations/canvas.py --inbox      сообщения от преподавателей (Canvas Inbox)
+  python3 integrations/canvas.py --news       объявления курсов за 14 дней
+  python3 integrations/canvas.py --grades     новые оценки и комментарии за 14 дней
+  python3 integrations/canvas.py --all        всё сразу (сводка для Секретаря); с --json — для офиса
+Чтение ничего не меняет в Canvas: список сообщений не помечает их прочитанными.
 
 Настройки в ~/projects/office/.env:
   CANVAS_URL=https://worldclassroom.webster.edu   адрес Canvas
@@ -80,6 +85,70 @@ def from_ics():
     return sorted(items, key=lambda x: x['due'])
 
 
+def strip_html(t):
+    t = re.sub(r'<br\s*/?>|</p>', '\n', t or ''); t = re.sub(r'<[^>]+>', '', t)
+    return re.sub(r'\n{3,}', '\n\n', t.replace('&nbsp;', ' ').replace('&amp;', '&')).strip()
+
+
+def courses_map():
+    return {c['id']: (c.get('course_code') or c.get('name')) for c in get('/courses', {'enrollment_state': 'active', 'per_page': 100}) if isinstance(c, dict) and 'id' in c}
+
+
+def inbox(limit=15):
+    # Canvas Inbox: только список бесед — так сообщения не помечаются прочитанными
+    out = []
+    for c in get('/conversations', {'per_page': limit, 'scope': 'inbox'})[:limit]:
+        out.append({'unread': c.get('workflow_state') == 'unread', 'subject': c.get('subject') or '(без темы)',
+                    'from': ', '.join(p.get('name', '') for p in c.get('participants', [])[:2]),
+                    'course': c.get('context_name'), 'at': c.get('last_message_at'), 'preview': (c.get('last_message') or '')[:300]})
+    return out
+
+
+def news(days=14):
+    cm = courses_map(); start = (datetime.now(timezone.utc) - timedelta(days=days)).strftime('%Y-%m-%d')
+    if not cm: return []
+    out = []
+    for a in get('/announcements', {'context_codes[]': [f'course_{i}' for i in cm], 'start_date': start, 'per_page': 50}):
+        cid = int(str(a.get('context_code', 'course_0')).split('_')[-1])
+        out.append({'course': cm.get(cid, ''), 'title': a.get('title'), 'at': a.get('posted_at'), 'author': (a.get('author') or {}).get('display_name'),
+                    'text': strip_html(a.get('message'))[:600], 'url': a.get('html_url')})
+    return sorted(out, key=lambda x: x['at'] or '', reverse=True)
+
+
+def grades(days=14):
+    since = datetime.now(timezone.utc) - timedelta(days=days); out = []
+    for cid, code in courses_map().items():
+        for sub in get(f'/courses/{cid}/students/submissions', {'student_ids[]': 'self', 'include[]': ['assignment', 'submission_comments'], 'per_page': 100}):
+            g = parse_dt(sub.get('graded_at'))
+            comments = [c for c in sub.get('submission_comments') or [] if parse_dt(c.get('created_at')) and parse_dt(c.get('created_at')) >= since]
+            if (g and g >= since and sub.get('grade') is not None) or comments:
+                a = sub.get('assignment') or {}
+                out.append({'course': code, 'title': a.get('name'), 'grade': sub.get('grade'), 'of': a.get('points_possible'), 'at': sub.get('graded_at'),
+                            'comments': [strip_html(c.get('comment'))[:300] for c in comments]})
+    return sorted(out, key=lambda x: x['at'] or '', reverse=True)
+
+
+def num(v):
+    try: return f'{float(v):.2f}'.rstrip('0').rstrip('.')
+    except (TypeError, ValueError): return str(v)
+
+
+def when(iso):
+    return datetime.fromisoformat(iso.replace('Z', '+00:00')).astimezone().strftime('%d.%m %H:%M') if iso else ''
+
+
+def digest(res):
+    parts = []
+    if 'deadlines' in res: parts.append('ДЕДЛАЙНЫ\n' + human(res['deadlines']))
+    if 'inbox' in res: parts.append('СООБЩЕНИЯ (Canvas Inbox)\n' + ('\n'.join(
+        f"{'● ' if m['unread'] else '  '}{when(m['at'])}  {m['from']} — {m['subject']}" + (f"  [{m['course']}]" if m['course'] else '') for m in res['inbox']) or 'нет'))
+    if 'news' in res: parts.append('ОБЪЯВЛЕНИЯ (14 дней)\n' + ('\n'.join(f"{when(n['at'])}  {n['course']}: {n['title']}" for n in res['news']) or 'нет'))
+    if 'grades' in res: parts.append('ОЦЕНКИ И КОММЕНТАРИИ (14 дней)\n' + ('\n'.join(
+        f"{when(g['at'])}  {g['course']}: {g['title']}" + (f" — {num(g['grade'])}" + (f" из {g['of']:g}" if g['of'] else '') if g['grade'] is not None else '') + (f"  «{g['comments'][0][:80]}»" if g['comments'] else '')
+        for g in res['grades']) or 'нет'))
+    return '\n\n'.join(parts)
+
+
 def human(items):
     if not items: return f'На ближайшие {DAYS} дней дедлайнов нет.'
     out = []; local = datetime.now().astimezone().tzinfo
@@ -94,6 +163,14 @@ def human(items):
 if __name__ == '__main__':
     if not BASE and not ICS: sys.exit('Нет CANVAS_URL/CANVAS_TOKEN (или CANVAS_ICS) в ~/projects/office/.env')
     try:
+        if any(k in sys.argv for k in ('--inbox', '--news', '--grades', '--all')):
+            if not TOKEN: sys.exit('Для сообщений, объявлений и оценок нужен CANVAS_TOKEN (в ссылке-календаре их нет)')
+            res, every = {}, '--all' in sys.argv
+            if every: res['deadlines'] = from_api()
+            if every or '--inbox' in sys.argv: res['inbox'] = inbox()
+            if every or '--news' in sys.argv: res['news'] = news()
+            if every or '--grades' in sys.argv: res['grades'] = grades()
+            print(json.dumps(res, ensure_ascii=False, indent=1) if '--json' in sys.argv else digest(res)); sys.exit(0)
         items = from_api() if TOKEN else from_ics()
     except urllib.error.HTTPError as e:
         sys.exit(f'Canvas ответил {e.code}: ' + ('токен неверный или истёк' if e.code == 401 else 'нет доступа (вуз мог запретить токены)' if e.code == 403 else e.reason))
