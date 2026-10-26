@@ -133,16 +133,23 @@ def agents(render, flist):
     now = time.time(); out = []
     for rid, name, desc in ROLES:
         a = {'id': rid, 'name': name, 'desc': desc, 'status': 'idle', 'task': '', 'who': ''}
-        r = raw.get(rid)
-        if r and now - r.get('updated', 0) < STALE:
-            a.update({k: r[k] for k in ('status', 'task', 'who') if k in r})
+        desk = raw.get(rid) or {}
+        if 'status' in desk: desk = {desk.get('who') or 'чат': desk}            # старый формат: один чат на стол
+        chats = sorted(((w, c) for w, c in desk.items() if isinstance(c, dict) and now - c.get('updated', 0) < STALE),
+                       key=lambda wc: ({'wait': 0, 'work': 1}.get(wc[1].get('status'), 2), -wc[1].get('updated', 0)))
+        if chats:                                                              # несколько чатов (аккаунты/устройства) за одним столом
+            a['status'] = chats[0][1].get('status', 'idle'); a['task'] = chats[0][1].get('task', '')
+            a['who'] = ', '.join(w for w, _ in chats); a['n'] = len(chats)
+            a['chats'] = [{'who': w, 'status': c.get('status'), 'task': c.get('task', '')} for w, c in chats]
         if rid == 'farm' and render and render.get('machines'):
             run = [m for m in render['machines'] if m['running']]
             a['status'] = 'work' if run else 'idle'
             a['task'] = ('рендер ' + render['dir'][len('frames_'):]) if run else 'свободна'
         if rid == 'boss':
             waits = [f for f in flist if f['stage_i'] == 3]
+            asks = [x for x in out if x.get('status') == 'wait']
             if waits: a['status'] = 'wait'; a['task'] = 'проверить кадры: ' + waits[0]['title']
+            elif asks: a['status'] = 'wait'; a['task'] = asks[0]['name'] + ': ' + asks[0]['task']
             else: a['task'] = 'всё проверено'
         out.append(a)
     return out

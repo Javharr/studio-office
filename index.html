@@ -160,7 +160,7 @@ function tags() {
   Object.entries(DESKS).forEach(([id, d]) => {
     const a = A[id] || { name:id, status:'idle' }, e = document.createElement('div');
     e.className = 'tag'; e.style.left = ((d.x + (d.farm ? 42 : 30)) / W * 100) + '%'; e.style.top = ((d.y + 50) / H * 100) + '%';
-    e.innerHTML = `<i style="background:${COL[a.status]}"></i>${a.name}`; box.appendChild(e);
+    e.innerHTML = `<i style="background:${COL[a.status]}"></i>${a.name}${a.n > 1 ? ' ×' + a.n : ''}`; box.appendChild(e);
   });
 }
 
@@ -170,7 +170,9 @@ const ago = s => { const m = Math.round((Date.now() / 1000 - s) / 60); return m 
 function lists() {
   const ST = { work:'работает', wait:'ждёт тебя', idle:'отдыхает' };
   document.getElementById('agents').innerHTML = S.agents.map(a => `<div class="row"><span class="dot" style="background:${COL[a.status]}"></span>
-    <div class="grow"><b>${esc(a.name)}</b> <span class="sub">· ${ST[a.status]}${a.who ? ' · ' + esc(a.who) : ''}</span><div class="sub">${esc(a.task || a.desc)}</div></div></div>`).join('');
+    <div class="grow"><b>${esc(a.name)}</b> <span class="sub">· ${ST[a.status]}</span>${(a.chats || []).length > 1
+      ? a.chats.map(c => `<div class="sub"><span style="color:${COL[c.status]}">●</span> ${esc(c.who)}: ${esc(c.task)}</div>`).join('')
+      : `<div class="sub">${a.who ? esc(a.who) + ': ' : ''}${esc(a.task || a.desc)}</div>`}</div></div>`).join('');
   const r = S.render;
   if (!r || !r.dir) document.getElementById('render').innerHTML = '<div class="empty">проверяю машины…</div>';
   else {
