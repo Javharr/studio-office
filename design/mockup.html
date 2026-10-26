@@ -1,304 +1,461 @@
 <title>Мой офис</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-  /* Layout: phone — one column (Сегодня → здание → отдел → секретарь) + bottom bar; Mac — building left, the rest right. */
+  /* Layout: Mac — sidebar | top-down office map + tables | right rail (Сегодня / отдел). Phone — pills, map, tables, bottom sheet. */
   :root {
-    --bg: #eef1f7; --panel: #ffffff; --panel2: #f5f7fb; --ink: #191c2b; --dim: #5d6279; --line: #e0e4ee;
-    --accent: #ff7a3d; --ok: #1f9d5c; --warn: #e5484d; --idle: #8a8fa6;
-    --work: #3f6ff0; --study: #1f9d6b; --video: #ef5a45; --lobby: #8b5cf6;
-    --wall-work: #e3eaff; --wall-study: #dff3e8; --wall-video: #ffe3dc; --wall-lobby: #ece5ff;
-    --floor: #cfd5e3; --desk: #9a6a4b; --desk2: #7d5239; --night: #2a2f4a; --sky: #dfe6f5; --glass: #9fd2ff;
-    --f-display: "Unbounded", "Golos Text", system-ui, sans-serif;
-    --f-body: "Golos Text", -apple-system, "Segoe UI", Roboto, sans-serif;
-    --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --bg: #f6f6f4; --surface: #ffffff; --sunk: #f0f0ee; --line: #e4e4e0; --ink: #151517; --dim: #6c6c73; --faint: #a0a0a8;
+    --accent: #ff5a1f; --ok: #12a150; --warn: #e5373f; --idle: #b4b4bb;
+    --lobby: #8a63e6; --studio: #f06a35; --study: #1d9e64; --work: #4a6cf7; --kitchen: #c28a3a;
+    --sans: "Onest", -apple-system, "Segoe UI", Roboto, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-    --bg: #0e1120; --panel: #171b2e; --panel2: #1e2339; --ink: #eef0fa; --dim: #a3a9c6; --line: #2a3050;
-    --accent: #ff8a4f; --ok: #47d18a; --warn: #ff6b6f; --idle: #8a90ad;
-    --work: #7d9dff; --study: #4fd19a; --video: #ff7d6b; --lobby: #b39bff;
-    --wall-work: #26304f; --wall-study: #1f3a33; --wall-video: #43282a; --wall-lobby: #2f2850;
-    --floor: #3a4163; --desk: #8a5f43; --desk2: #6b4632; --night: #0a0d1a; --sky: #1b2140; --glass: #4b78a8; color-scheme: dark; } }
+    --bg: #0c0c0d; --surface: #141416; --sunk: #1b1b1e; --line: #27272c; --ink: #ededef; --dim: #9898a1; --faint: #62626b;
+    --accent: #ff6a33; --ok: #3ccf7b; --warn: #ff5b62; --idle: #55555d;
+    --lobby: #a98bff; --studio: #ff8a5c; --study: #45c98b; --work: #7d93ff; --kitchen: #e0a85a; color-scheme: dark; } }
   :root[data-theme="dark"] {
-    --bg: #0e1120; --panel: #171b2e; --panel2: #1e2339; --ink: #eef0fa; --dim: #a3a9c6; --line: #2a3050;
-    --accent: #ff8a4f; --ok: #47d18a; --warn: #ff6b6f; --idle: #8a90ad;
-    --work: #7d9dff; --study: #4fd19a; --video: #ff7d6b; --lobby: #b39bff;
-    --wall-work: #26304f; --wall-study: #1f3a33; --wall-video: #43282a; --wall-lobby: #2f2850;
-    --floor: #3a4163; --desk: #8a5f43; --desk2: #6b4632; --night: #0a0d1a; --sky: #1b2140; --glass: #4b78a8; color-scheme: dark; }
+    --bg: #0c0c0d; --surface: #141416; --sunk: #1b1b1e; --line: #27272c; --ink: #ededef; --dim: #9898a1; --faint: #62626b;
+    --accent: #ff6a33; --ok: #3ccf7b; --warn: #ff5b62; --idle: #55555d;
+    --lobby: #a98bff; --studio: #ff8a5c; --study: #45c98b; --work: #7d93ff; --kitchen: #e0a85a; color-scheme: dark; }
 
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--f-body); -webkit-font-smoothing: antialiased;
-         padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px 96px; }
-  @media (min-width: 960px) { body { padding-block: 24px 40px; } }
-  .app { max-width: 1180px; margin: 0 auto; display: grid; gap: 16px; }
-  /* phone: natural order (Сегодня first); Mac: building on the left spanning the right-hand cards */
-  @media (min-width: 960px) { .app { grid-template-columns: minmax(380px, 460px) minmax(420px, 1fr); column-gap: 28px; row-gap: 16px; align-items: start;
-      grid-template-areas: "top top" "office today" "office dept" "office sec"; grid-template-rows: auto auto auto 1fr; }
-    .top { grid-area: top; } #today { grid-area: today; } #office { grid-area: office; } #dept { grid-area: dept; } #sec { grid-area: sec; } }
-  .col { display: grid; gap: 16px; min-width: 0; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; background: var(--idle); }
+  .dot.work { background: var(--ok); } .dot.wait { background: var(--warn); }
 
-  /* header */
-  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
-  .hello { font-size: 14px; color: var(--dim); }
-  h1 { margin: 2px 0 0; font: 700 clamp(26px, 6vw, 34px)/1.1 var(--f-display); letter-spacing: -.5px; text-wrap: balance; }
-  .demo { font-size: 13px; color: var(--dim); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+  .app { min-height: 100%; display: grid; grid-template-columns: 1fr; }
+  @media (min-width: 1040px) { .app { grid-template-columns: 224px minmax(0, 1fr) 360px; height: 100%; } }
 
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; min-width: 0; }
-  .card h2 { margin: 0; font: 700 18px/1.3 var(--f-display); letter-spacing: -.2px; }
-  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
-  .head small { color: var(--dim); font-size: 13px; }
+  .side { display: none; border-right: 1px solid var(--line); padding: 18px 12px; flex-direction: column; gap: 22px; overflow-y: auto; }
+  @media (min-width: 1040px) { .side { display: flex; } }
+  .logo { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 700; font-size: 15px; letter-spacing: -.2px; }
+  .logo i { width: 22px; height: 22px; border-radius: 6px; background: var(--ink); display: grid; place-items: center; }
+  .logo i::after { content: ""; width: 8px; height: 8px; background: var(--accent); border-radius: 2px; }
+  .group { display: grid; gap: 2px; }
+  .group h3 { margin: 0 0 4px; padding: 0 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+  .nav { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; color: var(--dim); }
+  .nav:hover { background: var(--sunk); color: var(--ink); }
+  .nav.on { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+  .nav:focus-visible { outline: 2px solid var(--accent); }
+  .sw { width: 9px; height: 9px; border-radius: 3px; flex: none; display: inline-block; }
+  .nav .c { margin-left: auto; font-family: var(--mono); font-size: 12px; }
+  .nav .c.wait { color: var(--warn); }
+  .conn { display: flex; align-items: center; gap: 10px; padding: 5px 8px; color: var(--dim); font-size: 13px; }
+  .conn span:last-child { margin-left: auto; font-size: 12px; color: var(--faint); }
 
-  /* today */
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-  .stat { background: var(--panel2); border-radius: 14px; padding: 10px 12px; }
-  .stat b { display: block; font: 700 22px/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
-  .stat span { font-size: 13px; color: var(--dim); }
-  .stat.hot b { color: var(--warn); }
-  .task { display: grid; grid-template-columns: 4px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
-  .task:first-of-type { border-top: 0; }
-  .bar { align-self: stretch; border-radius: 4px; background: var(--c); }
-  .task b { display: block; font-weight: 600; font-size: 16px; }
-  .task span { font-size: 14px; color: var(--dim); }
-  .time { font: 500 14px/1.2 var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-  .time.hot { color: var(--warn); }
+  .main { min-width: 0; padding: 14px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; }
+  @media (min-width: 1040px) { .main { padding: 22px 28px 40px; } }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .crumb { color: var(--dim); font-size: 13px; }
+  .crumb b { color: var(--ink); font-weight: 600; }
+  .ex { font-size: 12px; color: var(--faint); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+  .title { margin: 16px 0 2px; font-size: 26px; line-height: 1.15; font-weight: 600; letter-spacing: -.6px; }
+  .sub { color: var(--dim); display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .sub span { display: inline-flex; align-items: center; gap: 6px; }
+  .pills { display: flex; gap: 6px; overflow-x: auto; margin: 14px -16px 0; padding: 0 16px 2px; scrollbar-width: none; }
+  .pills::-webkit-scrollbar { display: none; }
+  @media (min-width: 1040px) { .pills { display: none; } }
+  .pill { all: unset; cursor: pointer; white-space: nowrap; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--dim); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  .pill.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
-  /* building */
-  .building { display: grid; gap: 0; }
-  .roof { position: relative; height: 54px; display: grid; place-items: end center; }
-  .roof::before { content: ""; position: absolute; inset: auto 6% 0; height: 14px; background: var(--night); border-radius: 10px 10px 0 0; }
-  .sign { position: relative; z-index: 1; margin-bottom: 10px; background: var(--night); color: #ffd56a; font: 700 13px/1 var(--f-display); letter-spacing: 2px;
-          padding: 9px 16px; border-radius: 10px; box-shadow: 0 0 0 3px var(--bg), 0 0 24px rgba(255, 213, 106, .35); }
-  .tower { background: var(--night); border-radius: 0 0 16px 16px; padding: 10px; display: grid; gap: 10px; }
-  .floor { all: unset; box-sizing: border-box; display: block; cursor: pointer; border-radius: 14px; overflow: hidden; background: var(--panel); position: relative;
-           outline: 3px solid transparent; transition: outline-color .15s, transform .15s; }
-  .floor:hover { transform: translateY(-1px); }
-  .floor:focus-visible { outline-color: var(--accent); }
-  .floor.on { outline-color: var(--c); }
-  .floor svg { display: block; width: 100%; height: auto; }
-  .flabel { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
-  .num { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font: 700 13px var(--f-display); color: var(--panel); background: var(--c); flex: none; }
-  .flabel b { font-weight: 700; font-size: 16px; }
-  .flabel .sum { margin-left: auto; font-size: 14px; color: var(--dim); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-  .ground { height: 14px; margin: 0 -2px; background: var(--floor); border-radius: 0 0 8px 8px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .kpi { padding: 12px 14px; border-left: 1px solid var(--line); min-width: 0; }
+  .kpi:first-child { border-left: 0; }
+  .kpi b { display: block; font: 600 22px/1.15 var(--sans); letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+  .kpi span { color: var(--dim); font-size: 12.5px; }
+  .kpi em { font-style: normal; font-size: 12px; color: var(--ok); margin-left: 4px; }
+  .kpi.hot b { color: var(--warn); }
+  @media (max-width: 560px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi:nth-child(3) { border-left: 0; } .kpi:nth-child(n+3) { border-top: 1px solid var(--line); } }
 
-  /* department */
-  .dhead { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
-  .dhead .num { width: 34px; height: 34px; border-radius: 10px; font-size: 15px; }
-  .dhead p { margin: 0; color: var(--dim); font-size: 14px; }
-  .person { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
-  .person:first-of-type { border-top: 0; }
-  .ava { width: 40px; height: 40px; }
-  .person b { display: block; font-weight: 600; }
-  .person span { color: var(--dim); font-size: 14px; }
-  .pill { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
-  .pill.work { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
-  .pill.wait { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
-  .pill.idle { color: var(--dim); background: var(--panel2); }
-  .conn { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-  .conn span { font-size: 13px; color: var(--dim); background: var(--panel2); border-radius: 10px; padding: 6px 10px; display: inline-flex; gap: 6px; align-items: center; }
+  .map { position: relative; margin-top: 16px; border-radius: 12px; overflow: hidden; background: #23263a; max-width: 760px; }
+  .map canvas { display: block; width: 100%; height: auto; cursor: pointer; }
+  .tag { all: unset; cursor: pointer; position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+         background: rgba(18, 19, 28, .86); color: #fff; font: 600 clamp(10.5px, 2.4vw, 13px)/1 var(--sans); padding: 6px 9px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+  .tag .sw { width: 8px; height: 8px; }
+  .tag .n { font: 500 .9em var(--mono); color: #c9c9d3; }
+  .tag.on { background: #fff; color: #111; } .tag.on .n { color: #555; }
+  .tag:focus-visible { outline: 2px solid var(--accent); }
+  .tag .wt { width: 6px; height: 6px; border-radius: 50%; background: #ff5b62; }
+  .feedline { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; justify-content: center; pointer-events: none; }
+  .feedline span { background: rgba(18, 19, 28, .86); color: #fff; font-size: clamp(11px, 2.4vw, 13px); padding: 6px 10px; border-radius: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .feedline span:empty { display: none; }
+  .feedline b { color: #ffd27a; font-weight: 600; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; color: var(--dim); font-size: 12px; }
+  .legend span { display: inline-flex; gap: 6px; align-items: center; }
 
-  /* chat */
-  .chat { display: flex; flex-direction: column; gap: 8px; }
-  .msg { max-width: 85%; padding: 10px 14px; border-radius: 18px; font-size: 15px; }
-  .msg.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 6px; }
-  .msg.bot { align-self: flex-start; background: var(--panel2); border-bottom-left-radius: 6px; }
-  .compose { display: flex; gap: 8px; margin-top: 14px; }
-  .compose input { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
-  .compose input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .compose button { font: 700 15px var(--f-body); border: 0; border-radius: 14px; padding: 0 18px; background: var(--accent); color: #fff; cursor: pointer; }
-  .compose button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-  .note { color: var(--dim); font-size: 13px; margin: 8px 0 0; }
+  .block { margin-top: 22px; }
+  .block h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 12px; }
+  .block h3 span { color: var(--faint); font-weight: 400; }
+  .chartbox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 8px; }
+  .chartbox svg { display: block; width: 100%; height: auto; }
+  .axis { font: 400 10.5px var(--sans); fill: var(--faint); }
+  .tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 580px; }
+  th { text-align: left; font-weight: 500; font-size: 12px; color: var(--faint); padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr { cursor: pointer; } tbody tr:hover td { background: var(--sunk); }
+  td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .who2 { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .av2 { width: 24px; height: 24px; border-radius: 50%; background: var(--sunk); display: grid; place-items: center; font-size: 9.5px; font-weight: 600; flex: none; }
+  .now { color: var(--dim); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: middle; }
+  .load { width: 90px; height: 4px; border-radius: 2px; background: var(--sunk); overflow: hidden; display: inline-block; vertical-align: middle; }
+  .load i { display: block; height: 100%; background: var(--ink); }
 
-  /* phone tab bar */
-  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: space-around;
-            padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
-            background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
-  .tabbar a { color: var(--dim); text-decoration: none; font-size: 12px; font-weight: 600; display: grid; justify-items: center; gap: 2px; padding: 4px 12px; border-radius: 10px; }
-  .tabbar a svg { width: 22px; height: 22px; }
-  .tabbar a:focus-visible { outline: 2px solid var(--accent); }
-  @media (min-width: 960px) { .tabbar { display: none; } }
+  .rail { border-left: 1px solid var(--line); background: var(--surface); display: none; flex-direction: column; min-height: 0; }
+  @media (min-width: 1040px) { .rail { display: flex; } }
+  .tabs { display: flex; gap: 2px; padding: 12px 12px 0; border-bottom: 1px solid var(--line); }
+  .tab { all: unset; cursor: pointer; padding: 8px 10px; color: var(--dim); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab.on { color: var(--ink); border-bottom-color: var(--ink); }
+  .pane { padding: 16px; overflow-y: auto; flex: 1; min-height: 0; }
+  .pane h4, .mob-today h4 { margin: 18px 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+  .pane h4:first-child, .mob-today h4:first-child { margin-top: 0; }
+  .ag { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .ag:first-of-type { border-top: 0; }
+  .ag .mono { font-size: 12px; color: var(--dim); padding-top: 1px; }
+  .ag .mono.hot { color: var(--warn); }
+  .ag b { font-weight: 500; display: block; }
+  .ag span { color: var(--faint); font-size: 12.5px; }
+  .feed div { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+  .feed div:first-child { border-top: 0; }
+  .feed .mono { font-size: 11.5px; color: var(--faint); }
+  .feed b { color: var(--ink); font-weight: 600; }
+  .phead h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.3px; display: flex; align-items: center; gap: 8px; }
+  .phead p { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
+  .mini { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; }
+  .mini div { padding: 8px 10px; border-left: 1px solid var(--line); } .mini div:first-child { border-left: 0; }
+  .mini b { display: block; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; } .mini span { font-size: 12px; color: var(--dim); }
+  .agent { display: grid; grid-template-columns: 32px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .agent:first-of-type { border-top: 0; }
+  .av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--sunk); position: relative; }
+  .av .dot { position: absolute; right: -1px; bottom: -1px; box-shadow: 0 0 0 2px var(--surface); }
+  .agent b { font-weight: 600; }
+  .agent .t { color: var(--dim); font-size: 13px; }
+  .agent .w { font-size: 12px; color: var(--faint); }
+  .agent details { margin-top: 4px; } .agent summary { cursor: pointer; font-size: 12px; color: var(--dim); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .btn { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 500; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .compose { display: flex; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .compose input { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+  .compose button { all: unset; cursor: pointer; padding: 0 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 13px; }
 
-  /* scene animation */
-  .bob { animation: bob 1.1s ease-in-out infinite; }
-  .tap { animation: tap .35s steps(2) infinite; }
-  .blink { animation: blink 1.2s steps(2) infinite; }
-  .zz { animation: zz 2.4s ease-in-out infinite; }
-  .prog { animation: prog 6s linear infinite; transform-box: fill-box; transform-origin: left; }
-  .lift { animation: lift 9s ease-in-out infinite; }
-  @keyframes bob { 50% { transform: translateY(-1.5px); } }
-  @keyframes tap { 50% { transform: translateY(-1.5px); } }
-  @keyframes blink { 50% { opacity: .25; } }
-  @keyframes zz { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(4px, -8px); } }
-  @keyframes prog { from { transform: scaleX(.05); } to { transform: scaleX(1); } }
-  @media (prefers-reduced-motion: reduce) { .bob, .tap, .blink, .zz, .prog { animation: none; } .floor { transition: none; } html { scroll-behavior: auto; } }
+  .mob-today { margin-top: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  @media (min-width: 1040px) { .mob-today { display: none; } }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--surface); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
+           box-shadow: 0 -12px 40px rgba(0, 0, 0, .2); max-height: 80%; overflow-y: auto;
+           padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  .sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 4px auto 12px; }
+  .sheet .close { all: unset; cursor: pointer; position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); top: 10px; color: var(--dim); font-size: 13px; padding: 4px 8px; }
+  .sheet .pane { padding: 0; }
+  @media (min-width: 1040px) { .sheet { display: none !important; } }
+  [hidden] { display: none !important; }
 </style>
 
 <div class="app">
-  <header class="top">
-    <div><div class="hello" id="hello">Добрый вечер</div><h1>Мой офис</h1></div>
-    <span class="demo">макет · данные для примера</span>
-  </header>
-
-  <section class="card" id="today">
-      <div class="head"><h2>Сегодня</h2><small id="date">понедельник, 26 октября</small></div>
-      <div class="stats">
-        <div class="stat hot"><b>2</b><span>дедлайна</span></div>
-        <div class="stat"><b>2</b><span>ждут тебя</span></div>
-        <div class="stat"><b>1</b><span>встреча</span></div>
-      </div>
-      <div id="tasks"></div>
-    </section>
-
-  <div class="left col" id="office">
-    <div class="building" aria-label="Здание офиса">
-      <div class="roof"><div class="sign">МОЙ ОФИС</div></div>
-      <div class="tower" id="tower"></div>
-      <div class="ground"></div>
+  <aside class="side" aria-label="Навигация">
+    <div class="logo"><i></i>Мой офис</div>
+    <div class="group"><button class="nav" data-view="office"><span class="sw" style="background:var(--ink)"></span>Офис</button><button class="nav" data-view="overview"><span class="sw" style="background:var(--faint)"></span>Статистика<span class="c mono">47</span></button></div>
+    <div class="group" id="sideDepts"></div>
+    <div class="group"><h3>Подключения</h3>
+      <div class="conn"><i class="dot work"></i>Canvas<span>5 мин назад</span></div>
+      <div class="conn"><i class="dot work"></i>Outlook<span>5 мин назад</span></div>
+      <div class="conn"><i class="dot"></i>Telegram<span>не подключён</span></div>
+      <div class="conn"><i class="dot work"></i>Рендер<span class="mono">2 / 3</span></div>
     </div>
-  </div>
+  </aside>
 
-    <section class="card" id="dept"></section>
+  <main class="main">
+    <div class="topbar"><div class="crumb" id="crumb"></div><span class="ex">пример данных</span></div>
+    <nav class="pills" id="pills" aria-label="Разделы"></nav>
+    <h1 class="title" id="title"></h1>
+    <div class="sub" id="sub"></div>
+    <div class="kpis" id="kpis"></div>
+    <div id="officeView">
+      <div class="map" id="map"><canvas id="cv" width="768" height="768" aria-label="Офис сверху: холл в центре, вокруг комнаты отделов"></canvas><div class="feedline"><span id="feedline"></span></div></div>
+      <div class="legend"><span><i class="dot work"></i>работает</span><span><i class="dot wait"></i>ждёт тебя</span><span><i class="dot"></i>свободен</span><span>оранжевая папка — несёт задачу</span></div>
+      <div class="block"><h3>Все сотрудники <span>нажми — откроется отдел</span></h3><div class="tbl" id="staff"></div></div>
+      <section class="mob-today" id="mobToday"></section>
+    </div>
+    <div id="overview"></div>
+  </main>
 
-    <section class="card" id="sec">
-      <div class="head"><h2>Секретарь</h2><small>и в Telegram</small></div>
-      <div class="chat" id="chat">
-        <div class="msg me">Напомни сегодня в 18:30 позвонить в деканат</div>
-        <div class="msg bot">Хорошо, напомню в 18:30. Добавил в «Сегодня».</div>
-        <div class="msg bot">Лабораторная по SQL сдаётся сегодня до 23:59, в Canvas её пока нет. Напомнить ещё раз в 20:00?</div>
-      </div>
-      <form class="compose" id="form"><label for="txt" hidden>Сообщение секретарю</label><input id="txt" placeholder="«напомни…», «что у меня завтра?»" autocomplete="off"><button aria-label="Отправить">➤</button></form>
-      <p class="note">В макете ответы ненастоящие.</p>
-    </section>
-  </div>
-
-<nav class="tabbar" aria-label="Разделы">
-  <a href="#today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>Сегодня</a>
-  <a href="#office"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 21V5l7-2 7 2v16"/><path d="M9 9h2M13 9h2M9 13h2M13 13h2M10 21v-4h4v4"/></svg>Офис</a>
-  <a href="#sec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>Секретарь</a>
-</nav>
+  <aside class="rail" aria-label="Подробности">
+    <div class="tabs"><button class="tab" data-t="today">Сегодня</button><button class="tab" data-t="dept">Отдел</button></div>
+    <div class="pane" id="pane"></div>
+  </aside>
+</div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Отдел"><div class="grab"></div><button class="close" id="close">Закрыть</button><div class="pane" id="sheetBody"></div></div>
 
 <script>
-// ---------- example data
-const TASKS = [
-  ['до 23:59', true, 'Лабораторная №3 · SQL', 'Canvas · ещё не сдано', 'study'],
-  ['14:00', false, 'Созвон по релизу', 'Календарь Outlook', 'work'],
-  ['сейчас', false, 'Кадры «Бабушкины заготовки»', 'Аниматор ждёт твой OK', 'video'],
-  ['18:30', false, 'Позвонить в деканат', 'твоё напоминание', 'lobby'],
-  ['пт', false, 'Эссе по истории · 1500 слов', 'Canvas · через 4 дня', 'study'],
+// ================= data (example) =================
+// the map is 384×384 "pixels": a hall in the middle, five rooms around it, each with one door into the hall
+const DEPTS = [
+  { id: 'lobby', name: 'Ресепшен', about: 'сводка дня, напоминания, Telegram', room: [8, 8, 160, 120], label: [88, 22], door: { x: 168, y: 92, side: 'r' },
+    agents: [{ id: 'sec', ini: 'СК', name: 'Секретарь', st: 'wait', now: 'спрашивает: напомнить о лабораторной в 20:00?', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346', done: 21, avg: '1 мин',
+      hist: [['16:40', 'поставил напоминание на 18:30'], ['08:00', 'отправил сводку дня в Telegram']] }] },
+  { id: 'studio', name: 'Студия', about: 'Blocky Life: сценарий → голоса → сцена → ролик', room: [240, 8, 136, 192], label: [308, 30], door: { x: 240, y: 158, side: 'l' },
+    agents: [
+      { id: 'script', ini: 'СЦ', name: 'Сценарист', st: 'work', now: 'дописывает «Бабушкины заготовки»', seat: [274, 62], hair: '#6b3f22', shirt: '#ff7a45', done: 7, avg: '18 мин', hist: [['16:20', 'написал 3 сценария'], ['вчера', 'поправил «Пиццу»']] },
+      { id: 'sound', ini: 'ОЗ', name: 'Озвучка', st: 'idle', now: 'свободна', seat: [342, 62], hair: '#2b2b2b', shirt: '#8a5cf6', done: 4, avg: '26 мин', hist: [['вчера', 'голоса «Последний кусок», Whisper ок'], ['вс', 'переделала 2 реплики с акцентом']] },
+      { id: 'anim', ini: 'АН', name: 'Аниматор', st: 'wait', now: 'кадры «Бабушкины заготовки» ждут OK', seat: [274, 134], hair: '#5a3a22', shirt: '#2f7cf6', done: 3, avg: '1 ч 40 мин', hist: [['16:05', 'собрал 20 кадров-превью'], ['вчера', 'пересечений: 0']] },
+      { id: 'edit', ini: 'МН', name: 'Монтажёр', st: 'idle', now: 'свободен', seat: [342, 134], hair: '#c9772d', shirt: '#22b8a5', done: 3, avg: '12 мин', hist: [['вчера', 'собрал «Последний кусок»'], ['вчера', 'коллаж и описание']] }] },
+  { id: 'study', name: 'Учёба', about: 'Canvas, Outlook, помощь с темами', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
+    agents: [
+      { id: 'cur', ini: 'КР', name: 'Куратор', st: 'idle', now: 'сверил Canvas 5 мин назад', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b', done: 11, avg: '4 мин', hist: [['16:52', 'сверил Canvas: 2 дедлайна'], ['12:00', 'напомнил про эссе']] },
+      { id: 'mail', ini: 'ПЧ', name: 'Почтальон', st: 'work', now: 'разбирает письма Outlook', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c', done: 16, avg: '6 мин', hist: [['16:30', 'разобрал 2 письма'], ['10:05', 'нашёл перенос дедлайна']] },
+      { id: 'tutor', ini: 'РП', name: 'Репетитор', st: 'idle', now: 'объяснит любую тему', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a', done: 5, avg: '22 мин', hist: [['вчера', 'объяснил JOIN и GROUP BY']] }] },
+  { id: 'work', name: 'Работа', about: 'тест-кейсы, документы, созвоны', room: [240, 200, 136, 176], label: [308, 220], door: { x: 240, y: 270, side: 'l' },
+    agents: [
+      { id: 'qa', ini: 'ТС', name: 'Тестировщик', st: 'work', now: 'пишет тест-кейсы: форма оплаты', seat: [274, 250], hair: '#1f1f1f', shirt: '#3b6fd8', done: 14, avg: '38 мин', hist: [['16:40', 'начал тест-кейсы по форме оплаты'], ['15:10', 'отдал 12 тест-кейсов Писателю']] },
+      { id: 'docs', ini: 'ПС', name: 'Писатель', st: 'idle', now: 'ждёт задачу', seat: [342, 250], hair: '#8a5a32', shirt: '#9aa3b8', done: 9, avg: '25 мин', hist: [['15:12', 'оформил протокол №53']] }] },
+  { id: 'kitchen', name: 'Кухня', about: 'кофе и перерыв — сюда ходят свободные', room: [8, 248, 136, 128], label: [76, 284], door: { x: 144, y: 304, side: 'r' }, agents: [] },
 ];
-const DEPTS = {
-  work:  { n: 3, name: 'Работа', about: 'тест-кейсы, документы, задачи',
-           staff: [['Тестировщик', 'пишет тест-кейсы: форма оплаты', 'work', '#2b2b2b', '#3b6fd8'], ['Писатель', 'ждёт задачу', 'idle', '#7a4a2a', '#9aa3b8']],
-           conn: ['Jira', 'Документы'] },
-  study: { n: 2, name: 'Учёба', about: 'Canvas, Outlook, помощь с темами',
-           staff: [['Куратор', 'проверяет Canvas каждый час', 'work', '#2b2b2b', '#2fa36b'], ['Репетитор', 'объяснит любую тему', 'idle', '#b07040', '#e3b23c']],
-           conn: ['Canvas', 'Outlook'] },
-  video: { n: 1, name: 'Видео', about: 'Blocky Life: от идеи до готового ролика',
-           staff: [['Сценарист', '3 новых сценария', 'work', '#6b3f22', '#ff7a45'], ['Озвучка', 'свободна', 'idle', '#2b2b2b', '#8a5cf6'],
-                   ['Аниматор', 'кадры ждут твой OK', 'wait', '#5a3a22', '#2f7cf6'], ['Монтажёр', 'свободен', 'idle', '#c9772d', '#22b8a5']],
-           conn: ['Рендер: Mac · ПК · ноутбук', 'AI Studio'] },
-  lobby: { n: 0, name: 'Ресепшен', about: 'сводка, напоминания, Telegram',
-           staff: [['Секретарь', 'напомнит про деканат в 18:30', 'wait', '#3a2a1f', '#2a2a3a']],
-           conn: ['Telegram', 'Календарь'] },
-};
-const ORDER = ['work', 'study', 'video', 'lobby'];
-const ST = { work: 'работает', wait: 'ждёт тебя', idle: 'свободен' };
-let current = 'video';
+const AGENDA = [['до 23:59', 1, 'Лабораторная №3 · SQL', 'Canvas · не сдано'], ['14:00', 0, 'Созвон по релизу', 'Outlook · Работа'],
+  ['сейчас', 0, 'Кадры «Бабушкины заготовки»', 'Студия · Аниматор ждёт OK'], ['18:30', 0, 'Позвонить в деканат', 'твоё напоминание'], ['пт', 0, 'Эссе по истории', 'Canvas · через 4 дня']];
+const WEEK = { days: ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'], work: [5, 7, 4, 6, 8, 0, 0], study: [6, 4, 7, 3, 5, 2, 5], studio: [3, 2, 4, 1, 3, 2, 2], lobby: [4, 3, 3, 4, 3, 2, 2] };
+// who walks to whom (or to the coffee machine)
+const PLAN = [['script', 'sound', 'отдал сценарий Озвучке'], ['mail', 'sec', 'принёс Секретарю письмо: дедлайн эссе перенесли'],
+  ['qa', 'docs', 'отдал тест-кейсы Писателю'], ['edit', 'coffee', 'пошёл на кухню за кофе'], ['sound', 'anim', 'принесла голоса Аниматору'], ['sec', 'cur', 'спросил Куратора про дедлайн']];
+const FEED = [['16:52', '<b>Куратор</b> сверил Canvas: 2 дедлайна на неделе'], ['16:40', '<b>Секретарь</b> поставил напоминание на 18:30']];
+const ST = { work: 'работает', wait: 'ждёт тебя', idle: 'свободен', away: 'вышел' };
+
+const AG = {}; DEPTS.forEach(d => d.agents.forEach(a => { AG[a.id] = a; a.dept = d; a.base = a.st; }));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let view = 'office', dept = 'studio', tab = 'today';
 
-// ---------- vector Blocky Life people (crisp at any size)
-function person(x, st, hair, shirt, opt = {}) {
-  const anim = st === 'work' ? 'bob' : '', sl = st === 'idle' ? 2 : 0, base = 128;
-  const eyes = st === 'idle' ? `<rect x="-6" y="11" width="4" height="1.6" rx=".8" fill="#2b2b2b"/><rect x="2" y="11" width="4" height="1.6" rx=".8" fill="#2b2b2b"/>`
-                             : `<rect x="-6" y="9" width="3" height="3.4" rx="1.2" fill="#2b2b2b"/><rect x="3" y="9" width="3" height="3.4" rx="1.2" fill="#2b2b2b"/>`;
-  const mouth = st === 'wait' ? `<rect x="-2.5" y="15.5" width="5" height="2.4" rx="1" fill="#b4413b"/>` : `<path d="M-3 15.6 q3 2.2 6 0" stroke="#8a4b2a" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
-  const head = `<g class="${anim}" transform="translate(0 ${sl})"><rect x="-11" y="0" width="22" height="21" rx="5" fill="#ffd23a"/>
-      <path d="M-12 6 v-3 a5 5 0 0 1 5 -5 h14 a5 5 0 0 1 5 5 v3 z" fill="${hair}"/>${eyes}${mouth}</g>`;
-  const screen = opt.laptop
-    ? `<rect x="-11" y="${base - 46}" width="22" height="13" rx="2" fill="#c9cde0"/><rect x="-9.5" y="${base - 44.5}" width="19" height="10" rx="1" fill="${st === 'work' ? '#8fd0ff' : '#3c3f5a'}"/>`
-    : `<rect x="-26" y="${base - 54}" width="16" height="13" rx="2" fill="#4b4f66"/><rect x="-19" y="${base - 41}" width="2" height="4" fill="#4b4f66"/>`;
-  const badge = st === 'work' ? `<g transform="translate(13 ${base - 92})"><rect width="20" height="11" rx="5.5" fill="#fff" stroke="#00000018"/>
-        <circle class="blink" cx="5.5" cy="5.5" r="1.6" fill="#555"/><circle class="blink" style="animation-delay:.2s" cx="10" cy="5.5" r="1.6" fill="#555"/><circle class="blink" style="animation-delay:.4s" cx="14.5" cy="5.5" r="1.6" fill="#555"/></g>`
-    : st === 'wait' ? `<g class="blink" transform="translate(13 ${base - 94})"><circle cx="7" cy="7" r="7" fill="#e5484d"/><rect x="6" y="3" width="2" height="5.5" rx="1" fill="#fff"/><circle cx="7" cy="10.6" r="1.2" fill="#fff"/></g>`
-    : `<g class="zz" transform="translate(14 ${base - 88})"><text font-family="Golos Text, sans-serif" font-weight="700" font-size="10" fill="#8a8fa6">z</text><text x="6" y="-6" font-family="Golos Text, sans-serif" font-weight="700" font-size="8" fill="#8a8fa6">z</text></g>`;
-  return `<g transform="translate(${x} 0)">
-    <rect x="-14" y="${base - 66}" width="28" height="34" rx="6" fill="#3b3f5a" opacity=".55"/>
-    <rect x="-12" y="${base - 48 + sl}" width="24" height="18" rx="5" fill="${shirt}"/>${opt.tie ? `<rect x="-1" y="${base - 47}" width="2.4" height="12" rx="1" fill="#e0303a"/>` : ''}
-    <g transform="translate(0 ${base - 72})">${head}</g>
-    <rect x="-30" y="${base - 34}" width="60" height="6" rx="2" fill="var(--desk)"/><rect x="-27" y="${base - 28}" width="54" height="16" rx="2" fill="var(--desk2)"/>
-    ${screen}
-    <g class="${st === 'work' ? 'tap' : ''}"><rect x="-13" y="${base - 38}" width="8" height="5" rx="2.5" fill="#ffd23a"/></g><rect x="5" y="${base - 38}" width="8" height="5" rx="2.5" fill="#ffd23a"/>
-    ${badge}</g>`;
+// ================= the map: pixel art drawn once into a buffer =================
+const S = 2, cv = document.getElementById('cv'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+const bg = document.createElement('canvas'); bg.width = bg.height = 384 * S; const b = bg.getContext('2d'); b.imageSmoothingEnabled = false;
+let seed = 7; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const r = (c, x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x * S), Math.round(y * S), Math.round(w * S), Math.round(h * S)); };
+
+function wood(x, y, w, h, base, seam, light) { r(b, x, y, w, h, base); for (let yy = y; yy < y + h; yy += 6) { r(b, x, yy, w, .5, seam); const off = ((yy / 6) % 3) * 13; for (let xx = x + off; xx < x + w; xx += 40) r(b, xx, yy, .5, 6, seam); }
+  for (let i = 0; i < w * h / 90; i++) r(b, x + R() * w, y + R() * h, 2 + R() * 4, .5, light); }
+function tiles(x, y, w, h) { r(b, x, y, w, h, '#a9b0ae'); for (let yy = y; yy < y + h; yy += 12) r(b, x, yy, w, .5, '#8f9694'); for (let xx = x; xx < x + w; xx += 12) r(b, xx, y, .5, h, '#8f9694'); }
+function marble(x, y, w, h) { r(b, x, y, w, h, '#3b3f48'); for (let yy = y; yy < y + h; yy += 24) for (let xx = x; xx < x + w; xx += 24) r(b, xx + 1, yy + 1, 23, 23, (xx + yy) % 48 ? '#40444e' : '#383c45');
+  for (let i = 0; i < 26; i++) { let px = x + R() * w, py = y + R() * h; for (let k = 0; k < 16; k++) { r(b, px, py, 1, 1, '#5a5f6b'); px += R() * 2 - .6; py += R() * 2 - 1; } } }
+function rug(x, y, w, h, c1, c2, c3) { r(b, x, y, w, h, c1); r(b, x + 3, y + 3, w - 6, h - 6, c2); r(b, x + 6, y + 6, w - 12, h - 12, c1); for (let i = x + 10; i < x + w - 10; i += 8) { r(b, i, y + 10, 3, 3, c3); r(b, i, y + h - 13, 3, 3, c3); } }
+function shadow(x, y, w, h) { b.globalAlpha = .25; r(b, x + 2, y + 3, w, h, '#000'); b.globalAlpha = 1; }
+function desk(x, y, w, h) { shadow(x, y, w, h); r(b, x, y, w, h, '#a8743f'); r(b, x, y, w, 2, '#c18b52'); r(b, x, y + h - 2, w, 2, '#8a5d31'); }
+function monitor(x, y, wide) { const w = wide ? 18 : 12; r(b, x, y, w, 8, '#1d2030'); r(b, x + 1, y + 1, w - 2, 5, '#3f86c9'); r(b, x + 2, y + 2, w - 6, 1, '#8fc7ff'); r(b, x + w / 2 - 1, y + 8, 2, 2, '#1d2030'); }
+function keyboard(x, y) { r(b, x, y, 12, 3, '#d9dbe2'); r(b, x + 1, y + 1, 10, 1, '#b5b8c3'); }
+function chair(x, y, col) { shadow(x - 5, y - 5, 10, 10); r(b, x - 5, y - 5, 10, 10, col || '#2c3550'); r(b, x - 4, y - 4, 8, 7, col || '#3a4568'); r(b, x - 5, y + 3, 10, 2, '#1c2236'); }
+function plant(x, y, big) { const s = big ? 1.4 : 1; shadow(x - 5 * s, y - 2, 10 * s, 10 * s); r(b, x - 4 * s, y + 2, 8 * s, 7 * s, '#b06a3b'); r(b, x - 4 * s, y + 2, 8 * s, 2, '#c98250');
+  [['#2f8f46', -6, -6, 8, 9], ['#3fae58', 0, -9, 8, 10], ['#2a7d3d', -3, -2, 9, 7], ['#56c46d', -1, -6, 5, 5]].forEach(([c, dx, dy, w, h]) => r(b, x + dx * s, y + dy * s, w * s, h * s, c)); }
+const BOOK = ['#c0392b', '#2e86c1', '#f1c40f', '#27ae60', '#8e44ad', '#e67e22'];
+function shelf(x, y, w) { r(b, x, y, w, 9, '#6b4528'); for (let i = 0; i < w - 4; i += 4) r(b, x + 2 + i, y + 1, 3, 6, BOOK[(i / 4) % 6]); }
+function pic(x, y, w, h, c) { r(b, x, y, w, h, '#c9a24a'); r(b, x + 1.5, y + 1.5, w - 3, h - 3, c); }
+function sofa(x, y, w, h, c, d) { shadow(x, y, w, h); r(b, x, y, w, h, d); r(b, x + 3, y + 3, w - 6, h - 6, c); }
+function lamp(x, y) { b.globalAlpha = .18; r(b, x - 8, y - 8, 16, 16, '#ffe9a6'); b.globalAlpha = 1; r(b, x - 2, y - 2, 4, 4, '#ffd76a'); }
+function rack(x, y) { shadow(x, y, 14, 30); r(b, x, y, 14, 30, '#202432'); for (let i = 0; i < 5; i++) r(b, x + 2, y + 3 + i * 5.5, 10, 3, '#2d3345'); }
+function cooler(x, y) { r(b, x, y, 8, 10, '#dfe6ee'); r(b, x + 1, y - 6, 6, 7, '#7cc7ff'); }
+function walls() {
+  const W = '#ede6d6', E = '#b9ae98', O = '#23263a';
+  r(b, 0, 0, 384, 8, O); r(b, 0, 376, 384, 8, O); r(b, 0, 0, 8, 384, O); r(b, 376, 0, 8, 384, O);
+  r(b, 176, 376, 32, 8, '#6f8f5a');                                                 // entrance mat
+  const wall = (x, y, w, h) => { r(b, x, y, w, h, W); r(b, x, y + h - 1, w, 1, E); };
+  wall(166, 8, 3, 76); wall(166, 100, 3, 28);          // ресепшен | холл (дверь 84–100)
+  wall(8, 126, 158, 3);                                // ресепшен / учёба
+  wall(142, 128, 3, 52); wall(142, 196, 3, 52);        // учёба | холл (дверь 180–196)
+  wall(8, 246, 137, 3);                                // учёба / кухня
+  wall(142, 248, 3, 48); wall(142, 312, 3, 64);        // кухня | холл (дверь 296–312)
+  wall(238, 8, 3, 142); wall(238, 166, 3, 34);         // студия | холл (дверь 150–166)
+  wall(240, 198, 136, 3);                              // студия / работа
+  wall(238, 200, 3, 62); wall(238, 278, 3, 98);        // работа | холл (дверь 262–278)
+  [[166, 84, 'r'], [142, 180, 'r'], [142, 296, 'r'], [238, 150, 'l'], [238, 262, 'l']].forEach(([x, y, s]) => { r(b, x + (s === 'r' ? 3 : -13), y, 13, 2.5, '#9b6a3e'); });
+}
+function drawBuffer() {
+  r(b, 0, 0, 384, 384, '#23263a');
+  marble(144, 8, 96, 368);
+  wood(8, 8, 160, 120, '#6e4a33', '#5a3b28', '#7d5640');      // ресепшен
+  tiles(240, 8, 136, 192);                                     // студия
+  wood(8, 128, 136, 120, '#b98455', '#9d6d43', '#c99666');     // учёба
+  wood(8, 248, 136, 128, '#c48e5a', '#a77446', '#d39d6a');     // кухня
+  wood(240, 200, 136, 176, '#b3814f', '#946640', '#c49262');   // работа
+  // ресепшен: большой стол на ковре, кресла, картины, шкаф
+  rug(22, 30, 132, 88, '#2b3a5c', '#3b5079', '#c9a24a');
+  pic(30, 10, 22, 12, '#e98b4f'); pic(60, 10, 40, 14, '#3a2f5a'); r(b, 64, 18, 32, 4, '#f2a65a'); pic(108, 10, 22, 12, '#5aa0c8');
+  r(b, 140, 12, 22, 34, '#6b4528'); r(b, 142, 14, 18, 30, '#9ec7d8');
+  desk(60, 46, 56, 16); r(b, 70, 49, 18, 9, '#2f6b4a'); r(b, 96, 50, 6, 6, '#ffd76a');
+  chair(88, 76, '#3a3030'); sofa(28, 90, 30, 16, '#4a4a55', '#33333c'); sofa(116, 90, 30, 16, '#4a4a55', '#33333c'); desk(68, 98, 40, 10);
+  plant(18, 18, 1); plant(150, 114); lamp(102, 52);
+  // студия: два ряда столов с мониторами, экран на стене, серверные стойки
+  [[256, 40], [324, 40], [256, 112], [324, 112]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 4, y + 1, 1); monitor(x + 23, y + 2); keyboard(x + 12, y + 10); });
+  [[274, 62], [342, 62], [274, 134], [342, 134]].forEach(([x, y]) => chair(x, y + 6));
+  r(b, 250, 12, 60, 14, '#1d2030'); r(b, 252, 14, 56, 10, '#244a6b'); for (let i = 0; i < 6; i++) r(b, 255 + i * 9, 18, 6, 2, '#5ee38f');
+  rack(258, 160); rack(276, 160); rack(294, 160); plant(366, 20); plant(364, 186, 1); plant(318, 188);
+  r(b, 314, 12, 22, 10, '#3a3f55'); r(b, 316, 14, 18, 6, '#ffcf4a');
+  // учёба: книжные полки, стол для занятий, ковёр, кресло
+  shelf(14, 132, 58); shelf(80, 132, 40); rug(26, 170, 96, 60, '#5b7fa6', '#7096c0', '#f2d27a');
+  desk(36, 182, 76, 12); [[50, 200], [96, 200]].forEach(([x, y]) => chair(x, y + 6, '#3d5a7a'));
+  sofa(104, 142, 26, 20, '#2f4f7a', '#233b5c'); plant(16, 236); plant(130, 236); lamp(30, 176);
+  // кухня: стойка с кофемашиной, холодильник, стол, диван, кулер
+  r(b, 12, 252, 96, 14, '#d9d4c8'); r(b, 12, 264, 96, 3, '#a59e8e'); r(b, 22, 254, 10, 8, '#2a2a33'); r(b, 24, 256, 6, 3, '#ff6b57');
+  r(b, 52, 254, 16, 9, '#9fb3c8'); r(b, 82, 254, 8, 8, '#f6f6f6'); r(b, 114, 252, 24, 30, '#e8ecf0'); r(b, 114, 268, 24, 1, '#b8c0c8');
+  desk(40, 304, 56, 22); [[46, 298], [62, 298], [78, 298], [46, 328], [62, 328], [78, 328]].forEach(([x, y]) => r(b, x, y, 8, 5, '#3b2f2a'));
+  sofa(18, 352, 64, 18, '#6a8f6f', '#4f6f54'); cooler(122, 352); plant(132, 296); plant(16, 290);
+  // работа: два стола, доска, круглый стол переговоров
+  r(b, 262, 204, 76, 10, '#f4f4f4'); r(b, 266, 207, 30, 1, '#5aa0c8'); r(b, 266, 210, 20, 1, '#e98b4f'); r(b, 300, 206, 30, 5, '#cfd5e3');
+  [[256, 226], [324, 226]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 12, y + 1, 1); keyboard(x + 13, y + 10); });
+  [[274, 250], [342, 250]].forEach(([x, y]) => chair(x, y + 6));
+  const cx = 308, cy = 324; for (let a = 0; a < 8; a++) { const t = a / 8 * Math.PI * 2; chair(cx + Math.cos(t) * 40, cy + Math.sin(t) * 40, '#262a36'); }
+  b.fillStyle = '#1f2a44'; b.beginPath(); b.arc(cx * S, cy * S, 30 * S, 0, 7); b.fill(); b.fillStyle = '#2d3b5e'; b.beginPath(); b.arc(cx * S, cy * S, 26 * S, 0, 7); b.fill();
+  r(b, cx - 8, cy - 6, 16, 12, '#4a6a9a'); plant(366, 366, 1); plant(250, 366); plant(366, 290);
+  // холл: лифт, скамейки, растения у дверей
+  r(b, 176, 8, 32, 6, '#7a7f8c'); r(b, 180, 10, 11, 3, '#b8bcc6'); r(b, 193, 10, 11, 3, '#b8bcc6');
+  plant(156, 120); plant(228, 140); plant(156, 236); plant(228, 300); plant(158, 362); plant(226, 362);
+  r(b, 150, 318, 8, 32, '#6b6f7a'); r(b, 226, 196, 8, 32, '#6b6f7a'); cooler(222, 250);
+  walls();
 }
 
-// ---------- rooms
-const room = (wall, inner) => `<svg viewBox="0 0 360 140" role="img"><rect width="360" height="140" fill="var(${wall})"/>
-  <rect y="116" width="360" height="24" fill="var(--floor)"/><rect y="114" width="360" height="3" fill="#00000012"/>${inner}</svg>`;
-const plant = x => `<g transform="translate(${x} 0)"><rect x="-8" y="98" width="16" height="16" rx="3" fill="#c56b3b"/><ellipse cx="-4" cy="88" rx="6" ry="12" fill="#3fbf5f"/><ellipse cx="5" cy="84" rx="6" ry="15" fill="#2fa04f"/></g>`;
-const SCENES = {
-  work: () => room('--wall-work', `
-    <rect x="16" y="16" width="86" height="54" rx="6" fill="#ffffff" stroke="#00000014"/>
-    ${[['#ffd76a', 24, 26], ['#ff9b9b', 50, 26], ['#9fe8b8', 76, 26], ['#ffd76a', 24, 48], ['#9fd0ff', 50, 48]].map(([c, x, y]) => `<rect x="${x}" y="${y}" width="20" height="15" rx="2" fill="${c}"/>`).join('')}
-    ${person(150, 'work', '#2b2b2b', '#3b6fd8', { laptop: true })}${person(232, 'idle', '#7a4a2a', '#9aa3b8', { laptop: true })}
-    <g transform="translate(300 0)"><rect x="0" y="64" width="24" height="50" rx="4" fill="#2f3346"/><rect x="5" y="72" width="14" height="8" rx="2" fill="#ff6b57"/><rect x="7" y="92" width="10" height="9" rx="2" fill="#fff"/></g>
-    ${plant(340)}`),
-  study: () => room('--wall-study', `
-    <rect x="16" y="16" width="104" height="60" rx="5" fill="#6b4a33"/><rect x="21" y="21" width="94" height="50" rx="3" fill="#24443a"/>
-    <text x="30" y="42" font-family="JetBrains Mono, monospace" font-size="13" fill="#e8f5ee">SELECT *</text>
-    <text x="30" y="60" font-family="JetBrains Mono, monospace" font-size="13" fill="#e8f5ee">JOIN … ON</text>
-    ${person(168, 'work', '#2b2b2b', '#2fa36b')}${person(250, 'idle', '#b07040', '#e3b23c', { laptop: true })}
-    <g transform="translate(300 18)">${[0, 1, 2].map(i => `<rect x="0" y="${i * 28 + 22}" width="48" height="4" fill="#7d5239"/>` +
-      ['#ff7a45', '#7cc7ff', '#ffd76a', '#9fe8b8', '#c89bff', '#ff9b9b'].map((c, k) => `<rect x="${3 + k * 7.4}" y="${i * 28 + 4}" width="6" height="18" rx="1" fill="${c}"/>`).join('')).join('')}</g>`),
-  video: () => room('--wall-video', `
-    <rect x="128" y="14" width="56" height="40" rx="4" fill="#ffffff"/><rect x="132" y="18" width="48" height="32" rx="2" fill="var(--glass)"/><rect x="155" y="18" width="2" height="32" fill="#fff"/>
-    <g transform="translate(16 18)"><rect width="30" height="22" rx="2" fill="#26262e"/>${[0, 1, 2, 3].map(i => `<rect x="${i * 8}" y="-8" width="5" height="8" fill="${i % 2 ? '#fff' : '#26262e'}" transform="skewX(-20)"/>`).join('')}</g>
-    ${person(40, 'work', '#6b3f22', '#ff7a45')}${person(108, 'idle', '#2b2b2b', '#8a5cf6')}${person(176, 'wait', '#5a3a22', '#2f7cf6')}${person(244, 'idle', '#c9772d', '#22b8a5')}
-    <g transform="translate(296 24)">${[0, 1, 2].map(i => `<rect x="0" y="${i * 30}" width="52" height="26" rx="4" fill="#1d2131"/>
-      <rect x="6" y="${i * 30 + 16}" width="40" height="4" rx="2" fill="#2e3448"/>${i < 2 ? `<rect class="prog" style="animation-delay:-${i * 2.3}s" x="6" y="${i * 30 + 16}" width="40" height="4" rx="2" fill="#47d18a"/>` : ''}
-      <text x="6" y="${i * 30 + 11}" font-family="Golos Text, sans-serif" font-size="8" font-weight="600" fill="#cfd5e3">${['Mac', 'ПК', 'ноутбук'][i]}</text>`).join('')}</g>`),
-  lobby: () => room('--wall-lobby', `
-    <g transform="translate(18 40)"><rect width="46" height="76" rx="3" fill="#2a2f4a"/><rect x="4" y="4" width="18" height="72" fill="var(--glass)"/><rect x="24" y="4" width="18" height="72" fill="var(--glass)"/></g>
-    <g transform="translate(250 18)"><circle cx="16" cy="16" r="15" fill="#fff" stroke="#00000018"/><rect x="15" y="6" width="2" height="11" rx="1" fill="#333"/><rect x="15" y="15" width="9" height="2" rx="1" fill="#333"/></g>
-    ${person(170, 'wait', '#3a2a1f', '#2a2a3a', { tie: true, laptop: true })}
-    <rect x="112" y="96" width="116" height="10" rx="3" fill="#d8b98c"/><rect x="116" y="104" width="108" height="14" rx="2" fill="#b8946a"/>
-    <text x="170" y="115" text-anchor="middle" font-family="Golos Text, sans-serif" font-size="9" font-weight="700" fill="#5a4026">РЕСЕПШЕН</text>
-    <circle cx="214" cy="93" r="4" fill="#ffcf4a"/>${plant(318)}`),
-};
-
-// ---------- render
-function tower() {
-  document.getElementById('tower').innerHTML = ORDER.map(k => { const d = DEPTS[k];
-    const wait = d.staff.filter(s => s[2] === 'wait').length, work = d.staff.filter(s => s[2] === 'work').length;
-    const sum = wait ? `<i class="dot" style="background:var(--warn)"></i>ждёт тебя` : work ? `<i class="dot" style="background:var(--ok)"></i>${work} работает` : `<i class="dot" style="background:var(--idle)"></i>тихо`;
-    return `<button class="floor ${k === current ? 'on' : ''}" style="--c:var(--${k})" data-k="${k}" aria-label="${d.name}, этаж ${d.n}">
-      ${SCENES[k]()}<div class="flabel"><span class="num">${d.n}</span><b>${d.name}</b><span class="sum">${sum}</span></div></button>`; }).join('');
-  document.querySelectorAll('.floor').forEach(b => b.onclick = () => { current = b.dataset.k; tower(); dept();
-    if (innerWidth < 960) document.getElementById('dept').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
+// ================= people =================
+function person(x, y, a, t, walking, carry) {
+  const bob = walking ? Math.round(Math.sin(t / 90) * .8) : 0;
+  g.globalAlpha = .28; r(g, x - 6, y + 3, 12, 4, '#000'); g.globalAlpha = 1;
+  r(g, x - 6, y - 2 + bob, 12, 7, a.shirt);
+  r(g, x - 4.5, y - 10 + bob, 9, 9, '#ffd23a');
+  r(g, x - 5, y - 11 + bob, 10, 4, a.hair); r(g, x - 5, y - 9 + bob, 2, 3, a.hair); r(g, x + 3, y - 9 + bob, 2, 3, a.hair);
+  if (walking) { r(g, x - 3, y - 6 + bob, 1.5, 1.5, '#222'); r(g, x + 1.5, y - 6 + bob, 1.5, 1.5, '#222'); }
+  if (carry) { r(g, x + 5, y - 2 + bob, 6, 7, '#ff7a3d'); r(g, x + 6, y - 1 + bob, 4, 1, '#ffd2b8'); r(g, x + 6, y + 1 + bob, 4, 1, '#ffd2b8'); }
 }
-const ava = (hair, shirt) => `<svg class="ava" viewBox="-20 -6 40 40"><rect x="-19" y="-5" width="38" height="38" rx="11" fill="${shirt}" opacity=".18"/>
-  <rect x="-11" y="2" width="22" height="21" rx="5" fill="#ffd23a"/><path d="M-12 8 v-3 a5 5 0 0 1 5 -5 h14 a5 5 0 0 1 5 5 v3 z" fill="${hair}"/>
-  <rect x="-6" y="11" width="3" height="3.4" rx="1.2" fill="#2b2b2b"/><rect x="3" y="11" width="3" height="3.4" rx="1.2" fill="#2b2b2b"/></svg>`;
-function dept() {
-  const d = DEPTS[current];
-  document.getElementById('dept').innerHTML = `<div class="dhead"><span class="num" style="--c:var(--${current})">${d.n}</span><div><h2>${d.name}</h2><p>${d.about}</p></div></div>
-    ${d.staff.map(([n, task, st, hair, shirt]) => `<div class="person">${ava(hair, shirt)}<div><b>${n}</b><span>${esc(task)}</span></div><span class="pill ${st}">${ST[st]}</span></div>`).join('')}
-    <div class="conn">${d.conn.map(c => `<span><i class="dot" style="background:var(--${current})"></i>${c}</span>`).join('')}</div>`;
+function marker(x, y, st, t) {
+  if (st === 'work') { r(g, x - 6, y - 22, 12, 7, '#fff'); for (let i = 0; i < 3; i++) r(g, x - 4 + i * 3.4, y - 19.5, 1.6, 1.6, (reduce ? 3 : Math.floor(t / 280) % 4) > i ? '#333' : '#bbb'); }
+  else if (st === 'wait') { if (reduce || Math.floor(t / 420) % 2) { r(g, x - 3.5, y - 25, 7, 10, '#e5373f'); r(g, x - .8, y - 23, 1.6, 4, '#fff'); r(g, x - .8, y - 18, 1.6, 1.6, '#fff'); } }
 }
-document.getElementById('tasks').innerHTML = TASKS.map(([t, hot, title, sub, k]) =>
-  `<div class="task"><span class="bar" style="--c:var(--${k})"></span><div><b>${title}</b><span>${sub}</span></div><span class="time ${hot ? 'hot' : ''}">${t}</span></div>`).join('');
 
-document.getElementById('form').addEventListener('submit', e => {
-  e.preventDefault(); const i = document.getElementById('txt'), v = i.value.trim(); if (!v) return;
-  const chat = document.getElementById('chat'); chat.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(v)}</div>`); i.value = '';
-  setTimeout(() => chat.insertAdjacentHTML('beforeend', `<div class="msg bot">Записал. В настоящем офисе поставлю напоминание и пришлю его в Telegram.</div>`), 450);
+// ================= walking between rooms =================
+const COFFEE = [40, 280];
+const doorPts = d => { const { x, y, side } = d.door, i = side === 'r' ? -10 : 10; return [[x + i, y], [x - i, y], [192, y]]; };
+function route(a, target) {
+  const to = target === 'coffee' ? DEPTS.find(d => d.id === 'kitchen') : AG[target].dept, from = a.dept;
+  const end = target === 'coffee' ? COFFEE : [AG[target].seat[0] - 14, AG[target].seat[1] + 12];
+  if (from === to) return [[...a.seat], [a.seat[0], a.seat[1] + 14], [end[0], a.seat[1] + 14], end];
+  return [[...a.seat], [a.seat[0], from.door.y], ...doorPts(from), ...doorPts(to).reverse(), [end[0], to.door.y], end];
+}
+function along(p, u) {
+  const seg = p.slice(1).map((q, i) => Math.hypot(q[0] - p[i][0], q[1] - p[i][1])), L = seg.reduce((s, v) => s + v, 0); let d = u * L;
+  for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const k = seg[i] ? Math.min(1, d / seg[i]) : 1; return [p[i][0] + (p[i + 1][0] - p[i][0]) * k, p[i][1] + (p[i + 1][1] - p[i][1]) * k]; } d -= seg[i]; }
+}
+const sim = { k: 0, phase: 'rest', t0: 0, path: null, len: 0 };
+const SPEED = 26;                                          // ms per map pixel
+const clock = () => { try { return new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+function step(ts) {
+  const [aid, target, text] = PLAN[sim.k % PLAN.length], a = AG[aid];
+  const dur = { rest: 1800, out: sim.len * SPEED, give: 1300, back: sim.len * SPEED }[sim.phase];
+  if (ts - sim.t0 < dur) return;
+  sim.t0 = ts;
+  if (sim.phase === 'rest') { sim.phase = 'out'; sim.path = route(a, target); sim.len = sim.path.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - sim.path[i][0], q[1] - sim.path[i][1]), 0); a.st = 'away'; ui(); }
+  else if (sim.phase === 'out') { sim.phase = 'give'; if (target !== 'coffee') AG[target].st = 'work'; FEED.unshift([clock(), `<b>${a.name}</b> ${text}`]); ui(); }
+  else if (sim.phase === 'give') { sim.phase = 'back'; sim.path = [...sim.path].reverse(); }
+  else { sim.phase = 'rest'; a.st = 'idle'; sim.k++; if (sim.k % PLAN.length === 0) Object.values(AG).forEach(x => x.st = x.base); ui(); }
+}
+function frame(ts) {
+  if (!reduce) step(ts);
+  g.drawImage(bg, 0, 0);
+  const cur = !reduce && sim.phase !== 'rest' ? PLAN[sim.k % PLAN.length] : null;
+  Object.values(AG).forEach(a => { if (cur && cur[0] === a.id) return; person(a.seat[0], a.seat[1], a, ts, false, false); marker(a.seat[0], a.seat[1], a.st, ts); });
+  if (cur) {
+    const a = AG[cur[0]], u = sim.phase === 'give' ? 1 : Math.min(1, (ts - sim.t0) / (sim.len * SPEED)), p = along(sim.path, u);
+    g.globalAlpha = .55; g.strokeStyle = '#ffcf4a'; g.lineWidth = 1.5; g.setLineDash([3, 5]); g.beginPath();
+    sim.path.forEach((q, i) => i ? g.lineTo(q[0] * S, q[1] * S) : g.moveTo(q[0] * S, q[1] * S)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    const coffee = cur[1] === 'coffee';
+    person(p[0], p[1], a, ts, sim.phase !== 'give', coffee ? sim.phase === 'back' : sim.phase !== 'back');
+  }
+  const d = DEPTS.find(x => x.id === dept);
+  if (d && tab === 'dept') { const [x, y, w, h] = d.room; g.strokeStyle = '#ffcf4a'; g.lineWidth = 3; g.strokeRect(x * S + 1.5, y * S + 1.5, w * S - 3, h * S - 3); }
+  requestAnimationFrame(frame);
+}
+
+// ================= interface =================
+const count = (st, d) => Object.values(AG).filter(a => (!d || a.dept === d) && a.st === st).length;
+const doneOf = d => d.agents.reduce((s, a) => s + a.done, 0);
+function tags() {
+  const map = document.getElementById('map'); map.querySelectorAll('.tag').forEach(e => e.remove());
+  DEPTS.forEach(d => { const e = document.createElement('button'); e.className = 'tag' + (d.id === dept && tab === 'dept' ? ' on' : '');
+    e.style.left = (d.label[0] / 384 * 100) + '%'; e.style.top = (d.label[1] / 384 * 100) + '%'; e.setAttribute('aria-label', 'Отдел ' + d.name);
+    e.innerHTML = `<i class="sw" style="background:var(--${d.id})"></i>${d.name}${d.agents.length ? `<span class="n">${d.agents.length}</span>` : ''}${count('wait', d) ? '<i class="wt"></i>' : ''}`;
+    e.onclick = () => openDept(d.id); map.appendChild(e); });
+}
+function kpis(items) { document.getElementById('kpis').innerHTML = items.map(([v, l, x, hot]) => `<div class="kpi ${hot ? 'hot' : ''}"><b>${v}${x ? `<em>${x}</em>` : ''}</b><span>${l}</span></div>`).join(''); }
+function feedHTML(n) { return `<div class="feed">${FEED.slice(0, n).map(([t, x]) => `<div><span class="mono">${t}</span><span>${x}</span></div>`).join('')}</div>`; }
+function agendaHTML() {
+  return `<h4>Сегодня, <span class="dname"></span></h4>${AGENDA.map(([t, hot, a, s]) => `<div class="ag"><span class="mono ${hot ? 'hot' : ''}">${t}</span><div><b>${a}</b><span>${s}</span></div></div>`).join('')}
+    <h4>Сейчас в офисе</h4>${feedHTML(5)}
+    <h4>Секретарь спрашивает</h4><div class="ag"><span class="mono">20:00</span><div><b>Напомнить о лабораторной?</b></div></div>
+    <div class="actions"><button class="btn primary">Напомнить</button><button class="btn">Не надо</button></div>
+    <form class="compose" onsubmit="event.preventDefault()"><input aria-label="Сообщение секретарю" placeholder="Напомни, спроси, запиши…"><button>Отправить</button></form>`;
+}
+function deptHTML() {
+  const d = DEPTS.find(x => x.id === dept);
+  return `<div class="phead"><h2><i class="sw" style="background:var(--${d.id})"></i>${d.name}</h2><p>${d.about}</p></div>
+    <div class="mini"><div><b>${doneOf(d)}</b><span>за неделю</span></div><div><b>${count('work', d)}</b><span>работают</span></div><div><b style="${count('wait', d) ? 'color:var(--warn)' : ''}">${count('wait', d)}</b><span>ждут тебя</span></div></div>
+    <h4>Сотрудники</h4>${d.agents.length ? d.agents.map(a => `<div class="agent"><span class="av">${a.ini}<i class="dot ${a.st}"></i></span><div><b>${a.name}</b> <span class="w">· ${ST[a.st]} · ${a.done} задач, в среднем ${a.avg}</span>
+      <div class="t">${esc(a.now)}</div>${a.st === 'wait' ? `<div class="actions"><button class="btn primary">Посмотреть</button><button class="btn">Ок, продолжай</button></div>` : ''}
+      <details><summary>Что делал</summary><div class="feed">${a.hist.map(([t, x]) => `<div><span class="mono">${t}</span><span>${esc(x)}</span></div>`).join('')}</div></details></div></div>`).join('')
+      : `<p style="color:var(--dim);margin:0">Здесь никто не сидит постоянно — сюда приходят свободные сотрудники.</p>`}
+    ${d.agents.length ? `<form class="compose" onsubmit="event.preventDefault()"><input aria-label="Задача отделу" placeholder="Задача для отдела «${d.name}»…"><button>Отправить</button></form>` : ''}`;
+}
+function staffHTML() {
+  return `<table><thead><tr><th>Сотрудник</th><th>Отдел</th><th>Статус</th><th>Сейчас</th><th class="num">За неделю</th></tr></thead><tbody>
+    ${Object.values(AG).map(a => `<tr data-dept="${a.dept.id}"><td><span class="who2"><span class="av2">${a.ini}</span>${a.name}</span></td><td><span class="who2"><i class="sw" style="background:var(--${a.dept.id})"></i>${a.dept.name}</span></td>
+      <td><span class="who2"><i class="dot ${a.st}"></i>${ST[a.st]}</span></td><td><span class="now">${esc(a.now)}</span></td><td class="num">${a.done}</td></tr>`).join('')}</tbody></table>`;
+}
+function overviewHTML() {
+  const Wd = 600, Hd = 170, L = 26, B = 22, keys = ['work', 'study', 'studio', 'lobby'], max = 25, bw = (Wd - L) / 7 * .56, y = v => Hd - B - v / max * (Hd - B - 8);
+  let ch = [0, 5, 10, 15, 20, 25].map(v => `<line x1="${L}" x2="${Wd}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text class="axis" x="${L - 6}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`).join('');
+  WEEK.days.forEach((dn, i) => { const cx = L + (Wd - L) / 7 * (i + .5); let acc = 0;
+    keys.forEach(k => { const v = WEEK[k][i]; if (v) { ch += `<rect x="${cx - bw / 2}" y="${y(acc + v)}" width="${bw}" height="${y(acc) - y(acc + v) - 1}" fill="var(--${k})"/>`; acc += v; } });
+    ch += `<text class="axis" x="${cx}" y="${Hd - 6}" text-anchor="middle">${dn}</text><text class="axis" x="${cx}" y="${y(acc) - 5}" text-anchor="middle">${acc}</text>`; });
+  const rows = DEPTS.filter(d => d.agents.length).map(d => `<tr data-dept="${d.id}"><td><span class="who2"><i class="sw" style="background:var(--${d.id})"></i>${d.name}</span></td><td class="num">${d.agents.length}</td>
+    <td class="num">${doneOf(d)}</td><td class="num">${count('work', d)}</td><td class="num" style="${count('wait', d) ? 'color:var(--warn)' : ''}">${count('wait', d)}</td><td><span class="load"><i style="width:${Math.round((count('work', d) + count('wait', d)) / d.agents.length * 100)}%"></i></span></td></tr>`).join('');
+  const top = Object.values(AG).sort((p, q) => q.done - p.done).slice(0, 6);
+  return `<div class="block"><h3>Задачи по дням <span>эта неделя</span></h3><div class="chartbox"><svg viewBox="0 0 ${Wd} ${Hd}" role="img" aria-label="Задачи по дням">${ch}</svg>
+      <div class="legend">${keys.map(k => `<span><i class="sw" style="background:var(--${k})"></i>${DEPTS.find(d => d.id === k).name}</span>`).join('')}</div></div></div>
+    <div class="block"><h3>По отделам <span>нажми — откроется отдел</span></h3><div class="tbl"><table><thead><tr><th>Отдел</th><th class="num">Сотрудники</th><th class="num">Сделано</th><th class="num">Работают</th><th class="num">Ждут тебя</th><th>Загрузка</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div class="block"><h3>Кто сколько сделал <span>за неделю</span></h3><div class="tbl"><table><thead><tr><th>Сотрудник</th><th>Отдел</th><th>Сейчас</th><th class="num">Задач</th><th class="num">Среднее</th></tr></thead><tbody>
+      ${top.map(a => `<tr data-dept="${a.dept.id}"><td><span class="who2"><span class="av2">${a.ini}</span>${a.name}</span></td><td>${a.dept.name}</td><td><span class="who2"><i class="dot ${a.st}"></i><span class="now">${esc(a.now)}</span></span></td><td class="num">${a.done}</td><td class="num">${a.avg}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function ui() {                                            // everything except the canvas
+  const all = Object.values(AG), wait = count('wait'), work = count('work');
+  document.getElementById('sideDepts').innerHTML = '<h3>Отделы</h3>' + DEPTS.map(d => `<button class="nav ${tab === 'dept' && dept === d.id ? 'on' : ''}" data-dept="${d.id}"><i class="sw" style="background:var(--${d.id})"></i>${d.name}<span class="c mono ${count('wait', d) ? 'wait' : ''}">${count('wait', d) ? count('wait', d) + ' ждёт' : count('work', d) || ''}</span></button>`).join('');
+  document.querySelectorAll('.side [data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === view && tab !== 'dept'));
+  document.getElementById('pills').innerHTML = [['office', 'Офис'], ['overview', 'Статистика']].map(([v, n]) => `<button class="pill ${view === v ? 'on' : ''}" data-view="${v}">${n}</button>`).join('') +
+    DEPTS.map(d => `<button class="pill" data-dept="${d.id}"><i class="sw" style="background:var(--${d.id})"></i>${d.name}${count('wait', d) ? '<i class="dot wait"></i>' : ''}</button>`).join('');
+  document.getElementById('crumb').innerHTML = `Мой офис / <b>${view === 'office' ? 'Офис' : 'Статистика'}</b>`;
+  document.getElementById('title').textContent = view === 'office' ? 'Офис' : 'Статистика';
+  document.getElementById('sub').innerHTML = `<span>${DEPTS.length} комнат · ${all.length} сотрудников</span><span><i class="dot work"></i>${work} работают</span><span><i class="dot wait"></i>${wait} ждут тебя</span>`;
+  kpis(view === 'office' ? [[work, 'работают сейчас'], [wait, 'ждут тебя', '', wait], [AGENDA.length, 'дел на сегодня'], [FEED.length, 'событий сегодня']]
+                         : [[47, 'задач за неделю', '+12'], [3, 'ролика готово'], ['4 / 5', 'дедлайнов закрыто'], [wait, 'ждут тебя', '', wait]]);
+  document.getElementById('officeView').hidden = view !== 'office';
+  document.getElementById('overview').innerHTML = view === 'overview' ? overviewHTML() : '';
+  document.getElementById('staff').innerHTML = staffHTML();
+  const mob = document.getElementById('mobToday'); if (!mob.contains(document.activeElement)) mob.innerHTML = agendaHTML();
+  document.getElementById('feedline').innerHTML = FEED[0] ? FEED[0][1] : '';
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.t === tab));
+  const pane = document.getElementById('pane'); if (!pane.contains(document.activeElement)) pane.innerHTML = tab === 'today' ? agendaHTML() : deptHTML();
+  const sheet = document.getElementById('sheet'); if (!sheet.hidden && !sheet.contains(document.activeElement)) document.getElementById('sheetBody').innerHTML = deptHTML();
+  try { const dn = new Date().toLocaleDateString('ru-RU', { weekday: 'long' }); document.querySelectorAll('.dname').forEach(e => e.textContent = dn); } catch (e) {}
+  tags(); bind();
+}
+function openDept(id) { dept = id; tab = 'dept'; view = 'office'; ui(); if (innerWidth < 1040) { document.getElementById('sheetBody').innerHTML = deptHTML(); document.getElementById('sheet').hidden = false; } }
+function bind() {
+  document.querySelectorAll('[data-view]').forEach(x => x.onclick = () => { view = x.dataset.view; tab = 'today'; ui(); });
+  document.querySelectorAll('[data-dept]:not(.tag)').forEach(x => x.onclick = () => openDept(x.dataset.dept));
+  document.querySelectorAll('.tab').forEach(x => x.onclick = () => { tab = x.dataset.t; const p = document.getElementById('pane'); p.innerHTML = tab === 'today' ? agendaHTML() : deptHTML(); ui(); });
+}
+cv.addEventListener('click', e => {
+  const rc = cv.getBoundingClientRect(), x = (e.clientX - rc.left) / rc.width * 384, y = (e.clientY - rc.top) / rc.height * 384;
+  const d = DEPTS.find(q => { const [rx, ry, w, h] = q.room; return x >= rx && x <= rx + w && y >= ry && y <= ry + h; }); if (d) openDept(d.id);
 });
-try {
-  const now = new Date(), h = now.getHours();
-  document.getElementById('date').textContent = now.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-  document.getElementById('hello').textContent = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
-} catch (e) {}
-tower(); dept();
+document.getElementById('close').onclick = () => { document.getElementById('sheet').hidden = true; };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('sheet').hidden = true; });
+
+drawBuffer(); ui(); sim.t0 = performance.now(); requestAnimationFrame(frame);
 </script>

@@ -1,6 +1,25 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "office", "runtimeExecutable": "python3", "runtimeArgs": ["server.py"], "port": 8770 }
+    {
+      "name": "office",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "server.py"
+      ],
+      "port": 8770
+    },
+    {
+      "name": "mockup",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8790",
+        "--directory",
+        "design"
+      ],
+      "port": 8790
+    }
   ]
 }
