@@ -12,12 +12,17 @@ if os.path.exists(env):
 import server                                            # те же сборщики, что и у локального сайта
 
 URL = os.environ['OFFICE_URL'].rstrip('/'); TOKEN = os.environ['OFFICE_TOKEN']
+import ssl
+try:
+    import certifi; CTX = ssl.create_default_context(cafile=certifi.where())
+except Exception:                                        # python.org-сборка без сертификатов → системные macOS
+    CTX = ssl.create_default_context(cafile='/etc/ssl/cert.pem') if os.path.exists('/etc/ssl/cert.pem') else ssl.create_default_context()
 sent = {}                                                # путь → mtime уже отправленной картинки
 
 
 def post(path, data, ctype):
     rq = urllib.request.Request(URL + path, data=data, method='POST', headers={'Content-Type': ctype, 'X-Office-Token': TOKEN})
-    with urllib.request.urlopen(rq, timeout=30) as r: return r.status
+    with urllib.request.urlopen(rq, timeout=30, context=CTX) as r: return r.status
 
 
 def upload(url):
