@@ -13,10 +13,12 @@ DESK_RULES = {
     'writer': 'Каждая идея/сценарий — отдельная папка stickmen/drafts/NN_Latin_name/сценарий.md (NN — следующий свободный номер, смотри и drafts/, и final/; '
               'первая строка: «# NN. «Название» — сценарий»). Просят несколько — сделай несколько папок. Владелец выбирает сам на сайте '
               '(блок «Сценарии»), поэтому при нескольких сценариях ПЕРЕДАТЬ не пиши; при одном — передай в voice.',
-    'voice': 'Голоса — скриптом через Gemini API (браузер не нужен): python3 _shared/_tools/gemini_tts.py LINES.json stickmen/_build/voice_<имя>/ '
-             '(каждая реплика — свой файл; голоса как в AI Studio: мама Jori, сын Elio, бабушка Lumi, папа Rami, кот Sola; style — подача). '
-             'Потом проверь каждую реплику Whisper (_shared/_tools/whisper_check.py), неудачные переделай с --force, '
-             'и собери drafts/<ролик>/golosa.wav (все реплики подряд с паузой 0,4 с) — по нему сайт видит, что озвучка готова. Подробно — _docs/05.',
+    'voice': 'Голоса — в Google AI Studio через расширение Claude in Chrome (инструменты mcp__claude-in-chrome__*), как в _docs/05: '
+             'новая вкладка aistudio.google.com/generate-speech, голоса мама Jori, сын Elio, бабушка Lumi, папа Rami, кот Sola, '
+             'Style — подача по-английски; скачанный wav из ~/Все скачивания → stickmen/_build/voice_<имя>/, нарезка на реплики, '
+             'проверка Whisper (_shared/_tools/whisper_check.py), неудачные — заново. Свои вкладки закрой в конце. '
+             'Итог — drafts/<ролик>/golosa.wav (все реплики подряд с паузой 0,4 с): по нему сайт видит, что озвучка готова. '
+             'Если Chrome не отвечает (Мак спит/расширение отключено) — напиши владельцу.',
     'animator': 'Сцена, проверка пересечений, кадры-превью (лист — drafts/<ролик>/preview_sheet.png), после OK — черновик/рендер через vrender.',
     'editor': 'Сборка, Whisper, коллаж, описание, строка в final/README.md и _docs.',
 }
@@ -40,7 +42,8 @@ def stage_ready(desk, film):
 TIMEOUT = 45 * 60
 # необратимое и «наружу» — только владелец в обычном чате
 DENY = ['Bash(git push:*)', 'Bash(git reset --hard:*)', 'Bash(rm -rf:*)', 'Bash(rm -fr:*)', 'Bash(curl -X POST:*)', 'Bash(railway:*)', 'Bash(gh:*)',
-        'Bash(sudo:*)', 'Bash(launchctl:*)', 'Bash(vrender stop:*)', 'WebFetch', 'mcp__claude-in-chrome__*', 'mcp__computer-use__*']
+        'Bash(sudo:*)', 'Bash(launchctl:*)', 'Bash(vrender stop:*)', 'WebFetch', 'mcp__computer-use__*']
+CHROME_DESKS = ('voice',)             # только озвучке нужен браузер (AI Studio через расширение Claude in Chrome)
 
 
 def system_prompt(desk):
@@ -80,7 +83,8 @@ def run_job(msg, post):
     desk = msg['desk']; sess = _load(SESS, {}); sid = sess.get(desk)
     exe = shutil.which('claude') or os.path.expanduser('~/.local/bin/claude')
     cmd = [exe, '-p', msg['text'], '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto',
-           '--append-system-prompt', system_prompt(desk), '--disallowedTools', *DENY]
+           '--append-system-prompt', system_prompt(desk), '--disallowedTools', *(DENY + ([] if desk in CHROME_DESKS else ['mcp__claude-in-chrome__*']))]
+    cmd += ['--chrome'] if desk in CHROME_DESKS else ['--no-chrome']
     if sid: cmd += ['--resume', sid]
     film = msg.get('film', '')
     if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
