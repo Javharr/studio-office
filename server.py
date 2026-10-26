@@ -155,7 +155,8 @@ def agents(render, flist):
     return out
 
 
-PAGE = open(os.path.join(HERE, 'index.html'), encoding='utf-8').read
+def PAGE():                          # читаем при каждом запросе (раньше был .read одного файла — со 2-го раза пусто)
+    with open(os.path.join(HERE, 'index.html'), encoding='utf-8') as fh: return fh.read()
 LOGIN = open(os.path.join(HERE, 'login.html'), encoding='utf-8').read()
 
 
