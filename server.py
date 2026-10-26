@@ -117,6 +117,9 @@ def films():
         else:
             stage, stage_i = 'идея', 0
         item = {'id': base, 'title': title, 'stage': stage, 'stage_i': stage_i, 'updated': os.path.getmtime(d)}
+        if stage_i <= 2:
+            try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
+            except OSError: pass
         if os.path.exists(sheet): item['sheet'] = '/file?p=' + os.path.relpath(sheet, V)
         if f:
             mp4 = glob.glob(os.path.join(f, '*.mp4'))
@@ -200,6 +203,16 @@ class H(BaseHTTPRequestHandler):
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': desk, 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued'}
             MSGS.append(m); del MSGS[:-600]
             return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        if u.path == '/api/answer' and CLOUD:                             # «Да, начинай» / «Позже» на вопрос сотрудника
+            if not self.authed(): return self.send(401, b'login required', 'text/plain')
+            d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4000)) or b'{}')
+            for m in MSGS:
+                if m['id'] == d.get('id') and m.get('ask') and m['ask'].get('state') == 'open':
+                    m['ask']['state'] = 'yes' if d.get('yes') else 'no'
+                    if d.get('yes'):
+                        MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user',
+                                     'text': 'Да, начинай: ' + m['ask']['task'], 't': time.time(), 'state': 'queued'})
+            return self.send(200, b'ok', 'text/plain')
         if not CLOUD or not TOKEN or not hmac.compare_digest(self.headers.get('X-Office-Token', ''), TOKEN):
             return self.send(403, b'forbidden', 'text/plain')
         body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
@@ -212,8 +225,11 @@ class H(BaseHTTPRequestHandler):
             for m in MSGS:
                 if m['id'] == d.get('id') and d.get('final'): m['state'] = 'done'
             if d.get('text'):
-                MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': d.get('desk'), 'role': d.get('role', 'bot'),
-                             'text': str(d['text'])[:8000], 't': time.time(), 'state': 'done', 'reply_to': d.get('id')})
+                m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': d.get('desk'), 'role': d.get('role', 'bot'),
+                     'text': str(d['text'])[:8000], 't': time.time(), 'state': 'done', 'reply_to': d.get('id')}
+                if d.get('final'): m['final'] = True
+                if d.get('ask'): m['ask'] = {'task': str(d['ask'])[:2000], 'from': d.get('from', ''), 'state': 'open'}
+                MSGS.append(m)
                 del MSGS[:-600]
             return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/push':
@@ -237,6 +253,22 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/api/state' and CLOUD:
             st = dict(PUSHED['state'] or {'agents': [], 'films': [], 'render': None})
             st['pushed_at'] = PUSHED['at']; st['time'] = time.time()
+            chat = {}
+            for k in CHAT_DESKS:
+                ms = [m for m in MSGS if m['desk'] == k]
+                bots = [m for m in ms if m['role'] == 'bot' and (m.get('final') or m.get('ask'))]
+                chat[k] = {'last_t': bots[-1]['t'] if bots else 0, 'last': (bots[-1]['text'][:140] if bots else ''),
+                           'asks': sum(1 for m in ms if m.get('ask', {}).get('state') == 'open'),
+                           'busy': any(m['role'] == 'user' and m['state'] != 'done' for m in ms)}
+            st['chat'] = chat
+            ags = [dict(a) for a in st.get('agents', [])]
+            for a in ags:                                                  # вопрос «начинать?» → сотрудник ждёт тебя
+                c = chat.get(a['id'])
+                if c and c['asks'] and a['status'] != 'work': a['status'] = 'wait'; a['task'] = 'спрашивает: начинать?'
+            if any(c['asks'] for c in chat.values()):
+                for a in ags:
+                    if a['id'] == 'boss': a['status'] = 'wait'; a['task'] = a['task'] if a['task'] != 'всё проверено' else 'сотрудник ждёт ответа'
+            st['agents'] = ags
             return self.send(200, json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/chat' and CLOUD:
             desk = parse_qs(u.query).get('desk', [''])[0]

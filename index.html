@@ -56,10 +56,22 @@
   .btn:disabled { opacity:.5; }
   .btn.ok { background:var(--work); margin-top:8px; width:100%; }
   .typing { color:var(--dim); font-size:13px; min-height:18px; margin-top:6px; }
+  .tabs button { position:relative; }
+  .tabs button .bd { position:absolute; top:-4px; right:-4px; width:10px; height:10px; border-radius:50%; background:var(--wait); border:2px solid var(--card); }
+  .asks { display:flex; gap:8px; margin-top:8px; }
+  .asks button { font:inherit; font-size:14px; font-weight:700; padding:7px 12px; border-radius:10px; border:0; cursor:pointer; }
+  .asks .y { background:var(--work); color:#0d2a1a; } .asks .n { background:#3a3656; color:var(--text); }
+  .m.ask { border-color:var(--acc); }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:max(16px, env(safe-area-inset-bottom)); background:#ffd23a; color:#1d1b2e;
+           padding:10px 16px; border-radius:12px; font-weight:700; box-shadow:0 6px 24px rgba(0,0,0,.4); z-index:9; max-width:92vw; cursor:pointer; }
+  details.sc { border-top:1px solid var(--line); padding:8px 0; } details.sc:first-of-type { border-top:0; }
+  details.sc summary { cursor:pointer; font-weight:700; list-style:none; display:flex; justify-content:space-between; gap:8px; }
+  details.sc pre { white-space:pre-wrap; font:13px/1.45 -apple-system, sans-serif; color:#ddd8f5; background:#15131f; padding:10px; border-radius:10px; max-height:50vh; overflow:auto; }
+  .bell { font:inherit; font-size:12px; background:none; border:1px solid var(--line); color:var(--dim); border-radius:8px; padding:2px 7px; cursor:pointer; }
 </style>
 </head>
 <body>
-<header><h1>🏢 Офис</h1><span class="t"><span id="upd">загрузка…</span> <a id="out" href="/logout" hidden>выйти</a></span></header>
+<header><h1>🏢 Офис</h1><span class="t"><button class="bell" id="bell" hidden>🔔 уведомления</button> <span id="upd">загрузка…</span> <a id="out" href="/logout" hidden>выйти</a></span></header>
 <div class="wrap">
   <div class="office" id="office"><canvas id="cv" width="200" height="270"></canvas></div>
   <div class="col">
@@ -70,6 +82,7 @@
       <div class="typing" id="typing"></div>
       <div class="compose"><textarea id="txt" rows="1" placeholder="Например: дай 3 идеи для ролика про кота"></textarea><button class="btn" id="send">➤</button></div>
     </div>
+    <div class="card" id="scCard" hidden><h2>Сценарии</h2><div id="scripts"></div></div>
     <div class="card"><h2>Рендер</h2><div id="render"></div></div>
     <div class="card"><h2>Сотрудники</h2><div id="agents"></div></div>
     <div class="card"><h2>Ролики</h2><div id="films"></div></div>
@@ -208,6 +221,17 @@ function lists() {
       <div class="stages">${names.map((n, i) => `<s class="${i <= f.stage_i ? 'on' : ''}" title="${n}"></s>`).join('')}</div>
       <div class="sub">${ago(f.updated)}${f.video ? ' · <a href="' + f.video + '" target="_blank">видео</a>' : ''}</div></div>
       <span class="chip ${f.stage_i === 5 ? 'done' : f.stage_i === 3 ? 'wait' : ''}">${f.stage}</span></div>`).join('') || '<div class="empty">пусто</div>';
+  const scs = S.films.filter(f => f.script && f.stage_i <= 1);
+  document.getElementById('scCard').hidden = !scs.length;
+  document.getElementById('scripts').innerHTML = scs.map(f => `<details class="sc"><summary><span>${esc(f.title)}</span><span class="chip">${f.stage}</span></summary>
+      <pre>${esc(f.script)}</pre>${CLOUD ? `<div class="asks"><button class="y" data-go="${esc(f.id)}" data-t="${esc(f.title)}">▶ Берём в работу</button>
+      <button class="n" data-fix="${esc(f.id)}">✏️ Поправить</button></div>` : ''}</details>`).join('');
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { desk = 'voice'; lastSig = ''; tabsUI();
+    sendMsg('Берём в работу сценарий «' + b.dataset.t + '» (stickmen/drafts/' + b.dataset.go + '/сценарий.md). Делай свой этап.');
+    document.getElementById('chatCard').scrollIntoView({ behavior:'smooth' }); });
+  document.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { desk = 'writer'; lastSig = ''; tabsUI();
+    const t = document.getElementById('txt'); t.value = 'Поправь сценарий stickmen/drafts/' + b.dataset.fix + '/сценарий.md: '; t.focus();
+    document.getElementById('chatCard').scrollIntoView({ behavior:'smooth' }); });
   const waits = S.films.filter(f => f.stage_i === 3);
   document.getElementById('waitCard').hidden = !waits.length;
   document.getElementById('waitList').innerHTML = waits.map(f => `<div class="row" style="display:block"><b>${esc(f.title)}</b> — кадры-превью
@@ -224,8 +248,44 @@ function lists() {
 // ---- чат с сотрудниками (только в облаке: сообщения уходят на Мак, там отвечает Claude Code)
 const CHAT = { writer:'Сценарист', voice:'Озвучка', animator:'Аниматор', editor:'Монтажёр' };
 let CLOUD = false, desk = 'writer', chatBusy = false, lastSig = '';
+const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let seen = LS.get('office_seen', {}), notified = LS.get('office_notified', {});
+function markSeen(k) { const c = (S && S.chat && S.chat[k]) || {}; seen[k] = Math.max(seen[k] || 0, c.last_t || 0); LS.set('office_seen', seen); }
+function toast(text, k) {
+  document.querySelectorAll('.toast').forEach(e => e.remove());
+  const e = document.createElement('div'); e.className = 'toast'; e.textContent = text; document.body.appendChild(e);
+  e.onclick = () => { desk = k; lastSig = ''; tabsUI(); loadChat(); e.remove(); document.getElementById('chatCard').scrollIntoView({ behavior:'smooth' }); };
+  setTimeout(() => e.remove(), 9000);
+}
+function notifyNew() {                                     // новый ответ / вопрос сотрудника → тост + системное уведомление
+  if (!S || !S.chat) return;
+  let count = 0;
+  for (const [k, c] of Object.entries(S.chat)) {
+    if (c.asks || (c.last_t || 0) > (seen[k] || 0)) count++;
+    if ((c.last_t || 0) > (notified[k] || 0)) {
+      if (notified[k] !== undefined) {
+        const msg = CHAT[k] + (c.asks ? ': начинать?' : ': ' + (c.last || 'готово'));
+        toast(msg, k);
+        try { if (Notification.permission === 'granted' && document.hidden) new Notification('Офис · ' + CHAT[k], { body: c.last || 'готово' }); } catch (e) {}
+      }
+      notified[k] = c.last_t;
+    }
+  }
+  LS.set('office_notified', notified);
+  document.title = count ? `(${count}) Офис` : 'Офис';
+}
+const bell = document.getElementById('bell');
+try { if ('Notification' in window && Notification.permission === 'default') bell.hidden = false; } catch (e) {}
+bell.onclick = async () => { try { await Notification.requestPermission(); } catch (e) {} bell.hidden = true; };
+async function answer(id, yes) {
+  await fetch('/api/answer', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ id, yes }) });
+  lastSig = ''; loadChat();
+}
 function tabsUI() {
-  document.getElementById('tabs').innerHTML = Object.entries(CHAT).map(([k, n]) => `<button class="${k === desk ? 'on' : ''}" data-d="${k}">${n}</button>`).join('');
+  const C = (S && S.chat) || {};
+  document.getElementById('tabs').innerHTML = Object.entries(CHAT).map(([k, n]) => {
+    const c = C[k] || {}, unread = k !== desk && (c.asks || (c.last_t || 0) > (seen[k] || 0));
+    return `<button class="${k === desk ? 'on' : ''}" data-d="${k}">${n}${unread ? '<span class="bd"></span>' : ''}</button>`; }).join('');
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { desk = b.dataset.d; lastSig = ''; tabsUI(); loadChat(); });
 }
 async function loadChat() {
@@ -235,9 +295,13 @@ async function loadChat() {
     const sig = desk + r.msgs.length + (r.msgs.length ? r.msgs[r.msgs.length - 1].id : '');
     chatBusy = r.busy; document.getElementById('typing').textContent = r.busy ? CHAT[desk] + ' работает…' : '';
     document.getElementById('send').disabled = false;
+    markSeen(desk);
     if (sig === lastSig) return; lastSig = sig;
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    box.innerHTML = r.msgs.map(m => `<div class="m ${m.role}">${esc(m.text)}</div>`).join('') || '<div class="empty">Напиши задачу — сотрудник выполнит её на Маке.</div>';
+    box.innerHTML = r.msgs.map(m => `<div class="m ${m.role}${m.ask ? ' ask' : ''}">${esc(m.text)}${m.ask && m.ask.state === 'open'
+        ? `<div class="asks"><button class="y" data-a="${m.id}" data-y="1">Да, начинай</button><button class="n" data-a="${m.id}">Позже</button></div>`
+        : m.ask ? `<div class="sub">${m.ask.state === 'yes' ? '→ начал' : '→ отложено'}</div>` : ''}</div>`).join('') || '<div class="empty">Напиши задачу — сотрудник выполнит её на Маке.</div>';
+    box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => answer(b.dataset.a, !!b.dataset.y));
     if (near || r.msgs.length < 3) box.scrollTop = box.scrollHeight;
   } catch (e) {}
 }
@@ -256,12 +320,13 @@ cv.addEventListener('click', e => {                       // нажал на с�
   }
 });
 tabsUI(); setInterval(loadChat, 3000);
+setInterval(load, 8000);
 
 async function load() {
-  try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined; document.getElementById('chatCard').hidden = !CLOUD; lists(); tags(); if (CLOUD && !lastSig) loadChat(); }
+  try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined; document.getElementById('chatCard').hidden = !CLOUD; lists(); tags(); if (CLOUD) { tabsUI(); notifyNew(); if (!lastSig) loadChat(); } }
   catch (e) { document.getElementById('upd').textContent = 'нет связи с офисом'; }
 }
-load(); setInterval(load, 15000); requestAnimationFrame(draw);
+load(); requestAnimationFrame(draw);
 </script>
 </body>
 </html>

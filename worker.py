@@ -2,12 +2,23 @@
 Каждые 4 с забирает с облака новые сообщения (/api/inbox), по очереди запускает `claude -p` в папке проекта
 (у каждого стола своя сессия — контекст сохраняется), ход работы и ответ шлёт обратно (/api/reply).
 Нужно: Claude Code на Маке вошёл в аккаунт (`claude` → /login). Лимиты тратятся с этого аккаунта."""
-import json, os, shutil, subprocess, threading, time
+import json, os, re, shutil, subprocess, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); V = os.path.dirname(HERE)
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
 NAMES = {'writer': 'Сценарист', 'voice': 'Озвучка', 'animator': 'Аниматор', 'editor': 'Монтажёр'}
 WHO = 'Сайт · Mac'
+NEXT = {'writer': 'voice', 'voice': 'animator', 'animator': 'editor'}
+DESK_RULES = {
+    'writer': 'Каждая идея/сценарий — отдельная папка stickmen/drafts/NN_Latin_name/сценарий.md (NN — следующий свободный номер, смотри и drafts/, и final/; '
+              'первая строка: «# NN. «Название» — сценарий»). Просят несколько — сделай несколько папок. Владелец выбирает сам на сайте '
+              '(блок «Сценарии»), поэтому при нескольких сценариях ПЕРЕДАТЬ не пиши; при одном — передай в voice.',
+    'voice': 'Голоса сейчас делаются через Google AI Studio в браузере — из этого режима браузера нет. Если голоса нужны, напиши владельцу, '
+             'что их надо сделать в обычном чате (или подключить ключ Gemini API), и подготовь всё остальное: реплики, голоса, стиль.',
+    'animator': 'Сцена, проверка пересечений, кадры-превью (лист — drafts/<ролик>/preview_sheet.png), после OK — черновик/рендер через vrender.',
+    'editor': 'Сборка, Whisper, коллаж, описание, строка в final/README.md и _docs.',
+}
+HANDOFF = re.compile(r'^\s*ПЕРЕДАТЬ:\s*(\w+)\s*\|\s*(.+)$', re.M)
 TIMEOUT = 45 * 60
 # необратимое и «наружу» — только владелец в обычном чате
 DENY = ['Bash(git push:*)', 'Bash(git reset --hard:*)', 'Bash(rm -rf:*)', 'Bash(rm -fr:*)', 'Bash(curl -X POST:*)', 'Bash(railway:*)', 'Bash(gh:*)',
@@ -20,7 +31,11 @@ def system_prompt(desk):
 Владелец не видит твой экран и файлы: превью сохраняй как drafts/<ролик>/preview_sheet.png — сайт сам покажет его в блоке «Ждёт тебя».
 Долгое (рендер, Whisper по многим файлам) запускай в фоне (vrender / nohup) и сразу отвечай, не жди окончания.
 Нельзя: git push, удаление без возврата, отправка чего-либо во внешние сервисы, публикации, остановка чужих рендеров —
-если это нужно, напиши владельцу, чтобы он сделал это в обычном чате. В офисе отмечаться не нужно — это делает сайт."""
+если это нужно, напиши владельцу, чтобы он сделал это в обычном чате. В офисе отмечаться не нужно — это делает сайт.
+Твоя роль: {DESK_RULES.get(desk, '')}
+Когда твой этап готов и дальше работает следующий сотрудник ({NEXT.get(desk, '—')}), последней строкой ответа напиши ровно:
+ПЕРЕДАТЬ: {NEXT.get(desk, 'нет')} | <коротко, что ему сделать, с путём к папке ролика>
+Сайт спросит владельца «начинать?» у того сотрудника. Не начинай чужой этап сам."""
 
 
 def _load(p, d):
@@ -49,7 +64,7 @@ def run_job(msg, post):
            '--append-system-prompt', system_prompt(desk), '--disallowedTools', *DENY]
     if sid: cmd += ['--resume', sid]
     mark(desk, 'work', msg['text'][:60])
-    final, last_tool_post = None, 0
+    final, last_tool_post, handoffs = None, 0, []
     try:
         pr = subprocess.Popen(cmd, cwd=V, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         killer = threading.Timer(TIMEOUT, pr.kill); killer.start()
@@ -60,7 +75,10 @@ def run_job(msg, post):
             if ev.get('type') == 'assistant':
                 for b in (ev.get('message') or {}).get('content') or []:
                     if b.get('type') == 'text' and b.get('text', '').strip():
-                        post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': b['text'].strip()})
+                        for to, task in HANDOFF.findall(b['text']):
+                            if to in NAMES and to != desk: handoffs.append((to, task.strip()))
+                        shown = HANDOFF.sub('', b['text']).strip()
+                        if shown: post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': shown})
                     elif b.get('type') == 'tool_use' and time.time() - last_tool_post > 8:   # ход работы, не чаще раза в 8 с
                         post({'id': msg['id'], 'desk': desk, 'role': 'tool', 'text': short_tool(b)}); last_tool_post = time.time()
             elif ev.get('type') == 'result':
@@ -74,7 +92,9 @@ def run_job(msg, post):
     elif final.get('is_error'):
         r = str(final.get('result') or final.get('subtype') or 'ошибка')
         err = 'Claude Code на Маке не вошёл в аккаунт — набери в Терминале: claude, затем /login' if 'login' in r.lower() else r
-    post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': ('⚠️ ' + err) if err else '', 'final': True})
+    post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': ('⚠️ ' + err) if err else '✅ Готово.', 'final': True})
+    for to, task in handoffs[-1:]:                                     # следующий сотрудник спрашивает «начинать?»
+        post({'desk': to, 'role': 'bot', 'text': f'📨 {NAMES[desk]} передал работу:\n{task}\n\nНачинать?', 'ask': task, 'from': desk})
     mark(desk, 'idle')
 
 
