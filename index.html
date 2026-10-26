@@ -44,7 +44,7 @@
 </style>
 </head>
 <body>
-<header><h1>🏢 Офис</h1><span class="t" id="upd">загрузка…</span></header>
+<header><h1>🏢 Офис</h1><span class="t"><span id="upd">загрузка…</span> <a id="out" href="/logout" hidden>выйти</a></span></header>
 <div class="wrap">
   <div class="office" id="office"><canvas id="cv" width="200" height="270"></canvas></div>
   <div class="col">
@@ -190,6 +190,7 @@ function lists() {
   document.getElementById('waitList').innerHTML = waits.map(f => `<div class="row" style="display:block"><b>${esc(f.title)}</b> — кадры-превью
       ${f.sheet ? `<a href="${f.sheet}" target="_blank"><img src="${f.sheet}" alt="кадры-превью" loading="lazy"></a>` : ''}</div>`).join('');
   const hm = d => d.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
+  document.getElementById('out').hidden = S.pushed_at === undefined;
   if (S.pushed_at !== undefined && Date.now() / 1000 - S.pushed_at > 180)
     document.getElementById('upd').textContent = S.pushed_at ? 'Мак не в сети · данные от ' + hm(new Date(S.pushed_at * 1000)) : 'ждём связь с Маком…';
   else document.getElementById('upd').textContent = 'обновлено ' + hm(new Date());

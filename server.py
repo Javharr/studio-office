@@ -2,7 +2,7 @@
 Два режима:
   локально (Мак):   python3 _office/server.py           → http://localhost:8770, данные собирает сам
   облако (Railway): OFFICE_MODE=cloud python3 server.py  → данные присылает Мак (pusher.py) на /api/push
-Переменные облака: OFFICE_TOKEN — ключ передатчика (заголовок X-Office-Token), OFFICE_KEY — ключ просмотра (?key=… один раз, дальше cookie).
+Переменные облака: OFFICE_TOKEN — ключ передатчика (заголовок X-Office-Token); OFFICE_USER / OFFICE_PASS — вход на сайт (сессия в cookie на год).
 Только чтение: показывает состояние, ничего не запускает. Сотрудники-чаты отмечаются через  python3 _office/office.py …
 """
 import json, os, re, subprocess, threading, time, glob, mimetypes, hmac
@@ -18,7 +18,10 @@ VRENDER = os.path.join(V, '_shared', '_tools', 'vrender')
 AGENTS = os.path.join(HERE, 'agents.json')
 PORT = int(os.environ.get('PORT') or os.environ.get('OFFICE_PORT', 8770))
 CLOUD = os.environ.get('OFFICE_MODE') == 'cloud'
-TOKEN = os.environ.get('OFFICE_TOKEN', ''); KEY = os.environ.get('OFFICE_KEY', '')
+TOKEN = os.environ.get('OFFICE_TOKEN', ''); USER = os.environ.get('OFFICE_USER', ''); PASS = os.environ.get('OFFICE_PASS', '')
+import hashlib
+SESSION = hmac.new(TOKEN.encode(), ('%s:%s' % (USER, PASS)).encode(), hashlib.sha256).hexdigest()   # смена пароля → все сессии недействительны
+FAILS = {}                           # ip → (число неудач, время) — притормаживаем подбор пароля
 BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты)
 PUSHED = {'state': None, 'at': 0}
 STALE = 40 * 60                      # чат не отмечался 40 мин → считаем, что отдыхает
@@ -146,6 +149,7 @@ def agents(render, flist):
 
 
 PAGE = open(os.path.join(HERE, 'index.html'), encoding='utf-8').read
+LOGIN = open(os.path.join(HERE, 'login.html'), encoding='utf-8').read()
 
 
 class H(BaseHTTPRequestHandler):
@@ -155,14 +159,29 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
 
-    def authed(self, u):
-        if not (CLOUD and KEY): return True
-        q = parse_qs(u.query).get('key', [''])[0]
-        ck = re.search(r'office_key=([^;]+)', self.headers.get('Cookie', ''))
-        return hmac.compare_digest(q, KEY) or (ck and hmac.compare_digest(ck.group(1), KEY))
+    def authed(self):
+        if not CLOUD: return True
+        if not (USER and PASS): return False                          # облако без логина/пароля — закрыто
+        ck = re.search(r'office_s=([0-9a-f]+)', self.headers.get('Cookie', ''))
+        return bool(ck) and hmac.compare_digest(ck.group(1), SESSION)
+
+    def login_page(self, err=''):
+        html = LOGIN.replace('{{err}}', err)
+        self.send(200 if not err else 401, html.encode('utf-8'), 'text/html; charset=utf-8')
 
     def do_POST(self):
         u = urlparse(self.path)
+        if u.path == '/login' and CLOUD:
+            ip = self.headers.get('X-Forwarded-For', self.client_address[0]).split(',')[0].strip()
+            n, t = FAILS.get(ip, (0, 0))
+            if n >= 5 and time.time() - t < 300: return self.login_page('Слишком много попыток. Подожди 5 минут.')
+            form = parse_qs(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4096)).decode('utf-8', 'replace'))
+            ok = USER and PASS and hmac.compare_digest(form.get('u', [''])[0].strip(), USER) and hmac.compare_digest(form.get('p', [''])[0], PASS)
+            if not ok:
+                FAILS[ip] = (n + 1, time.time()); time.sleep(1); return self.login_page('Неверный логин или пароль.')
+            FAILS.pop(ip, None)
+            self.send_response(303); self.send_header('Set-Cookie', 'office_s=%s; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax' % SESSION)
+            self.send_header('Location', '/'); self.end_headers(); return
         if not CLOUD or not TOKEN or not hmac.compare_digest(self.headers.get('X-Office-Token', ''), TOKEN):
             return self.send(403, b'forbidden', 'text/plain')
         body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
@@ -176,12 +195,12 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path == '/logout':
+            self.send_response(303); self.send_header('Set-Cookie', 'office_s=; Max-Age=0; Path=/'); self.send_header('Location', '/'); self.end_headers(); return
         if u.path == '/manifest.json': pass
-        elif not self.authed(u):
-            return self.send(401, 'Нужен ключ: откройте ссылку с ?key=…'.encode('utf-8'), 'text/plain; charset=utf-8')
-        if u.path in ('/', '/index.html') and CLOUD and KEY and parse_qs(u.query).get('key'):
-            self.send_response(302); self.send_header('Set-Cookie', 'office_key=%s; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax' % KEY)
-            self.send_header('Location', '/'); self.end_headers(); return
+        elif not self.authed():
+            if u.path in ('/', '/index.html'): return self.login_page()
+            return self.send(401, b'login required', 'text/plain')
         if u.path in ('/', '/index.html'):
             return self.send(200, PAGE().encode('utf-8'), 'text/html; charset=utf-8')
         if u.path == '/api/state' and CLOUD:
