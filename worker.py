@@ -18,7 +18,23 @@ DESK_RULES = {
     'animator': 'Сцена, проверка пересечений, кадры-превью (лист — drafts/<ролик>/preview_sheet.png), после OK — черновик/рендер через vrender.',
     'editor': 'Сборка, Whisper, коллаж, описание, строка в final/README.md и _docs.',
 }
-HANDOFF = re.compile(r'^\s*ПЕРЕДАТЬ:\s*(\w+)\s*\|\s*(.+)$', re.M)
+HANDOFF = re.compile(r'^\s*ПЕРЕДАТЬ:\s*(\w+)\s*\|\s*([\w-]+)\s*\|\s*(.+)$', re.M)
+DRAFTS = os.path.join(V, 'stickmen', 'drafts')
+
+
+def set_film(film, **kw):
+    """drafts/<ролик>/office.json — этап ролика для сайта."""
+    d = os.path.join(DRAFTS, film)
+    if not film or not os.path.isdir(d): return
+    p = os.path.join(d, 'office.json'); st = _load(p, {}); st.update(kw); st['since'] = time.time()
+    json.dump(st, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
+def stage_ready(desk, film):
+    """можно ли передавать дальше: у озвучки должны быть голоса."""
+    import glob
+    if desk == 'voice': return bool(glob.glob(os.path.join(DRAFTS, film, 'golosa*.wav')))
+    return True
 TIMEOUT = 45 * 60
 # необратимое и «наружу» — только владелец в обычном чате
 DENY = ['Bash(git push:*)', 'Bash(git reset --hard:*)', 'Bash(rm -rf:*)', 'Bash(rm -fr:*)', 'Bash(curl -X POST:*)', 'Bash(railway:*)', 'Bash(gh:*)',
@@ -34,8 +50,9 @@ def system_prompt(desk):
 если это нужно, напиши владельцу, чтобы он сделал это в обычном чате. В офисе отмечаться не нужно — это делает сайт.
 Твоя роль: {DESK_RULES.get(desk, '')}
 Когда твой этап готов и дальше работает следующий сотрудник ({NEXT.get(desk, '—')}), последней строкой ответа напиши ровно:
-ПЕРЕДАТЬ: {NEXT.get(desk, 'нет')} | <коротко, что ему сделать, с путём к папке ролика>
-Сайт спросит владельца «начинать?» у того сотрудника. Не начинай чужой этап сам."""
+ПЕРЕДАТЬ: {NEXT.get(desk, 'нет')} | <папка ролика в stickmen/drafts, например 33_Babushkiny_zagotovki> | <коротко, что ему сделать>
+Передавай, только если твой этап действительно закончен (у озвучки — есть golosa.wav в папке ролика). Не закончен — не пиши ПЕРЕДАТЬ,
+а скажи владельцу, чего не хватает. Сайт сам спросит владельца «начинать?» у следующего. Не начинай чужой этап сам."""
 
 
 def _load(p, d):
@@ -63,6 +80,9 @@ def run_job(msg, post):
     cmd = [exe, '-p', msg['text'], '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto',
            '--append-system-prompt', system_prompt(desk), '--disallowedTools', *DENY]
     if sid: cmd += ['--resume', sid]
+    film = msg.get('film', '')
+    if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
+    if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец одобрил кадры
     mark(desk, 'work', msg['text'][:60])
     final, last_tool_post, handoffs = None, 0, []
     try:
@@ -75,8 +95,8 @@ def run_job(msg, post):
             if ev.get('type') == 'assistant':
                 for b in (ev.get('message') or {}).get('content') or []:
                     if b.get('type') == 'text' and b.get('text', '').strip():
-                        for to, task in HANDOFF.findall(b['text']):
-                            if to in NAMES and to != desk: handoffs.append((to, task.strip()))
+                        for to, film, task in HANDOFF.findall(b['text']):
+                            if to in NAMES and to != desk: handoffs.append((to, film, task.strip()))
                         shown = HANDOFF.sub('', b['text']).strip()
                         if shown: post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': shown})
                     elif b.get('type') == 'tool_use' and time.time() - last_tool_post > 8:   # ход работы, не чаще раза в 8 с
@@ -93,8 +113,10 @@ def run_job(msg, post):
         r = str(final.get('result') or final.get('subtype') or 'ошибка')
         err = 'Claude Code на Маке не вошёл в аккаунт — набери в Терминале: claude, затем /login' if 'login' in r.lower() else r
     post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': ('⚠️ ' + err) if err else '✅ Готово.', 'final': True})
-    for to, task in handoffs[-1:]:                                     # следующий сотрудник спрашивает «начинать?»
-        post({'desk': to, 'role': 'bot', 'text': f'📨 {NAMES[desk]} передал работу:\n{task}\n\nНачинать?', 'ask': task, 'from': desk})
+    for to, film, task in handoffs[-1:]:                               # следующий сотрудник спрашивает «начинать?»
+        if not stage_ready(desk, film):
+            post({'desk': desk, 'role': 'bot', 'text': f'⏸ Дальше не передаю: этап «{NAMES[desk]}» для {film} ещё не закончен (нет голосов).'}); continue
+        post({'desk': to, 'role': 'bot', 'text': f'📨 {NAMES[desk]} передал работу ({film}):\n{task}\n\nНачинать?', 'ask': task, 'from': desk, 'film': film})
     mark(desk, 'idle')
 
 

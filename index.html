@@ -216,28 +216,31 @@ function lists() {
       r.machines.map(m => `<div class="row"><span class="dot" style="background:${!m.online ? COL.wait : m.running ? COL.work : COL.idle}"></span>
         <div class="grow"><b>${m.name}</b> <span class="sub">· ${!m.online ? 'не в сети' : m.running ? 'рендерит' : 'свободен'}</span></div><span class="chip">${m.frames} кадр.</span></div>`).join('');
   }
-  const names = ['идея', 'сценарий', 'голоса', 'кадры', 'рендер', 'готово'];
+  const names = ['идея', 'сценарий', 'озвучка', 'анимация', 'монтаж', 'готово'];
   document.getElementById('films').innerHTML = S.films.map(f => `<div class="row"><div class="grow"><b>${esc(f.title)}</b>
       <div class="stages">${names.map((n, i) => `<s class="${i <= f.stage_i ? 'on' : ''}" title="${n}"></s>`).join('')}</div>
       <div class="sub">${ago(f.updated)}${f.video ? ' · <a href="' + f.video + '" target="_blank">видео</a>' : ''}</div></div>
-      <span class="chip ${f.stage_i === 5 ? 'done' : f.stage_i === 3 ? 'wait' : ''}">${f.stage}</span></div>`).join('') || '<div class="empty">пусто</div>';
-  const scs = S.films.filter(f => f.script && f.stage_i <= 1);
+      <span class="chip ${f.stage_i === 5 ? 'done' : f.needs_ok ? 'wait' : ''}">${f.stage}</span></div>`).join('') || '<div class="empty">пусто</div>';
+  const scs = S.films.filter(f => f.script);
   document.getElementById('scCard').hidden = !scs.length;
   document.getElementById('scripts').innerHTML = scs.map(f => `<details class="sc"><summary><span>${esc(f.title)}</span><span class="chip">${f.stage}</span></summary>
       <pre>${esc(f.script)}</pre>${CLOUD ? `<div class="asks"><button class="y" data-go="${esc(f.id)}" data-t="${esc(f.title)}">▶ Берём в работу</button>
       <button class="n" data-fix="${esc(f.id)}">✏️ Поправить</button></div>` : ''}</details>`).join('');
-  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { desk = 'voice'; lastSig = ''; tabsUI();
-    sendMsg('Берём в работу сценарий «' + b.dataset.t + '» (stickmen/drafts/' + b.dataset.go + '/сценарий.md). Делай свой этап.');
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (b.disabled) return; b.disabled = true; b.textContent = '✓ взято';
+    desk = 'voice'; lastSig = ''; tabsUI();
+    sendMsg('Берём в работу сценарий «' + b.dataset.t + '» (stickmen/drafts/' + b.dataset.go + '/сценарий.md). Делай свой этап.', { film: b.dataset.go, kind: 'take' });
     document.getElementById('chatCard').scrollIntoView({ behavior:'smooth' }); });
   document.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { desk = 'writer'; lastSig = ''; tabsUI();
     const t = document.getElementById('txt'); t.value = 'Поправь сценарий stickmen/drafts/' + b.dataset.fix + '/сценарий.md: '; t.focus();
     document.getElementById('chatCard').scrollIntoView({ behavior:'smooth' }); });
-  const waits = S.films.filter(f => f.stage_i === 3);
+  const waits = S.films.filter(f => f.needs_ok);
   document.getElementById('waitCard').hidden = !waits.length;
   document.getElementById('waitList').innerHTML = waits.map(f => `<div class="row" style="display:block"><b>${esc(f.title)}</b> — кадры-превью
       ${f.sheet ? `<a href="${f.sheet}" target="_blank"><img src="${f.sheet}" alt="кадры-превью" loading="lazy"></a>` : ''}
-      ${CLOUD ? `<button class="btn ok" data-ok="${esc(f.title)}">✅ Кадры ок — продолжай</button>` : ''}</div>`).join('');
-  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { desk = 'animator'; tabsUI(); sendMsg('Кадры-превью «' + b.dataset.ok + '» — ок, продолжай по процессу.'); document.getElementById('chatCard').scrollIntoView({ behavior:'smooth' }); });
+      ${CLOUD ? `<button class="btn ok" data-ok="${esc(f.id)}" data-t="${esc(f.title)}">✅ Кадры ок — продолжай</button>` : ''}</div>`).join('');
+  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { if (b.disabled) return; b.disabled = true; b.textContent = '✓ отправлено';
+    desk = 'animator'; tabsUI(); sendMsg('Кадры-превью «' + b.dataset.t + '» (stickmen/drafts/' + b.dataset.ok + ') — ок, продолжай по процессу.', { film: b.dataset.ok, kind: 'ok' });
+    document.getElementById('chatCard').scrollIntoView({ behavior:'smooth' }); });
   const hm = d => d.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
   document.getElementById('out').hidden = S.pushed_at === undefined;
   if (S.pushed_at !== undefined && Date.now() / 1000 - S.pushed_at > 180)
@@ -301,14 +304,14 @@ async function loadChat() {
     box.innerHTML = r.msgs.map(m => `<div class="m ${m.role}${m.ask ? ' ask' : ''}">${esc(m.text)}${m.ask && m.ask.state === 'open'
         ? `<div class="asks"><button class="y" data-a="${m.id}" data-y="1">Да, начинай</button><button class="n" data-a="${m.id}">Позже</button></div>`
         : m.ask ? `<div class="sub">${m.ask.state === 'yes' ? '→ начал' : '→ отложено'}</div>` : ''}</div>`).join('') || '<div class="empty">Напиши задачу — сотрудник выполнит её на Маке.</div>';
-    box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => answer(b.dataset.a, !!b.dataset.y));
+    box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true); answer(b.dataset.a, !!b.dataset.y); });
     if (near || r.msgs.length < 3) box.scrollTop = box.scrollHeight;
   } catch (e) {}
 }
-async function sendMsg(text) {
+async function sendMsg(text, extra) {
   text = (text || '').trim(); if (!text) return;
   document.getElementById('send').disabled = true;
-  await fetch('/api/chat', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ desk, text }) });
+  await fetch('/api/chat', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(Object.assign({ desk, text }, extra || {})) });
   lastSig = ''; loadChat();
 }
 document.getElementById('send').onclick = () => { const t = document.getElementById('txt'); sendMsg(t.value); t.value = ''; };

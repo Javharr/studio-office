@@ -90,13 +90,22 @@ def poll_render():
         time.sleep(45)
 
 
+DESK_STAGE = {'writer': ('сценарий', 1), 'voice': ('озвучка', 2), 'animator': ('анимация', 3), 'editor': ('монтаж', 4)}
+
+
+def film_status(d):
+    """drafts/<ролик>/office.json — кто сейчас ведёт ролик: {"desk": "voice", "since": t, "approved": bool}. Пишет worker.py."""
+    try: return json.load(open(os.path.join(d, 'office.json'), encoding='utf-8'))
+    except Exception: return {}
+
+
 def films():
-    """ролики по папкам drafts/ и final/ → этап."""
+    """ролики по папкам drafts/ и final/ → этап (файлы + office.json)."""
     fin = {}
     for d in glob.glob(os.path.join(FINAL, '*')):
         if os.path.isdir(d): fin[re.sub(r'^\d+_', '', os.path.basename(d))] = d
     res = []
-    for d in sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)[:10]:
+    for d in sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)[:12]:
         base = os.path.basename(d); key = re.sub(r'^\d+_', '', base)
         title = key.replace('_', ' ')
         try:
@@ -104,20 +113,18 @@ def films():
             if m: title = m.group(1)
         except Exception:
             pass
-        f = fin.get(key)
-        sheet = os.path.join(d, 'preview_sheet.png')
-        if f and glob.glob(os.path.join(f, '*.mp4')):
-            stage, stage_i = 'готово', 5
-        elif os.path.exists(sheet):
-            stage, stage_i = 'кадры-превью', 3
-        elif glob.glob(os.path.join(d, 'golosa*.wav')):
-            stage, stage_i = 'голоса', 2
-        elif os.path.exists(os.path.join(d, 'сценарий.md')):
-            stage, stage_i = 'сценарий', 1
-        else:
-            stage, stage_i = 'идея', 0
-        item = {'id': base, 'title': title, 'stage': stage, 'stage_i': stage_i, 'updated': os.path.getmtime(d)}
-        if stage_i <= 2:
+        f = fin.get(key); st = film_status(d)
+        sheet = os.path.join(d, 'preview_sheet.png'); done = bool(f and glob.glob(os.path.join(f, '*.mp4')))
+        if done: stage, stage_i = 'готово', 5
+        elif st.get('desk') in DESK_STAGE: stage, stage_i = DESK_STAGE[st['desk']]
+        elif os.path.exists(sheet): stage, stage_i = 'анимация', 3
+        elif glob.glob(os.path.join(d, 'golosa*.wav')): stage, stage_i = 'озвучка', 2
+        elif os.path.exists(os.path.join(d, 'сценарий.md')): stage, stage_i = 'сценарий', 1
+        else: stage, stage_i = 'идея', 0
+        item = {'id': base, 'title': title, 'stage': stage, 'stage_i': stage_i, 'updated': os.path.getmtime(d), 'desk': st.get('desk', '')}
+        item['needs_ok'] = os.path.exists(sheet) and not done and not st.get('approved') and st.get('desk') != 'editor'
+        if item['needs_ok']: item['stage'] = 'кадры ждут OK'
+        if stage_i <= 1 and not st.get('desk'):                       # свободный сценарий — в блок «Сценарии»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
         if os.path.exists(sheet): item['sheet'] = '/file?p=' + os.path.relpath(sheet, V)
@@ -151,7 +158,7 @@ def agents(render, flist):
             a['status'] = 'work' if run else 'idle'
             a['task'] = ('рендер ' + render['dir'][len('frames_'):]) if run else 'свободна'
         if rid == 'boss':
-            waits = [f for f in flist if f['stage_i'] == 3]
+            waits = [f for f in flist if f.get('needs_ok')]
             asks = [x for x in out if x.get('status') == 'wait']
             if waits: a['status'] = 'wait'; a['task'] = 'проверить кадры: ' + waits[0]['title']
             elif asks: a['status'] = 'wait'; a['task'] = asks[0]['name'] + ': ' + asks[0]['task']
@@ -198,9 +205,14 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/api/chat' and CLOUD:
             if not self.authed(): return self.send(401, b'login required', 'text/plain')
             d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 20000)) or b'{}')
-            text = str(d.get('text', '')).strip()[:4000]; desk = d.get('desk')
+            text = str(d.get('text', '')).strip()[:4000]; desk = d.get('desk'); film = re.sub(r'[^\w-]', '', str(d.get('film') or ''))[:80]
             if not text or desk not in CHAT_DESKS: return self.send(400, b'bad request', 'text/plain')
+            for m in MSGS:                                                 # двойное нажатие: то же сообщение / тот же ролик уже в работе
+                if m['desk'] == desk and m['role'] == 'user' and m['state'] != 'done' and (m['text'] == text or (film and m.get('film') == film)):
+                    return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': desk, 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued'}
+            if film: m['film'] = film
+            if d.get('kind') in ('take', 'ok'): m['kind'] = d['kind']
             MSGS.append(m); del MSGS[:-600]
             return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/answer' and CLOUD:                             # «Да, начинай» / «Позже» на вопрос сотрудника
@@ -211,7 +223,8 @@ class H(BaseHTTPRequestHandler):
                     m['ask']['state'] = 'yes' if d.get('yes') else 'no'
                     if d.get('yes'):
                         MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user',
-                                     'text': 'Да, начинай: ' + m['ask']['task'], 't': time.time(), 'state': 'queued'})
+                                     'text': 'Да, начинай: ' + m['ask']['task'], 't': time.time(), 'state': 'queued',
+                                     'film': m['ask'].get('film', ''), 'kind': 'take'})
             return self.send(200, b'ok', 'text/plain')
         if not CLOUD or not TOKEN or not hmac.compare_digest(self.headers.get('X-Office-Token', ''), TOKEN):
             return self.send(403, b'forbidden', 'text/plain')
@@ -228,7 +241,11 @@ class H(BaseHTTPRequestHandler):
                 m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': d.get('desk'), 'role': d.get('role', 'bot'),
                      'text': str(d['text'])[:8000], 't': time.time(), 'state': 'done', 'reply_to': d.get('id')}
                 if d.get('final'): m['final'] = True
-                if d.get('ask'): m['ask'] = {'task': str(d['ask'])[:2000], 'from': d.get('from', ''), 'state': 'open'}
+                if d.get('ask'):
+                    m['ask'] = {'task': str(d['ask'])[:2000], 'from': d.get('from', ''), 'film': d.get('film', ''), 'state': 'open'}
+                    for o in MSGS:                                         # тот же ролик уже ждёт ответа у этого стола — заменяем вопрос
+                        if o['desk'] == m['desk'] and o.get('ask', {}).get('state') == 'open' and o['ask'].get('film') == m['ask']['film']:
+                            o['ask']['state'] = 'replaced'
                 MSGS.append(m)
                 del MSGS[:-600]
             return self.send(200, b'ok', 'text/plain')
