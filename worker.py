@@ -1,29 +1,44 @@
-"""Чат с сайта → Claude Code на Маке. Запускается передатчиком (pusher.py) в отдельном потоке.
-Каждые 4 с забирает с облака новые сообщения (/api/inbox), по очереди запускает `claude -p` в папке проекта
-(у каждого стола своя сессия — контекст сохраняется), ход работы и ответ шлёт обратно (/api/reply).
+"""Сотрудники офиса на Маке: чат с сайта (или из Telegram) → Claude Code. Запускается передатчиком (pusher.py) в отдельном потоке.
+Каждые 4 с забирает с облака новые сообщения (/api/inbox), по очереди запускает `claude -p` в папке сотрудника
+(у каждого своя сессия — контекст сохраняется), ход работы и ответ шлёт обратно (/api/reply).
+Кто есть кто — staff.py. Статистика — stats.json, лента событий — events.json (их показывает сайт).
 Нужно: Claude Code на Маке вошёл в аккаунт (`claude` → /login). Лимиты тратятся с этого аккаунта."""
-import json, os, re, shutil, subprocess, threading, time
+import glob, json, os, re, shutil, subprocess, threading, time
 
-HERE = os.path.dirname(os.path.abspath(__file__)); V = os.path.expanduser(os.environ.get('OFFICE_VIDEOS', '~/projects/Videos'))
+HERE = os.path.dirname(os.path.abspath(__file__))
+from staff import DESKS, NEXT, HANDOFF_TO, VIDEOS as V
+
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
-NAMES = {'writer': 'Сценарист', 'voice': 'Озвучка', 'animator': 'Аниматор', 'editor': 'Монтажёр'}
+STATS = os.path.join(HERE, 'stats.json'); EVENTS = os.path.join(HERE, 'events.json')
 WHO = 'Сайт · Mac'
-NEXT = {'writer': 'voice', 'voice': 'animator', 'animator': 'editor'}
-DESK_RULES = {
-    'writer': 'Каждая идея/сценарий — отдельная папка stickmen/drafts/NN_Latin_name/сценарий.md (NN — следующий свободный номер, смотри и drafts/, и final/; '
-              'первая строка: «# NN. «Название» — сценарий»). Просят несколько — сделай несколько папок. Владелец выбирает сам на сайте '
-              '(блок «Сценарии»), поэтому при нескольких сценариях ПЕРЕДАТЬ не пиши; при одном — передай в voice.',
-    'voice': 'Голоса — в Google AI Studio через расширение Claude in Chrome (инструменты mcp__claude-in-chrome__*), как в _docs/05: '
-             'новая вкладка aistudio.google.com/generate-speech, голоса мама Jori, сын Elio, бабушка Lumi, папа Rami, кот Sola, '
-             'Style — подача по-английски; скачанный wav из ~/Все скачивания → stickmen/_build/voice_<имя>/, нарезка на реплики, '
-             'проверка Whisper (_shared/_tools/whisper_check.py) и акцента (_shared/_tools/accent_check.py: p(ru) ≥ 0.85 на реплику), неудачные — заново. Свои вкладки закрой в конце. '
-             'Итог — drafts/<ролик>/golosa.wav (все реплики подряд с паузой 0,4 с): по нему сайт видит, что озвучка готова. '
-             'Если Chrome не отвечает (Мак спит/расширение отключено) — напиши владельцу.',
-    'animator': 'Сцена, проверка пересечений, кадры-превью (лист — drafts/<ролик>/preview_sheet.png), после OK — черновик/рендер через vrender.',
-    'editor': 'Сборка, Whisper, коллаж, описание, строка в final/README.md и _docs.',
-}
 HANDOFF = re.compile(r'^\s*ПЕРЕДАТЬ:\s*(\w+)\s*\|\s*([\w-]+)\s*\|\s*(.+)$', re.M)
 DRAFTS = os.path.join(V, 'stickmen', 'drafts')
+TIMEOUT = 45 * 60
+# необратимое и «наружу» — только владелец в обычном чате
+DENY = ['Bash(git push:*)', 'Bash(git reset --hard:*)', 'Bash(rm -rf:*)', 'Bash(rm -fr:*)', 'Bash(curl -X POST:*)', 'Bash(railway:*)', 'Bash(gh:*)',
+        'Bash(sudo:*)', 'Bash(launchctl:*)', 'Bash(vrender stop:*)', 'WebFetch', 'mcp__computer-use__*']
+lock = threading.Lock()
+name = lambda d: DESKS[d][0]
+
+
+def _load(p, d):
+    try: return json.load(open(p, encoding='utf-8'))
+    except Exception: return d
+
+
+def event(text, kind='info', **kw):
+    """лента «Сейчас в офисе» (сайт показывает последние)."""
+    with lock:
+        ev = _load(EVENTS, []); ev.append(dict(t=time.time(), text=text, kind=kind, **kw)); json.dump(ev[-80:], open(EVENTS, 'w', encoding='utf-8'), ensure_ascii=False)
+
+
+def stat(desk, secs, what):
+    with lock:
+        st = _load(STATS, {}); d = st.setdefault(desk, {'done': 0, 'secs': 0, 'hist': []}); day = time.strftime('%Y-%m-%d')
+        d['done'] += 1; d['secs'] += secs; d['hist'] = (d['hist'] + [[time.time(), what[:120]]])[-12:]
+        days = st.setdefault('_days', {}); days.setdefault(day, {}); dept = DESKS[desk][1]; days[day][dept] = days[day].get(dept, 0) + 1
+        for k in sorted(days)[:-30]: days.pop(k)
+        json.dump(st, open(STATS, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
 def set_film(film, **kw):
@@ -36,41 +51,37 @@ def set_film(film, **kw):
 
 def stage_ready(desk, film):
     """можно ли передавать дальше: у озвучки должны быть голоса."""
-    import glob
     if desk == 'voice': return bool(glob.glob(os.path.join(DRAFTS, film, 'golosa*.wav')))
     return True
-TIMEOUT = 45 * 60
-# необратимое и «наружу» — только владелец в обычном чате
-DENY = ['Bash(git push:*)', 'Bash(git reset --hard:*)', 'Bash(rm -rf:*)', 'Bash(rm -fr:*)', 'Bash(curl -X POST:*)', 'Bash(railway:*)', 'Bash(gh:*)',
-        'Bash(sudo:*)', 'Bash(launchctl:*)', 'Bash(vrender stop:*)', 'WebFetch', 'mcp__computer-use__*']
-CHROME_DESKS = ('voice',)             # только озвучке нужен браузер (AI Studio через расширение Claude in Chrome)
 
 
 def system_prompt(desk):
-    return f"""Ты — сотрудник «{NAMES[desk]}» в офисе студии Blocky Life. Владелец пишет тебе с сайта студии (часто с телефона).
-Работай по CLAUDE.md и _docs этого проекта, как обычный чат. Отвечай по-русски, коротко: что сделал, что дальше, что нужно от владельца.
-Владелец не видит твой экран и файлы: превью сохраняй как drafts/<ролик>/preview_sheet.png — сайт сам покажет его в блоке «Ждёт тебя».
-Долгое (рендер, Whisper по многим файлам) запускай в фоне (vrender / nohup) и сразу отвечай, не жди окончания.
-Нельзя: git push, удаление без возврата, отправка чего-либо во внешние сервисы, публикации, остановка чужих рендеров —
-если это нужно, напиши владельцу, чтобы он сделал это в обычном чате. В офисе отмечаться не нужно — это делает сайт.
-Твоя роль: {DESK_RULES.get(desk, '')}
-Когда твой этап готов и дальше работает следующий сотрудник ({NEXT.get(desk, '—')}), последней строкой ответа напиши ровно:
-ПЕРЕДАТЬ: {NEXT.get(desk, 'нет')} | <папка ролика в stickmen/drafts, например 33_Babushkiny_zagotovki> | <коротко, что ему сделать>
-Передавай, только если твой этап действительно закончен (у озвучки — есть golosa.wav в папке ролика). Не закончен — не пиши ПЕРЕДАТЬ,
-а скажи владельцу, чего не хватает. Сайт сам спросит владельца «начинать?» у следующего. Не начинай чужой этап сам."""
-
-
-def _load(p, d):
-    try: return json.load(open(p, encoding='utf-8'))
-    except Exception: return d
+    nm, dept, cwd, rules, _ = DESKS[desk]
+    targets = HANDOFF_TO.get(desk) or ((NEXT[desk],) if desk in NEXT else ())
+    studio = dept == 'studio'
+    p = f"""Ты — сотрудник «{nm}» в личном офисе владельца. Он пишет тебе с сайта офиса или из Telegram (часто с телефона).
+Отвечай по-русски, коротко и по делу: что сделал, что дальше, что нужно от владельца. Работай в своей папке ({cwd}).
+Владелец не видит твой экран и файлы — называй, где лежит результат.
+Долгое запускай в фоне (nohup) и сразу отвечай, не жди окончания.
+Нельзя: git push, удаление без возврата, отправка чего-либо во внешние сервисы, публикации, сдача заданий за владельца — если это нужно,
+напиши владельцу, чтобы он сделал это сам. В офисе отмечаться не нужно — это делает сайт.
+Твоя роль: {rules}"""
+    if studio: p += "\nРаботай по CLAUDE.md и _docs проекта Videos. Превью сохраняй как drafts/<ролик>/preview_sheet.png — сайт сам покажет его владельцу."
+    if targets:
+        p += f"""
+Когда твой этап готов и дальше работает другой сотрудник ({', '.join(f'{t} — {name(t)}' for t in targets)}), последней строкой ответа напиши ровно:
+ПЕРЕДАТЬ: <кому> | <{'папка ролика в stickmen/drafts' if studio else 'название задачи латиницей или -'}> | <коротко, что ему сделать>
+Передавай, только если твой этап действительно закончен{' (у озвучки — есть golosa.wav в папке ролика)' if studio else ''}. Сайт сам спросит владельца «начинать?»."""
+    return p
 
 
 def mark(desk, status, task=''):
-    data = _load(AG, {}); dk = data.get(desk)
-    if not isinstance(dk, dict) or 'status' in dk: dk = {}
-    if status == 'idle': dk.pop(WHO, None)
-    else: dk[WHO] = {'status': status, 'task': task, 'updated': time.time()}
-    data[desk] = dk; json.dump(data, open(AG, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    with lock:
+        data = _load(AG, {}); dk = data.get(desk)
+        if not isinstance(dk, dict) or 'status' in dk: dk = {}
+        if status == 'idle': dk.pop(WHO, None)
+        else: dk[WHO] = {'status': status, 'task': task, 'updated': time.time()}
+        data[desk] = dk; json.dump(data, open(AG, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
 def short_tool(b):
@@ -80,19 +91,24 @@ def short_tool(b):
 
 
 def run_job(msg, post):
-    desk = msg['desk']; sess = _load(SESS, {}); sid = sess.get(desk)
+    desk = msg['desk']
+    if desk not in DESKS: return post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': '⚠️ Нет такого сотрудника.', 'final': True})
+    nm, dept, cwd, _, chrome = DESKS[desk]
+    os.makedirs(cwd, exist_ok=True)
+    sess = _load(SESS, {}); sid = sess.get(desk)
     exe = shutil.which('claude') or os.path.expanduser('~/.local/bin/claude')
     cmd = [exe, '-p', msg['text'], '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto',
-           '--append-system-prompt', system_prompt(desk), '--disallowedTools', *(DENY + ([] if desk in CHROME_DESKS else ['mcp__claude-in-chrome__*']))]
-    cmd += ['--chrome'] if desk in CHROME_DESKS else ['--no-chrome']
+           '--append-system-prompt', system_prompt(desk), '--disallowedTools', *(DENY + ([] if chrome else ['mcp__claude-in-chrome__*']))]
+    cmd += ['--chrome'] if chrome else ['--no-chrome']
+    if cwd != V and dept == 'studio': cmd += ['--add-dir', V]
     if sid: cmd += ['--resume', sid]
     film = msg.get('film', '')
     if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
     if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец одобрил кадры
-    mark(desk, 'work', msg['text'][:60])
-    final, last_tool_post, handoffs = None, 0, []
+    mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
+    t0 = time.time(); final, last_tool_post, handoffs, answer = None, 0, [], ''
     try:
-        pr = subprocess.Popen(cmd, cwd=V, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        pr = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         killer = threading.Timer(TIMEOUT, pr.kill); killer.start()
         for line in pr.stdout:
             try: ev = json.loads(line)
@@ -101,10 +117,10 @@ def run_job(msg, post):
             if ev.get('type') == 'assistant':
                 for b in (ev.get('message') or {}).get('content') or []:
                     if b.get('type') == 'text' and b.get('text', '').strip():
-                        for to, film, task in HANDOFF.findall(b['text']):
-                            if to in NAMES and to != desk: handoffs.append((to, film, task.strip()))
+                        for to, f, task in HANDOFF.findall(b['text']):
+                            if to in DESKS and to != desk: handoffs.append((to, '' if f == '-' else f, task.strip()))
                         shown = HANDOFF.sub('', b['text']).strip()
-                        if shown: post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': shown})
+                        if shown: answer = shown; post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': shown})
                     elif b.get('type') == 'tool_use' and time.time() - last_tool_post > 8:   # ход работы, не чаще раза в 8 с
                         post({'id': msg['id'], 'desk': desk, 'role': 'tool', 'text': short_tool(b)}); last_tool_post = time.time()
             elif ev.get('type') == 'result':
@@ -112,18 +128,22 @@ def run_job(msg, post):
         pr.wait(); killer.cancel()
     except Exception as e:
         final = {'is_error': True, 'result': 'не запустился Claude Code: %s' % e}
-    json.dump(sess, open(SESS, 'w', encoding='utf-8'), indent=1)
+    with lock:
+        s2 = _load(SESS, {}); s2[desk] = sess.get(desk); json.dump(s2, open(SESS, 'w', encoding='utf-8'), indent=1)
     err = None
     if final is None: err = 'работа прервана (таймаут %d мин или сбой)' % (TIMEOUT // 60)
     elif final.get('is_error'):
         r = str(final.get('result') or final.get('subtype') or 'ошибка')
         err = 'Claude Code на Маке не вошёл в аккаунт — набери в Терминале: claude, затем /login' if 'login' in r.lower() else r
     post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': ('⚠️ ' + err) if err else '✅ Готово.', 'final': True})
-    for to, film, task in handoffs[-1:]:                               # следующий сотрудник спрашивает «начинать?»
-        if not stage_ready(desk, film):
-            post({'desk': desk, 'role': 'bot', 'text': f'⏸ Дальше не передаю: этап «{NAMES[desk]}» для {film} ещё не закончен (нет голосов).'}); continue
-        post({'desk': to, 'role': 'bot', 'text': f'📨 {NAMES[desk]} передал работу ({film}):\n{task}\n\nНачинать?', 'ask': task, 'from': desk, 'film': film})
+    if not err: stat(desk, time.time() - t0, msg['text']); event(f'{nm}: готово — {msg["text"][:70]}', 'done', desk=desk)
+    for to, f, task in handoffs[-1:]:                                  # следующий сотрудник спрашивает «начинать?»
+        if f and not stage_ready(desk, f):
+            post({'desk': desk, 'role': 'bot', 'text': f'⏸ Дальше не передаю: этап «{nm}» для {f} ещё не закончен (нет голосов).'}); continue
+        post({'desk': to, 'role': 'bot', 'text': f'📨 {nm} передал работу{f" ({f})" if f else ""}:\n{task}\n\nНачинать?', 'ask': task, 'from': desk, 'film': f})
+        event(f'{nm} → {name(to)}: {task[:60]}', 'handoff', desk=desk, to=to)
     mark(desk, 'idle')
+    return answer or err
 
 
 def loop(get, post):

@@ -6,3 +6,7 @@ pusher.log
 sessions.json
 *.mp3
 secretary_state.json
+stats.json
+events.json
+canvas_cache.json
+reminders.json

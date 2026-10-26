@@ -13,9 +13,10 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 ROOT = os.path.dirname(HERE)
-import canvas, telegram
+sys.path.insert(0, ROOT)                                                 # worker.py, staff.py
+import canvas, telegram, remind
 
-STATE = os.path.join(ROOT, 'secretary_state.json')
+STATE = os.path.join(ROOT, 'secretary_state.json'); CACHE = os.path.join(ROOT, 'canvas_cache.json')
 CHECK_EVERY = 15 * 60
 lock = threading.Lock()
 e = lambda s: html.escape(str(s or ''))
@@ -33,7 +34,12 @@ def local(iso): return datetime.fromisoformat(iso.replace('Z', '+00:00')).astime
 
 
 def fetch():
-    return {'deadlines': canvas.from_api(), 'inbox': canvas.inbox(), 'news': canvas.news(), 'grades': canvas.grades()}
+    data = {'deadlines': canvas.from_api(), 'inbox': canvas.inbox(), 'news': canvas.news(), 'grades': canvas.grades()}
+    try:                                                                 # кэш для сайта (Учёба на карте, «Сегодня»)
+        json.dump({'at': time.time(), 'deadlines': data['deadlines'], 'unread': sum(1 for m in data['inbox'] if m['unread']),
+                   'inbox': data['inbox'][:5], 'news': data['news'][:5], 'grades': data['grades'][:6]}, open(CACHE, 'w', encoding='utf-8'), ensure_ascii=False)
+    except Exception: pass
+    return data
 
 
 def deadline_line(d):
@@ -107,9 +113,40 @@ def loop():
         time.sleep(CHECK_EVERY)
 
 
+def reminders_loop():
+    while True:
+        try:
+            for r in remind.due():
+                telegram.send(f"⏰ <b>Напоминание</b>\n{e(r['text'])}")
+                try:
+                    import worker; worker.event(f"Секретарь напомнил: {r['text'][:60]}", 'remind', desk='secretary')
+                except Exception: pass
+        except Exception as ex: print(time.strftime('%H:%M:%S'), 'reminders:', ex, flush=True)
+        time.sleep(30)
+
+
+CLOUD_POST = None                                                        # pusher передаёт сюда отправку в чат сайта
+
+
+def ask_secretary(text):
+    """обычная фраза в Telegram → Секретарь (Claude Code на Маке); ответ — в Telegram и в чат сайта."""
+    import worker
+    mid = 'tg%d' % (time.time() * 1000)
+    def post(d):
+        if CLOUD_POST:
+            try: CLOUD_POST(d)
+            except Exception: pass
+        if d.get('role') == 'bot' and d.get('text') and not (d.get('final') and d['text'] == '✅ Готово.'): telegram.send(e(d['text']))
+    if CLOUD_POST:
+        try: CLOUD_POST({'desk': 'secretary', 'role': 'user', 'text': text + '  (из Telegram)'})
+        except Exception: pass
+    telegram.call('sendChatAction', chat_id=telegram.CHAT, action='typing')
+    worker.run_job({'id': mid, 'desk': 'secretary', 'text': text}, post)
+
+
 def handle(text):
     t = text.strip().lower()
-    if t in ('/start', '/help'): telegram.send('Я Секретарь твоего офиса 🏢\n/today — сводка\n/deadlines — дедлайны на 2 недели\n/grades — оценки\n/news — объявления и сообщения'); return
+    if t in ('/start', '/help'): telegram.send('Я Секретарь твоего офиса 🏢\n/today — сводка\n/deadlines — дедлайны на 2 недели\n/grades — оценки\n/news — объявления и сообщения\n\nИли пиши словами: «напомни завтра в 9 позвонить в деканат», «что у меня на неделе?»'); return
     if t in ('/today', 'сегодня', 'сводка'): telegram.send(digest(fetch(), '📋 Сводка')); return
     if t in ('/deadlines', 'дедлайны'):
         d = canvas.from_api(); telegram.send('<b>Дедлайны на 2 недели</b>\n' + ('\n'.join(deadline_line(x) for x in d) or 'нет 🎉')); return
@@ -119,10 +156,13 @@ def handle(text):
         n = canvas.news(); m = canvas.inbox()[:5]
         telegram.send('<b>Объявления за 2 недели</b>\n' + ('\n'.join(f"📢 {local(x['at']):%d.%m} {e(x['course'].split(' FA ')[0])}: {e(x['title'])}" for x in n) or 'нет') +
                       '\n\n<b>Последние сообщения</b>\n' + '\n'.join(f"{'● ' if x['unread'] else ''}{local(x['at']):%d.%m} {e(x['from'])}: {e(x['subject'])}" for x in m)); return
-    telegram.send('Пока понимаю команды: /today, /deadlines, /grades, /news.\nСкоро смогу отвечать на любые вопросы и ставить напоминания словами.')
+    if t.startswith('/'): telegram.send('Не знаю такой команды. Есть /today, /deadlines, /grades, /news — или просто напиши словами.'); return
+    threading.Thread(target=ask_secretary, args=(text,), daemon=True).start()
 
 
-def commands():
+def commands(cloud_post=None):
+    global CLOUD_POST; CLOUD_POST = cloud_post
+    threading.Thread(target=reminders_loop, daemon=True).start()
     telegram.listen(handle)
 
 

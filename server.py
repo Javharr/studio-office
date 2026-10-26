@@ -24,7 +24,8 @@ SESSION = hmac.new(TOKEN.encode(), ('%s:%s' % (USER, PASS)).encode(), hashlib.sh
 FAILS = {}                           # ip → (число неудач, время) — притормаживаем подбор пароля
 BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты)
 MSGS = []                             # облако: чат с сотрудниками  {id, desk, role: user|bot|tool, text, t, state: queued|taken|done}
-CHAT_DESKS = ('writer', 'voice', 'animator', 'editor')
+from staff import DESKS as STAFF, DEPTS as STAFF_DEPTS, dept_desks
+CHAT_DESKS = tuple(STAFF)
 PUSHED = {'state': None, 'at': 0}
 STALE = 40 * 60                      # чат не отмечался 40 мин → считаем, что отдыхает
 
@@ -278,6 +279,12 @@ class H(BaseHTTPRequestHandler):
                            'asks': sum(1 for m in ms if m.get('ask', {}).get('state') == 'open'),
                            'busy': any(m['role'] == 'user' and m['state'] != 'done' for m in ms)}
             st['chat'] = chat
+            dks = {k: dict(v) for k, v in (st.get('desks') or {}).items()}
+            for k, v in dks.items():                                      # вопрос «начинать?» / работа над сообщением → статус сотрудника
+                c = chat.get(k) or {}
+                if c.get('busy'): v['status'] = 'work'
+                elif c.get('asks') and v.get('status') != 'work': v['status'] = 'wait'; v['task'] = 'спрашивает: начинать?'
+            st['desks'] = dks
             ags = [dict(a) for a in st.get('agents', [])]
             for a in ags:                                                  # вопрос «начинать?» → сотрудник ждёт тебя
                 c = chat.get(a['id'])
@@ -288,8 +295,9 @@ class H(BaseHTTPRequestHandler):
             st['agents'] = ags
             return self.send(200, json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/chat' and CLOUD:
-            desk = parse_qs(u.query).get('desk', [''])[0]
-            ms = [m for m in MSGS if m['desk'] == desk][-120:]
+            q = parse_qs(u.query); desk = q.get('desk', [''])[0]; dept = q.get('dept', [''])[0]
+            desks = set(dept_desks(dept)) if dept in STAFF_DEPTS else {desk}
+            ms = [m for m in MSGS if m['desk'] in desks][-150:]
             busy = any(m['role'] == 'user' and m['state'] != 'done' for m in ms)
             return self.send(200, json.dumps({'msgs': ms, 'busy': busy}, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/file' and CLOUD:
@@ -312,12 +320,39 @@ class H(BaseHTTPRequestHandler):
         self.send(404, b'not found', 'text/plain')
 
 
+def _j(name, d):
+    try: return json.load(open(os.path.join(HERE, name), encoding='utf-8'))
+    except Exception: return d
+
+
+def staff_state(fl):
+    """сотрудники для карты: статус, чем занят, сколько сделал, история."""
+    marks = _j('agents.json', {}); stats = _j('stats.json', {}); now = time.time(); cv = _j('canvas_cache.json', {}); out = {}
+    for k, (nm, dept, *_rest) in STAFF.items():
+        m = [c for c in (marks.get(k) or {}).values() if isinstance(c, dict) and now - c.get('updated', 0) < STALE]
+        s = stats.get(k, {}); st = m[0]['status'] if m else 'idle'; task = m[0].get('task', '') if m else ''
+        out[k] = {'name': nm, 'dept': dept, 'status': st, 'task': task, 'done': s.get('done', 0),
+                  'avg': round(s.get('secs', 0) / s['done']) if s.get('done') else 0, 'hist': s.get('hist', [])[-6:]}
+    waits = [f for f in fl if f.get('needs_ok')]
+    if waits and out['animator']['status'] != 'work': out['animator'].update(status='wait', task='кадры «%s» ждут OK' % waits[0]['title'])
+    dl = [d for d in cv.get('deadlines', []) if d.get('submitted') is False or d.get('overdue')]
+    if dl and out['curator']['status'] == 'idle': out['curator']['task'] = 'дедлайн %s: %s' % (dl[0]['due'][8:10] + '.' + dl[0]['due'][5:7], dl[0]['title'][:30])
+    if cv.get('unread') and out['mail']['status'] == 'idle': out['mail']['task'] = 'непрочитанных: %d' % cv['unread']
+    return out
+
+
 def snapshot():
     """локальное состояние целиком (для страницы и для pusher.py)."""
     with lock:
         render = state['render']; at = state['render_at']
     fl = films()
-    return {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl)}
+    try:
+        import sys; sys.path.insert(0, os.path.join(HERE, 'integrations')); import remind; rem = remind.upcoming()[:8]
+    except Exception: rem = []
+    cv = _j('canvas_cache.json', {})
+    return {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
+            'desks': staff_state(fl), 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
+            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem}
 
 
 if __name__ == '__main__':

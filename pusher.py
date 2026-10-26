@@ -53,7 +53,7 @@ def main():
     threading.Thread(target=worker.loop, args=(api_get, api_reply), daemon=True).start()   # чат с сайта → Claude Code
     if os.environ.get('TELEGRAM_TOKEN') and os.environ.get('CANVAS_TOKEN'):                 # Секретарь: Canvas → напоминания в Telegram
         sys.path.insert(0, os.path.join(HERE, 'integrations')); import secretary
-        threading.Thread(target=secretary.loop, daemon=True).start(); threading.Thread(target=secretary.commands, daemon=True).start()
+        threading.Thread(target=secretary.loop, daemon=True).start(); threading.Thread(target=secretary.commands, args=(api_reply,), daemon=True).start()
     while True:
         try:
             st = server.snapshot()

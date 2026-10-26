@@ -44,10 +44,11 @@ def listen(handler):
                 if cb: call('answerCallbackQuery', callback_query_id=cb['id'])
                 text = msg.get('text') or cb.get('data') or ''
                 if text:
+                    print(time.strftime('%H:%M:%S'), 'telegram команда:', text[:40], flush=True)
                     try: handler(text)
                     except Exception as e: send(f'⚠️ Не получилось: {e}')
-        except Exception:
-            time.sleep(10)
+        except Exception as ex:
+            print(time.strftime('%H:%M:%S'), 'telegram:', ex, flush=True); time.sleep(10)
 
 
 if __name__ == '__main__':
