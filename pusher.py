@@ -22,7 +22,17 @@ sent = {}                                                # путь → mtime у
 
 def post(path, data, ctype):
     rq = urllib.request.Request(URL + path, data=data, method='POST', headers={'Content-Type': ctype, 'X-Office-Token': TOKEN})
-    with urllib.request.urlopen(rq, timeout=30, context=CTX) as r: return r.status
+    with urllib.request.urlopen(rq, timeout=30, context=CTX) as r: return r.read()
+
+
+def api_get(path):                                        # для worker: забрать входящие (POST с токеном)
+    return json.loads(post(path, b'{}', 'application/json') or b'[]')
+
+
+def api_reply(d):
+    for i in range(3):
+        try: return post('/api/reply', json.dumps(d, ensure_ascii=False).encode('utf-8'), 'application/json')
+        except Exception: time.sleep(2)
 
 
 def upload(url):
@@ -39,6 +49,8 @@ def upload(url):
 
 def main():
     threading.Thread(target=server.poll_render, daemon=True).start()
+    import worker
+    threading.Thread(target=worker.loop, args=(api_get, api_reply), daemon=True).start()   # чат с сайта → Claude Code
     while True:
         try:
             st = server.snapshot()

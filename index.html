@@ -41,6 +41,21 @@
   .wait-card img { width:100%; border-radius:10px; margin-top:8px; display:block; }
   a { color:var(--acc); }
   .empty { color:var(--dim); font-size:14px; }
+  canvas { cursor:pointer; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .tabs button { font:inherit; font-size:13px; padding:6px 10px; border-radius:10px; border:1px solid var(--line); background:#15131f; color:var(--dim); cursor:pointer; }
+  .tabs button.on { background:var(--acc); color:#1d1b2e; border-color:var(--acc); font-weight:700; }
+  .msgs { max-height:46vh; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:2px; }
+  .m { padding:8px 11px; border-radius:12px; max-width:88%; white-space:pre-wrap; word-wrap:break-word; font-size:14px; }
+  .m.user { align-self:flex-end; background:#3b3470; }
+  .m.bot { align-self:flex-start; background:#15131f; border:1px solid var(--line); }
+  .m.tool { align-self:flex-start; color:var(--dim); font-size:12px; padding:2px 6px; }
+  .compose { display:flex; gap:8px; margin-top:10px; }
+  .compose textarea { flex:1; font:inherit; font-size:15px; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:#15131f; color:var(--text); resize:none; min-height:44px; max-height:140px; }
+  .btn { font:inherit; font-weight:700; padding:10px 14px; border:0; border-radius:12px; background:var(--acc); color:#1d1b2e; cursor:pointer; }
+  .btn:disabled { opacity:.5; }
+  .btn.ok { background:var(--work); margin-top:8px; width:100%; }
+  .typing { color:var(--dim); font-size:13px; min-height:18px; margin-top:6px; }
 </style>
 </head>
 <body>
@@ -49,6 +64,12 @@
   <div class="office" id="office"><canvas id="cv" width="200" height="270"></canvas></div>
   <div class="col">
     <div class="card wait-card" id="waitCard" hidden><h2>Ждёт тебя</h2><div id="waitList"></div></div>
+    <div class="card" id="chatCard" hidden><h2>Написать сотруднику</h2>
+      <div class="tabs" id="tabs"></div>
+      <div class="msgs" id="msgs"></div>
+      <div class="typing" id="typing"></div>
+      <div class="compose"><textarea id="txt" rows="1" placeholder="Например: дай 3 идеи для ролика про кота"></textarea><button class="btn" id="send">➤</button></div>
+    </div>
     <div class="card"><h2>Рендер</h2><div id="render"></div></div>
     <div class="card"><h2>Сотрудники</h2><div id="agents"></div></div>
     <div class="card"><h2>Ролики</h2><div id="films"></div></div>
@@ -190,7 +211,9 @@ function lists() {
   const waits = S.films.filter(f => f.stage_i === 3);
   document.getElementById('waitCard').hidden = !waits.length;
   document.getElementById('waitList').innerHTML = waits.map(f => `<div class="row" style="display:block"><b>${esc(f.title)}</b> — кадры-превью
-      ${f.sheet ? `<a href="${f.sheet}" target="_blank"><img src="${f.sheet}" alt="кадры-превью" loading="lazy"></a>` : ''}</div>`).join('');
+      ${f.sheet ? `<a href="${f.sheet}" target="_blank"><img src="${f.sheet}" alt="кадры-превью" loading="lazy"></a>` : ''}
+      ${CLOUD ? `<button class="btn ok" data-ok="${esc(f.title)}">✅ Кадры ок — продолжай</button>` : ''}</div>`).join('');
+  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { desk = 'animator'; tabsUI(); sendMsg('Кадры-превью «' + b.dataset.ok + '» — ок, продолжай по процессу.'); document.getElementById('chatCard').scrollIntoView({ behavior:'smooth' }); });
   const hm = d => d.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
   document.getElementById('out').hidden = S.pushed_at === undefined;
   if (S.pushed_at !== undefined && Date.now() / 1000 - S.pushed_at > 180)
@@ -198,8 +221,44 @@ function lists() {
   else document.getElementById('upd').textContent = 'обновлено ' + hm(new Date());
 }
 
+// ---- чат с сотрудниками (только в облаке: сообщения уходят на Мак, там отвечает Claude Code)
+const CHAT = { writer:'Сценарист', voice:'Озвучка', animator:'Аниматор', editor:'Монтажёр' };
+let CLOUD = false, desk = 'writer', chatBusy = false, lastSig = '';
+function tabsUI() {
+  document.getElementById('tabs').innerHTML = Object.entries(CHAT).map(([k, n]) => `<button class="${k === desk ? 'on' : ''}" data-d="${k}">${n}</button>`).join('');
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { desk = b.dataset.d; lastSig = ''; tabsUI(); loadChat(); });
+}
+async function loadChat() {
+  if (!CLOUD) return;
+  try {
+    const r = await (await fetch('/api/chat?desk=' + desk)).json(), box = document.getElementById('msgs');
+    const sig = desk + r.msgs.length + (r.msgs.length ? r.msgs[r.msgs.length - 1].id : '');
+    chatBusy = r.busy; document.getElementById('typing').textContent = r.busy ? CHAT[desk] + ' работает…' : '';
+    document.getElementById('send').disabled = false;
+    if (sig === lastSig) return; lastSig = sig;
+    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    box.innerHTML = r.msgs.map(m => `<div class="m ${m.role}">${esc(m.text)}</div>`).join('') || '<div class="empty">Напиши задачу — сотрудник выполнит её на Маке.</div>';
+    if (near || r.msgs.length < 3) box.scrollTop = box.scrollHeight;
+  } catch (e) {}
+}
+async function sendMsg(text) {
+  text = (text || '').trim(); if (!text) return;
+  document.getElementById('send').disabled = true;
+  await fetch('/api/chat', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ desk, text }) });
+  lastSig = ''; loadChat();
+}
+document.getElementById('send').onclick = () => { const t = document.getElementById('txt'); sendMsg(t.value); t.value = ''; };
+document.getElementById('txt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); document.getElementById('send').click(); } });
+cv.addEventListener('click', e => {                       // нажал на стол — открыл чат с этим сотрудником
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
+  for (const [id, d] of Object.entries(DESKS)) if (CHAT[id] && x >= d.x && x <= d.x + 64 && y >= d.y - 10 && y <= d.y + 52) {
+    desk = id; lastSig = ''; tabsUI(); loadChat(); document.getElementById('chatCard').scrollIntoView({ behavior:'smooth' });
+  }
+});
+tabsUI(); setInterval(loadChat, 3000);
+
 async function load() {
-  try { S = await (await fetch('/api/state')).json(); lists(); tags(); }
+  try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined; document.getElementById('chatCard').hidden = !CLOUD; lists(); tags(); if (CLOUD && !lastSig) loadChat(); }
   catch (e) { document.getElementById('upd').textContent = 'нет связи с офисом'; }
 }
 load(); setInterval(load, 15000); requestAnimationFrame(draw);

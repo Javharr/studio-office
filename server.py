@@ -23,6 +23,8 @@ import hashlib
 SESSION = hmac.new(TOKEN.encode(), ('%s:%s' % (USER, PASS)).encode(), hashlib.sha256).hexdigest()   # смена пароля → все сессии недействительны
 FAILS = {}                           # ip → (число неудач, время) — притормаживаем подбор пароля
 BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты)
+MSGS = []                             # облако: чат с сотрудниками  {id, desk, role: user|bot|tool, text, t, state: queued|taken|done}
+CHAT_DESKS = ('writer', 'voice', 'animator', 'editor')
 PUSHED = {'state': None, 'at': 0}
 STALE = 40 * 60                      # чат не отмечался 40 мин → считаем, что отдыхает
 
@@ -190,9 +192,30 @@ class H(BaseHTTPRequestHandler):
             FAILS.pop(ip, None)
             self.send_response(303); self.send_header('Set-Cookie', 'office_s=%s; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax' % SESSION)
             self.send_header('Location', '/'); self.end_headers(); return
+        if u.path == '/api/chat' and CLOUD:
+            if not self.authed(): return self.send(401, b'login required', 'text/plain')
+            d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 20000)) or b'{}')
+            text = str(d.get('text', '')).strip()[:4000]; desk = d.get('desk')
+            if not text or desk not in CHAT_DESKS: return self.send(400, b'bad request', 'text/plain')
+            m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': desk, 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued'}
+            MSGS.append(m); del MSGS[:-600]
+            return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if not CLOUD or not TOKEN or not hmac.compare_digest(self.headers.get('X-Office-Token', ''), TOKEN):
             return self.send(403, b'forbidden', 'text/plain')
         body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+        if u.path == '/api/inbox':                                     # Мак забирает новые сообщения
+            new = [m for m in MSGS if m['role'] == 'user' and m['state'] == 'queued']
+            for m in new: m['state'] = 'taken'
+            return self.send(200, json.dumps(new, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        if u.path == '/api/reply':                                     # Мак присылает ход работы / ответ
+            d = json.loads(body)
+            for m in MSGS:
+                if m['id'] == d.get('id') and d.get('final'): m['state'] = 'done'
+            if d.get('text'):
+                MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': d.get('desk'), 'role': d.get('role', 'bot'),
+                             'text': str(d['text'])[:8000], 't': time.time(), 'state': 'done', 'reply_to': d.get('id')})
+                del MSGS[:-600]
+            return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/push':
             PUSHED['state'] = json.loads(body); PUSHED['at'] = time.time(); return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/upload':
@@ -215,6 +238,11 @@ class H(BaseHTTPRequestHandler):
             st = dict(PUSHED['state'] or {'agents': [], 'films': [], 'render': None})
             st['pushed_at'] = PUSHED['at']; st['time'] = time.time()
             return self.send(200, json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        if u.path == '/api/chat' and CLOUD:
+            desk = parse_qs(u.query).get('desk', [''])[0]
+            ms = [m for m in MSGS if m['desk'] == desk][-120:]
+            busy = any(m['role'] == 'user' and m['state'] != 'done' for m in ms)
+            return self.send(200, json.dumps({'msgs': ms, 'busy': busy}, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/file' and CLOUD:
             b = BLOBS.get(parse_qs(u.query).get('p', [''])[0])
             return self.send(200, b[1], b[0]) if b else self.send(404, b'not found', 'text/plain')

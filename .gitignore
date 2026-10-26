@@ -3,3 +3,4 @@ agents.json
 __pycache__/
 *.log
 pusher.log
+sessions.json
