@@ -1,0 +1,4 @@
+agents.json
+.env
+__pycache__/
+*.log

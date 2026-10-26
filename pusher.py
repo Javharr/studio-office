@@ -1,0 +1,51 @@
+"""Передатчик Мак → облачный офис (Railway). Раз в 30 с отправляет состояние и новые картинки (листы превью, коллажи).
+  OFFICE_URL=https://….up.railway.app OFFICE_TOKEN=… python3 _office/pusher.py
+Обычно запускается сам при входе в систему (launchd, см. README). Настройки можно положить в _office/.env (OFFICE_URL=…, OFFICE_TOKEN=…)."""
+import io, json, os, sys, threading, time, urllib.request
+from urllib.parse import parse_qs, urlparse, quote
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+env = os.path.join(HERE, '.env')
+if os.path.exists(env):
+    for line in open(env, encoding='utf-8'):
+        if '=' in line and not line.startswith('#'):
+            k, v = line.strip().split('=', 1); os.environ.setdefault(k, v)
+import server                                            # те же сборщики, что и у локального сайта
+
+URL = os.environ['OFFICE_URL'].rstrip('/'); TOKEN = os.environ['OFFICE_TOKEN']
+sent = {}                                                # путь → mtime уже отправленной картинки
+
+
+def post(path, data, ctype):
+    rq = urllib.request.Request(URL + path, data=data, method='POST', headers={'Content-Type': ctype, 'X-Office-Token': TOKEN})
+    with urllib.request.urlopen(rq, timeout=30) as r: return r.status
+
+
+def upload(url):
+    """'/file?p=stickmen/…' → уменьшенный JPEG на облако (только если файл изменился)."""
+    rel = parse_qs(urlparse(url).query)['p'][0]; full = os.path.join(server.V, rel)
+    try: mt = os.path.getmtime(full)
+    except OSError: return
+    if sent.get(rel) == mt: return
+    from PIL import Image
+    im = Image.open(full).convert('RGB'); im.thumbnail((1400, 1400))
+    buf = io.BytesIO(); im.save(buf, 'JPEG', quality=82)
+    post('/api/upload?p=' + quote(rel), buf.getvalue(), 'image/jpeg'); sent[rel] = mt
+
+
+def main():
+    threading.Thread(target=server.poll_render, daemon=True).start()
+    while True:
+        try:
+            st = server.snapshot()
+            for f in st['films']:
+                f.pop('video', None)                     # видео не гоняем в облако (тяжёлые)
+                for k in ('sheet', 'collage'):
+                    if f.get(k): upload(f[k])
+            post('/api/push', json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json')
+        except Exception as e:
+            print(time.strftime('%H:%M:%S'), 'push failed:', e, flush=True)
+        time.sleep(30)
+
+
+if __name__ == '__main__':
+    main()

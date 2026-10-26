@@ -1,0 +1,222 @@
+"""Офис — сайт-панель студии: кто из сотрудников (чатов Claude / скриптов) чем занят, рендер на трёх машинах, ролики по этапам.
+Два режима:
+  локально (Мак):   python3 _office/server.py           → http://localhost:8770, данные собирает сам
+  облако (Railway): OFFICE_MODE=cloud python3 server.py  → данные присылает Мак (pusher.py) на /api/push
+Переменные облака: OFFICE_TOKEN — ключ передатчика (заголовок X-Office-Token), OFFICE_KEY — ключ просмотра (?key=… один раз, дальше cookie).
+Только чтение: показывает состояние, ничего не запускает. Сотрудники-чаты отмечаются через  python3 _office/office.py …
+"""
+import json, os, re, subprocess, threading, time, glob, mimetypes, hmac
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs, unquote
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+V = os.path.dirname(HERE)
+B = os.path.join(V, 'stickmen', '_build')
+DRAFTS = os.path.join(V, 'stickmen', 'drafts')
+FINAL = os.path.join(V, 'stickmen', 'final')
+VRENDER = os.path.join(V, '_shared', '_tools', 'vrender')
+AGENTS = os.path.join(HERE, 'agents.json')
+PORT = int(os.environ.get('PORT') or os.environ.get('OFFICE_PORT', 8770))
+CLOUD = os.environ.get('OFFICE_MODE') == 'cloud'
+TOKEN = os.environ.get('OFFICE_TOKEN', ''); KEY = os.environ.get('OFFICE_KEY', '')
+BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты)
+PUSHED = {'state': None, 'at': 0}
+STALE = 40 * 60                      # чат не отмечался 40 мин → считаем, что отдыхает
+
+# сотрудники по умолчанию (стол → кто); чаты переписывают статус через office.py
+ROLES = [
+    ('writer', 'Сценарист', 'идеи, сценарий, реплики'),
+    ('voice', 'Озвучка', 'голоса, проверка Whisper'),
+    ('animator', 'Аниматор', 'сцена в Blender, превью'),
+    ('farm', 'Рендер-ферма', 'Mac · ПК · ноутбук'),
+    ('editor', 'Монтажёр', 'сборка, коллаж, описание'),
+    ('boss', 'Твой стол', 'ждёт твоего OK'),
+]
+
+state = {'render': None, 'render_at': 0}
+lock = threading.Lock()
+
+
+def sh(cmd, env=None, timeout=40):
+    try:
+        e = dict(os.environ, **(env or {}))
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=e).stdout
+    except Exception:
+        return ''
+
+
+def active_frames_dir():
+    ds = [d for d in glob.glob(os.path.join(B, 'frames_*')) if os.path.isdir(d)]
+    if not ds: return None
+    return max(ds, key=os.path.getmtime)
+
+
+def frames_total(name):
+    """frames_pizza → END из pizza_timing.py (если есть)."""
+    scene = name[len('frames_'):]
+    for f in (os.path.join(B, scene + '_timing.py'), os.path.join(B, scene + '.py')):
+        try:
+            m = re.search(r'^END\s*=\s*(\d+)', open(f, encoding='utf-8').read(), re.M)
+            if m: return int(m.group(1))
+        except Exception:
+            pass
+    return None
+
+
+def poll_render():
+    """раз в ~45 с: кадры и «работает ли Blender» на Mac, ПК (winrender) и ноутбуке (laprender)."""
+    while True:
+        d = active_frames_dir()
+        out = {'dir': None, 'total': None, 'machines': []}
+        if d:
+            name = os.path.basename(d); out['dir'] = name; out['total'] = frames_total(name)
+            mac_n = len([f for f in os.listdir(d) if f.endswith('.png') and not f.startswith('._')])
+            mac_run = subprocess.run(['pgrep', '-f', 'Blender -b -P'], capture_output=True).returncode == 0
+            out['machines'].append({'id': 'mac', 'name': 'Mac', 'frames': mac_n, 'running': mac_run, 'online': True})
+            for vh, label in (('win', 'ПК'), ('lap', 'Ноутбук')):
+                s = sh([VRENDER, 'status', name], env={'VHOST': vh})
+                m = re.search(r'win (\S+) frames \((\w*)\)', s)
+                if m and m.group(1) != '?':
+                    out['machines'].append({'id': vh, 'name': label, 'frames': int(m.group(1)), 'running': m.group(2) == 'running', 'online': True})
+                else:
+                    out['machines'].append({'id': vh, 'name': label, 'frames': 0, 'running': False, 'online': False})
+        with lock:
+            state['render'] = out; state['render_at'] = time.time()
+        time.sleep(45)
+
+
+def films():
+    """ролики по папкам drafts/ и final/ → этап."""
+    fin = {}
+    for d in glob.glob(os.path.join(FINAL, '*')):
+        if os.path.isdir(d): fin[re.sub(r'^\d+_', '', os.path.basename(d))] = d
+    res = []
+    for d in sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)[:10]:
+        base = os.path.basename(d); key = re.sub(r'^\d+_', '', base)
+        title = key.replace('_', ' ')
+        try:
+            m = re.search(r'«([^»]+)»', open(os.path.join(d, 'сценарий.md'), encoding='utf-8').readline())
+            if m: title = m.group(1)
+        except Exception:
+            pass
+        f = fin.get(key)
+        sheet = os.path.join(d, 'preview_sheet.png')
+        if f and glob.glob(os.path.join(f, '*.mp4')):
+            stage, stage_i = 'готово', 5
+        elif os.path.exists(sheet):
+            stage, stage_i = 'кадры-превью', 3
+        elif glob.glob(os.path.join(d, 'golosa*.wav')):
+            stage, stage_i = 'голоса', 2
+        elif os.path.exists(os.path.join(d, 'сценарий.md')):
+            stage, stage_i = 'сценарий', 1
+        else:
+            stage, stage_i = 'идея', 0
+        item = {'id': base, 'title': title, 'stage': stage, 'stage_i': stage_i, 'updated': os.path.getmtime(d)}
+        if os.path.exists(sheet): item['sheet'] = '/file?p=' + os.path.relpath(sheet, V)
+        if f:
+            mp4 = glob.glob(os.path.join(f, '*.mp4'))
+            if mp4: item['video'] = '/file?p=' + os.path.relpath(mp4[0], V)
+            col = os.path.join(f, 'final_collage.jpg')
+            if os.path.exists(col): item['collage'] = '/file?p=' + os.path.relpath(col, V)
+        res.append(item)
+    return res
+
+
+def agents(render, flist):
+    try:
+        raw = json.load(open(AGENTS, encoding='utf-8'))
+    except Exception:
+        raw = {}
+    now = time.time(); out = []
+    for rid, name, desc in ROLES:
+        a = {'id': rid, 'name': name, 'desc': desc, 'status': 'idle', 'task': '', 'who': ''}
+        r = raw.get(rid)
+        if r and now - r.get('updated', 0) < STALE:
+            a.update({k: r[k] for k in ('status', 'task', 'who') if k in r})
+        if rid == 'farm' and render and render.get('machines'):
+            run = [m for m in render['machines'] if m['running']]
+            a['status'] = 'work' if run else 'idle'
+            a['task'] = ('рендер ' + render['dir'][len('frames_'):]) if run else 'свободна'
+        if rid == 'boss':
+            waits = [f for f in flist if f['stage_i'] == 3]
+            if waits: a['status'] = 'wait'; a['task'] = 'проверить кадры: ' + waits[0]['title']
+            else: a['task'] = 'всё проверено'
+        out.append(a)
+    return out
+
+
+PAGE = open(os.path.join(HERE, 'index.html'), encoding='utf-8').read
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def send(self, code, body, ctype):
+        self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+
+    def authed(self, u):
+        if not (CLOUD and KEY): return True
+        q = parse_qs(u.query).get('key', [''])[0]
+        ck = re.search(r'office_key=([^;]+)', self.headers.get('Cookie', ''))
+        return hmac.compare_digest(q, KEY) or (ck and hmac.compare_digest(ck.group(1), KEY))
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        if not CLOUD or not TOKEN or not hmac.compare_digest(self.headers.get('X-Office-Token', ''), TOKEN):
+            return self.send(403, b'forbidden', 'text/plain')
+        body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+        if u.path == '/api/push':
+            PUSHED['state'] = json.loads(body); PUSHED['at'] = time.time(); return self.send(200, b'ok', 'text/plain')
+        if u.path == '/api/upload':
+            p = parse_qs(u.query).get('p', [''])[0]
+            if len(BLOBS) < 400: BLOBS[p] = (self.headers.get('Content-Type', 'image/jpeg'), body)
+            return self.send(200, b'ok', 'text/plain')
+        self.send(404, b'not found', 'text/plain')
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        if u.path == '/manifest.json': pass
+        elif not self.authed(u):
+            return self.send(401, 'Нужен ключ: откройте ссылку с ?key=…'.encode('utf-8'), 'text/plain; charset=utf-8')
+        if u.path in ('/', '/index.html') and CLOUD and KEY and parse_qs(u.query).get('key'):
+            self.send_response(302); self.send_header('Set-Cookie', 'office_key=%s; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax' % KEY)
+            self.send_header('Location', '/'); self.end_headers(); return
+        if u.path in ('/', '/index.html'):
+            return self.send(200, PAGE().encode('utf-8'), 'text/html; charset=utf-8')
+        if u.path == '/api/state' and CLOUD:
+            st = dict(PUSHED['state'] or {'agents': [], 'films': [], 'render': None})
+            st['pushed_at'] = PUSHED['at']; st['time'] = time.time()
+            return self.send(200, json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        if u.path == '/file' and CLOUD:
+            b = BLOBS.get(parse_qs(u.query).get('p', [''])[0])
+            return self.send(200, b[1], b[0]) if b else self.send(404, b'not found', 'text/plain')
+        if u.path == '/api/state':
+            with lock:
+                render = state['render']; at = state['render_at']
+            fl = films()
+            body = {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl)}
+            return self.send(200, json.dumps(body, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        if u.path == '/file':
+            p = os.path.realpath(os.path.join(V, unquote(parse_qs(u.query).get('p', [''])[0])))
+            ok = not CLOUD and p.startswith(os.path.realpath(os.path.join(V, 'stickmen')) + os.sep) and p.lower().endswith(('.png', '.jpg', '.mp4'))
+            if not ok or not os.path.isfile(p): return self.send(404, b'not found', 'text/plain')
+            return self.send(200, open(p, 'rb').read(), mimetypes.guess_type(p)[0] or 'application/octet-stream')
+        if u.path == '/manifest.json':
+            m = {'name': 'Офис', 'short_name': 'Офис', 'start_url': '/', 'display': 'standalone', 'background_color': '#1d1b2e', 'theme_color': '#1d1b2e'}
+            return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/manifest+json')
+        self.send(404, b'not found', 'text/plain')
+
+
+def snapshot():
+    """локальное состояние целиком (для страницы и для pusher.py)."""
+    with lock:
+        render = state['render']; at = state['render_at']
+    fl = films()
+    return {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl)}
+
+
+if __name__ == '__main__':
+    if not CLOUD: threading.Thread(target=poll_render, daemon=True).start()
+    print('офис: http://localhost:%d' % PORT)
+    ThreadingHTTPServer(('0.0.0.0', PORT), H).serve_forever()
