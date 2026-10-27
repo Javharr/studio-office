@@ -105,7 +105,12 @@ def free(role, film=''):
 def _advance(post):
     for d, ps in pipeline.films_in_work():
         f = os.path.basename(d); st = pipeline.status(d); title = pipeline.title_of(d)
-        if ps['stage'] == 'сцена' and st.get('asked') not in TEAMS['animator']:
+        if ps['stage'] == 'озвучка' and st.get('script_ok') and st.get('desk') != 'voice' and st.get('asked') != 'voice' and free('voice', f):
+            task = f'Голоса для «{title}»: сценарий stickmen/drafts/{f}/сценарий.md (реплики и подача — в нём)'
+            ask(post, {'desk': 'voice', 'role': 'bot', 'text': f'📜 Сценарий «{title}» одобрен. Делать голоса?', 'ask': task, 'from': 'writer', 'film': f})
+            pipeline.save_status(d, asked='voice'); event(f'Сценарист → Озвучка: сценарий «{title}» одобрен', 'handoff', desk='writer', to='voice')
+            notify(f'📜 Сценарий «{title}» одобрен.\nОзвучка спрашивает: делать голоса?')
+        elif ps['stage'] == 'сцена' and st.get('asked') not in TEAMS['animator']:
             who = free('animator', f)
             if not who: continue                                        # оба аниматора заняты — спросим, когда кто-то освободится
             task = f'Сцена и кадры-превью для «{title}»: сценарий stickmen/drafts/{f}/сценарий.md, голоса stickmen/drafts/{f}/golosa.wav'
@@ -132,8 +137,9 @@ def system_prompt(desk):
 Отвечай по-русски, коротко и по делу: что сделал, что дальше, что нужно от владельца. Работай в своей папке ({cwd}).
 Владелец не видит твой экран и файлы — называй, где лежит результат.
 Долгое запускай в фоне (nohup) и сразу отвечай, не жди окончания.
-Нельзя: git push, удаление без возврата, отправка чего-либо во внешние сервисы, публикации, сдача заданий за владельца — если это нужно,
-напиши владельцу, чтобы он сделал это сам. В офисе отмечаться не нужно — это делает сайт.
+Нельзя: git push, удаление без возврата, публикации, отправка данных владельца в чужие сервисы, сдача заданий за владельца — если это нужно,
+напиши владельцу, чтобы он сделал это сам. Инструменты твоей роли (у Озвучки — AI Studio в Chrome) — можно.
+Передать работу коллеге по офису — это не внешний сервис, а обычная часть процесса. В офисе отмечаться не нужно — это делает сайт.
 Твоя роль: {rules}"""
     if studio: p += "\nРаботай по CLAUDE.md и _docs проекта Videos. Превью сохраняй как drafts/<ролик>/preview_sheet.png — сайт сам покажет его владельцу."
     if targets:
@@ -175,7 +181,7 @@ def run_job(msg, post):
     film = msg.get('film', '')
     answered(desk, film)
     if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
-    if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец одобрил кадры
+    if film and (msg.get('kind') == 'ok' or msg['text'].startswith('Рендер (')): set_film(film, approved=True)   # кадры одобрены (или сразу выбрал, где рендерить)
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
     t0 = time.time(); final, last_tool_post, handoffs, answer, renderq = None, 0, [], '', []
     try:

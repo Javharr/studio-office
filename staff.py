@@ -35,7 +35,8 @@ DESKS = {
                'двое — чтобы два ролика шли параллельно, отдавай свободному).', False),
     'writer': ('Сценарист', 'studio', VIDEOS, 'Каждая идея/сценарий — отдельная папка stickmen/drafts/NN_Latin_name/сценарий.md (NN — следующий свободный номер, '
                'смотри и drafts/, и final/; первая строка: «# NN. «Название» — сценарий»). Просят несколько — сделай несколько папок; владелец выбирает сам '
-               '(страница «Ролики»), поэтому при нескольких сценариях ПЕРЕДАТЬ не пиши; при одном — передай в voice.', False),
+               '(страница «Ролики»). Сам дальше не передавай — сначала владелец читает. Когда он одобрил сценарий (написал «ок», «одобряю», «берём» и т. п.), '
+               'ОБЯЗАТЕЛЬНО выполни: python3 ~/projects/office/pipeline.py ok <папка ролика> — офис сам спросит Озвучку «делать голоса?».', False),
     'voice': ('Озвучка', 'studio', VIDEOS, 'Голоса — в Google AI Studio через расширение Claude in Chrome (инструменты mcp__claude-in-chrome__*), как в _docs/05: '
               'новая вкладка aistudio.google.com/generate-speech, голоса мама Jori, сын Elio, бабушка Lumi, папа Rami, кот Sola, Style — подача по-английски; '
               'скачанный wav из ~/Все скачивания → stickmen/_build/voice_<имя>/line1.wav … lineN.wav. Проверки обязательны: Whisper — '
@@ -58,7 +59,7 @@ DESKS = {
 MODELS = {'animator': ('opus', 'xhigh'), 'animator2': ('opus', 'xhigh'), 'writer': ('opus', 'medium'), 'voice': ('opus', 'medium'),
           'editor': ('opus', 'medium'), 'editor2': ('opus', 'medium')}   # стол → (модель, усилие); остальные — по умолчанию
 TEAMS = {'animator': ('animator', 'animator2'), 'editor': ('editor', 'editor2')}   # одна роль — несколько столов: офис отдаёт свободному
-NEXT = {'writer': 'voice', 'animator': 'editor', 'animator2': 'editor'}       # конвейер; голоса → Аниматор офис передаёт сам (pipeline.py)
+NEXT = {'animator': 'editor', 'animator2': 'editor'}       # конвейер; сценарий → Озвучка и голоса → Аниматор офис передаёт сам (pipeline.py)
 HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa', 'docs')}
 
 

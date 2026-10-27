@@ -1,7 +1,9 @@
 """Конвейер ролика: этап считается по ГОТОВЫМ ФАЙЛАМ (а не по тому, что написал сотрудник), отсюда — кто ходит следующим.
-  сценарий.md → голоса (golosa.wav) → сцена и кадры-превью (preview_sheet.png) → твой OK → рендер и сборка → final/*.mp4
-drafts/<ролик>/office.json: desk — кому ролик отдан, approved — кадры одобрены, asked — о чём уже спросили (чтобы не повторять)."""
-import glob, json, os, re
+  сценарий.md → твой OK сценарию → голоса (golosa.wav) → сцена и кадры-превью (preview_sheet.png) → твой OK → рендер и сборка → final/*.mp4
+drafts/<ролик>/office.json: desk — кому ролик отдан, script_ok — сценарий одобрен, approved — кадры одобрены,
+asked — о чём уже спросили (чтобы не повторять).
+Сценарист, когда владелец одобрил сценарий в чате:  python3 ~/projects/office/pipeline.py ok <папка ролика> — дальше офис сам спросит Озвучку."""
+import glob, json, os, re, sys, time
 
 from staff import TEAMS, VIDEOS as V
 B = os.path.join(V, 'stickmen', '_build'); DRAFTS = os.path.join(V, 'stickmen', 'drafts'); FINAL = os.path.join(V, 'stickmen', 'final')
@@ -16,11 +18,12 @@ def save_status(d, **kw):
     st = status(d); st.update(kw); json.dump(st, open(os.path.join(d, 'office.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
-def voice_dir(key):
-    """_build/voice_* с репликами этого ролика (по общим словам в названии)."""
+def voice_dir(key, after=0):
+    """_build/voice_* с репликами этого ролика (по общим словам в названии; записаны после сценария — не спутать с прошлыми роликами)."""
     common = {'babushka', 'mama', 'papa', 'sdelal', 'gosti'}            # слишком общие слова в названиях
     words = {w for w in key.lower().split('_') if len(w) >= 5 and w not in common}; best = None
     for vd in glob.glob(os.path.join(B, 'voice_*')):
+        if os.path.getmtime(vd) < after: continue
         n = len(words & {w for w in os.path.basename(vd)[6:].lower().split('_') if len(w) >= 5})
         if n and (not best or n > best[0]): best = (n, vd)
     return best[1] if best else None
@@ -58,9 +61,10 @@ def state(d):
         who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'     # кто из аниматоров (свободного выбирает worker)
         out.update(stage='сцена', stage_i=3, owner=who, next='Делать сцену и кадры-превью')
     else:
-        vd = voice_dir(key) if st.get('desk') else None                 # реплики ищем только у роликов, отданных в работу
+        sc = os.path.join(d, 'сценарий.md'); after = os.path.getmtime(sc) - 3600 if os.path.exists(sc) else 0
+        vd = voice_dir(key, after) if st.get('desk') or st.get('script_ok') else None   # реплики ищем только у роликов, отданных в работу
         lines = len(glob.glob(os.path.join(vd, 'line*.wav'))) if vd else 0
-        if st.get('desk') == 'voice' or lines:
+        if st.get('desk') == 'voice' or st.get('script_ok') or lines:
             out.update(stage='озвучка', stage_i=2, owner='voice', next='Собрать golosa.wav' if lines else 'Сделать голоса')
             if lines: out.update(voice_dir=os.path.basename(vd), voice_lines=lines)
         elif os.path.exists(os.path.join(d, 'сценарий.md')):
@@ -79,3 +83,11 @@ def films_in_work():
             s = state(d)
             if s['stage_i'] < 5: out.append((d, s))
     return out
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == 'ok':                     # сценарий одобрен владельцем
+        d = os.path.join(DRAFTS, os.path.basename(sys.argv[2].rstrip('/')))
+        if not os.path.exists(os.path.join(d, 'сценарий.md')): sys.exit('нет сценария: ' + d)
+        save_status(d, script_ok=True, since=time.time()); print('ок: «%s» — офис спросит Озвучку' % title_of(d))
+    else: sys.exit('python3 pipeline.py ok <папка ролика в stickmen/drafts>')

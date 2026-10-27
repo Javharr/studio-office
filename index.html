@@ -485,7 +485,7 @@ function pinHTML() {
       ${rem.map(r => `<div class="row"><span class="mono">${new Date(r.at * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>⏰ ${esc(r.text)}</span></div>`).join('')}
       ${waits.map(f => `<div class="row"><span class="mono">сейчас</span><span>Кадры «${esc(f.title)}» ждут OK</span></div>`).join('')}</div>`;
   }
-  if (thread === 'studio') return workHTML(films) + films.filter(f => f.needs_ok && (to === 'all' || to === animOf(f))).map(f => `<div class="pin"><h5>Кадры-превью ждут тебя</h5><b>${esc(f.title)}</b>
+  if (thread === 'studio') return newHTML(films) + workHTML(films) + films.filter(f => f.needs_ok && (to === 'all' || to === animOf(f))).map(f => `<div class="pin"><h5>Кадры-превью ждут тебя</h5><b>${esc(f.title)}</b>
       ${f.sheet ? `<a href="${f.sheet}" target="_blank" rel="noopener"><img class="sheet" src="${f.sheet}" alt="Кадры-превью ${esc(f.title)}" loading="lazy"></a>` : ''}
       <div class="acts"><button type="button" class="p" data-ok="${esc(f.id)}" data-desk="${animOf(f)}" data-t="${esc(f.title)}">Ок, продолжай</button><button type="button" data-fix="${esc(f.title)}" data-desk="${animOf(f)}">Поправить</button></div></div>`).join('');
   if (thread === 'study') { const c = S.canvas || {}, dl = (c.deadlines || []).filter(d => d.overdue || d.submitted === false).slice(0, 4);
@@ -496,6 +496,13 @@ function pinHTML() {
 // «В работе»: ролики на этапах (этап — по готовым файлам), кто ходит и кнопка следующего шага.
 // Показывается в общем чате Студии и в личном чате того, чей сейчас ход.
 const ANIMS = ['animator', 'animator2'], animOf = f => ANIMS.includes(f.desk) ? f.desk : 'animator';   // кто из аниматоров ведёт ролик
+// новые сценарии (ещё не в работе) — в чате Сценариста: прочитал и одобрил одной кнопкой → Озвучка
+function newHTML(films) {
+  const fresh = to === 'writer' ? films.filter(f => f.stage_i === 1 && !f.taken).slice(0, 4) : [];
+  if (!fresh.length) return '';
+  return `<div class="pin"><h5>Новые сценарии</h5>${fresh.map(f => `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">stickmen/drafts/${esc(f.id)}</small></span>
+    <span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="voice" data-t="${esc(f.title)}" data-what="Сделать голоса" data-vdir="">Берём → Озвучка</button></span></div>`).join('')}</div>`;
+}
 function workHTML(films) {
   const act = films.filter(f => f.stage_i >= 1 && f.stage_i < 5 && (f.taken || f.stage_i >= 2) && !f.needs_ok && (to === 'all' || f.owner === to));
   if (!act.length) return '';
