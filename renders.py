@@ -1,0 +1,261 @@
+"""Очередь рендера студии: ролики рендерятся по одному на выбранных машинах (Mac / ПК / ноутбук) — сразу после твоего «Ок».
+Рецепт ролика — stickmen/drafts/<ролик>/render.json (пишет Аниматор, когда сцена готова):
+  {"scene": "sam.py", "end": 660, "out": "frames_sam", "sub": "", "draft_args": "--res 40 --samples 6", "final_args": "--samples 24",
+   "assemble_draft": "python3 sam_assemble.py {frames} sam_mix.wav ../drafts/35_Sam_prigotovlyu/draft.mp4",
+   "assemble_final": "python3 sam_assemble.py {frames} sam_mix.wav ../final/35_Sam_prigotovlyu/Sam_prigotovlyu.mp4 --upscale"}
+Задание: vqueue.py раздаёт куски кадров свободным машинам (чужой Blender не трогает) → vrender fetch с ПК и ноутбука →
+проверка всех кадров (пустые / битые — ещё круг только по ним) → сборка командой из рецепта (в stickmen/_build) → draft.mp4 / финал;
+дальше офис сам показывает их владельцу. Нет рецепта или сборка упала — офис пишет Аниматору.
+Очередь — renders.json; переживает перезапуск офиса (vqueue живёт сам по себе).
+CLI: python3 renders.py add <ролик> draft|final [mac,pc,lap] | list | cancel <id>"""
+import glob, json, os, re, signal, subprocess, sys, threading, time
+
+import pipeline
+from staff import TEAMS, VIDEOS as V
+
+HERE = os.path.dirname(os.path.abspath(__file__)); Q = os.path.join(HERE, 'renders.json'); LOGS = os.path.join(HERE, 'logs')
+B = os.path.join(V, 'stickmen', '_build'); DRAFTS = os.path.join(V, 'stickmen', 'drafts')
+T = os.path.join(V, '_shared', '_tools'); VQ = os.path.join(T, 'vqueue.py'); VR = os.path.join(T, 'vrender')
+DEVS = {'mac': 'Mac', 'pc': 'ПК', 'lap': 'ноутбук'}; KIND = {'draft': 'черновик', 'final': 'финал'}
+ACTIVE = ('running', 'fetching', 'assembling'); TRIES = 3
+lock = threading.RLock(); THREADS = {}; PROCS = {}
+STEP = set()                                                         # задания, которые сейчас забирают кадры / собирают — офис не перезапускается
+
+
+def load():
+    try: return json.load(open(Q, encoding='utf-8'))
+    except Exception: return []
+
+
+def save(q):
+    keep = [j for j in q if j['state'] in ACTIVE + ('queued',)]
+    old = [j for j in q if j not in keep][-15:]                         # история — последние 15
+    json.dump([j for j in q if j in keep or j in old], open(Q, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
+def update(jid, **kw):
+    with lock:
+        q = load()
+        for j in q:
+            if j['id'] == jid: j.update(kw)
+        save(q)
+
+
+def get(jid):
+    return next((j for j in load() if j['id'] == jid), None)
+
+
+def recipe(film):
+    try: return json.load(open(os.path.join(DRAFTS, film, 'render.json'), encoding='utf-8'))
+    except Exception: return None
+
+
+def parse_devs(s):
+    """'mac,pc,lap' / 'Mac + ПК + ноутбук' / 'Только ПК' → ['mac', 'pc', 'lap']."""
+    s = (s or '').lower(); d = [k for k, keys in (('mac', ('mac',)), ('pc', ('pc', 'пк')), ('lap', ('lap', 'ноут'))) if any(x in s for x in keys)]
+    return d or ['mac', 'pc', 'lap']
+
+
+def devs_text(devs):
+    t = ' + '.join(DEVS[d] for d in devs if d in DEVS); return t[:1].upper() + t[1:]
+
+
+def out_dir(rc, kind):
+    return rc['out'] + ('_draft' if kind == 'draft' else '')           # черновик — своя папка (другое разрешение)
+
+
+def add(film, kind, devs=None):
+    """поставить ролик в очередь (тот же ролик и вид уже стоит — только обновить машины). → (задание, место в очереди)."""
+    with lock:
+        q = load()
+        j = next((x for x in q if x['film'] == film and x['kind'] == kind and x['state'] in ACTIVE + ('queued',)), None)
+        if j:
+            if devs and j['state'] == 'queued': j['devs'] = devs
+        else:
+            jid = 'r%d' % (time.time() * 1000)
+            while any(x['id'] == jid for x in q): jid += 'x'                # два нажатия в одну миллисекунду
+            j = {'id': jid, 'film': film, 'kind': kind, 'devs': devs or ['mac', 'pc', 'lap'], 'state': 'queued', 't_add': time.time()}
+            q.append(j)
+        save(q)
+        line = [x['id'] for x in q if x['state'] in ACTIVE] + [x['id'] for x in q if x['state'] == 'queued']
+        return j, line.index(j['id']) + 1
+
+
+def cancel(jid):
+    """убрать из очереди; идёт — остановить (vqueue и Blender этого ролика на всех машинах)."""
+    with lock:
+        j = get(jid)
+        if not j or j['state'] not in ACTIVE + ('queued',): return None
+        update(jid, state='cancelled', t_end=time.time())
+    if j['state'] == 'running':
+        try: os.killpg(j['pid'], signal.SIGTERM)
+        except Exception: pass
+        rc = recipe(j['film']) or {}; out = out_dir(rc, j['kind']) if rc else ''
+        if out:
+            subprocess.run(['pkill', '-f', '[-]-out %s ' % out], capture_output=True)   # только Blender этого ролика (не все, как vrender stop mac)
+            for host in ('winrender', 'laprender'):
+                subprocess.run([os.path.join(T, 'winps'), 'Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "blender.exe" -and $_.CommandLine -like "*%s *" } '
+                                '| ForEach-Object { Stop-Process -Id $_.ProcessId -Force }' % out], env=dict(os.environ, WINHOST=host), capture_output=True, timeout=60)
+    return j
+
+
+def alive(pid):
+    if not pid: return False
+    if pid in PROCS: return PROCS[pid].poll() is None                   # свой ребёнок (иначе зомби «живой»)
+    try: os.kill(pid, 0)
+    except OSError: return False
+    return 'vqueue' in subprocess.run(['ps', '-p', str(pid), '-o', 'command='], capture_output=True, text=True).stdout
+
+
+def log_of(j): return os.path.join(LOGS, 'render-%s.log' % j['id'])
+
+
+def done_frames(j):
+    """сколько кадров готово — по логу vqueue («… finished a b»)."""
+    try: txt = open(log_of(j), encoding='utf-8', errors='replace').read()
+    except OSError: return 0
+    got = set()
+    for a, b in re.findall(r'finished (\d+) (\d+)', txt): got.update(range(int(a), int(b) + 1))
+    return len(got)
+
+
+def missing(rc, out):
+    """кадры, которых нет или они битые (пустой / недописанный PNG)."""
+    bad = []
+    for f in range(1, int(rc['end']) + 1):
+        p = os.path.join(B, out, rc.get('sub', ''), '%04d.png' % f)
+        try:
+            ok = os.path.getsize(p) > 100
+            if ok:
+                with open(p, 'rb') as fh: fh.seek(-12, 2); ok = b'IEND' in fh.read()
+        except OSError: ok = False
+        if not ok: bad.append(f)
+    return bad
+
+
+def ranges(frames):
+    out = []
+    for f in frames:
+        if out and out[-1][1] == f - 1: out[-1][1] = f
+        else: out.append([f, f])
+    return ','.join('%d-%d' % (a, b) for a, b in out)
+
+
+def start_vqueue(j, rc, only=None):
+    out = out_dir(rc, j['kind']); os.makedirs(LOGS, exist_ok=True)
+    env = dict(os.environ, VDEV=','.join(j['devs']), VARGS=rc.get(j['kind'] + '_args') or ('--res 40 --samples 6' if j['kind'] == 'draft' else '--samples 24'),
+               VSUB=rc.get('sub', ''), VWAIT='')                     # VWAIT='' — машина подключается, только когда на ней нет НИКАКОГО Blender
+    if only: env['VRANGES'] = only
+    pr = subprocess.Popen([sys.executable, '-u', VQ, rc['scene'], out, str(rc['end']), str(rc.get('chunk', 30))], cwd=B, env=env,
+                          stdin=subprocess.DEVNULL, stdout=open(log_of(j), 'a'), stderr=subprocess.STDOUT, start_new_session=True)
+    PROCS[pr.pid] = pr
+    return pr.pid
+
+
+def anim_of(film):
+    st = pipeline.status(os.path.join(DRAFTS, film)); return st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+
+
+def run(jid, ctx):
+    """одно задание целиком: рендер → забрать кадры → проверить → собрать. Продолжает с того шага, на котором остановилось."""
+    j = get(jid); film = j['film']; rc = recipe(film); title = pipeline.title_of(os.path.join(DRAFTS, film)); kind = KIND[j['kind']]
+    anim = anim_of(film); out = out_dir(rc, j['kind'])
+    try:
+        while True:
+            j = get(jid)
+            if not j or j['state'] == 'cancelled': return
+            if j['state'] == 'running':
+                if not alive(j.get('pid')):
+                    if not j.get('pid') or j.get('relaunch'):
+                        pid = start_vqueue(j, rc, j.get('only')); update(jid, pid=pid, relaunch=False, t_start=j.get('t_start') or time.time())
+                        if not j.get('t_start'): ctx['event'](f'Рендер: {kind} «{title}» начат — {devs_text(j["devs"])}', 'start', desk=anim)
+                        continue
+                    update(jid, state='fetching'); continue                 # vqueue закончил (или умер) — забираем кадры и смотрим, чего нет
+                update(jid, done=done_frames(j)); time.sleep(20); continue
+            if j['state'] == 'fetching':
+                STEP.add(jid)
+                for d, vh in (('pc', 'win'), ('lap', 'lap')):
+                    if d in j['devs']:
+                        subprocess.run([VR, 'fetch', out], env=dict(os.environ, VHOST=vh), capture_output=True, timeout=1800)
+                for p in glob.glob(os.path.join(B, out, '**', '._*'), recursive=True): os.remove(p)   # AppleDouble из архивов
+                bad = missing(rc, out); STEP.discard(jid)
+                if bad:
+                    tries = j.get('tries', 0) + 1
+                    if tries >= TRIES: raise RuntimeError('после %d кругов нет %d кадров (%s)' % (tries, len(bad), ranges(bad)[:80]))
+                    update(jid, state='running', tries=tries, relaunch=True, only=ranges(bad), done=int(rc['end']) - len(bad)); continue
+                update(jid, state='assembling', done=int(rc['end'])); continue
+            if j['state'] == 'assembling':
+                STEP.add(jid); cmd = rc.get('assemble_' + j['kind']); t0 = time.time(); err = ''
+                if cmd:
+                    r = subprocess.run(cmd.replace('{frames}', out), shell=True, cwd=B, capture_output=True, text=True, timeout=3600)
+                    err = '' if r.returncode == 0 else (r.stderr or r.stdout)[-600:]
+                STEP.discard(jid)
+                d = os.path.join(DRAFTS, film)
+                res = os.path.join(d, 'draft.mp4') if j['kind'] == 'draft' else pipeline.final_mp4(d)
+                if cmd and not err and res and os.path.exists(res) and os.path.getmtime(res) >= t0 - 5:
+                    update(jid, state='done', t_end=time.time(), result=os.path.relpath(res, V))
+                    ctx['event'](f'Рендер: {kind} «{title}» готов и собран', 'done', desk=anim)
+                    return
+                why = ('сборка командой из render.json не прошла:\n' + err) if cmd and err else ('после сборки нет видео' if cmd else 'в render.json нет команды сборки')
+                ctx['dispatch']({'id': 'as%d' % (time.time() * 1000), 'desk': anim, 'film': film,
+                                 'text': f'Кадры ({kind}) «{title}» отрендерены и проверены: stickmen/_build/{out} ({rc["end"]} шт.). Но {why}\n'
+                                         f'Собери {"stickmen/drafts/" + film + "/draft.mp4" if j["kind"] == "draft" else "финал в stickmen/final/"} по процессу '
+                                         f'и поправь команду сборки в stickmen/drafts/{film}/render.json, чтобы дальше офис собирал сам.'})
+                update(jid, state='done', t_end=time.time(), note='собирает ' + ctx['name'](anim))
+                return
+            return
+    except Exception as e:
+        STEP.discard(jid); update(jid, state='failed', t_end=time.time(), note=str(e)[:300])
+        ctx['post']({'desk': anim, 'role': 'bot', 'film': film, 'text': f'⚠️ Рендер ({kind}) «{title}» не получился: {e}'})
+        ctx['notify'](f'⚠️ Рендер ({kind}) «{title}» не получился: {e}')
+        ctx['event'](f'Рендер: {kind} «{title}» — ошибка', 'info', desk=anim)
+
+
+def tick(ctx):
+    """раз в ~15 с из worker.loop: идёт задание — следим (после перезапуска офиса — подхватываем); нет — запускаем следующее."""
+    with lock:
+        q = load()
+        act = [j for j in q if j['state'] in ACTIVE]
+        for j in act:
+            if not (THREADS.get(j['id']) and THREADS[j['id']].is_alive()):
+                THREADS[j['id']] = threading.Thread(target=run, args=(j['id'], ctx), daemon=True); THREADS[j['id']].start()
+        if act: return                                                  # по одному ролику за раз
+        for j in q:
+            if j['state'] != 'queued': continue
+            if not recipe(j['film']):                                   # нет рецепта — просим Аниматора, следующий ролик идёт
+                if not j.get('asked'):
+                    j['asked'] = time.time(); save(q); a = anim_of(j['film'])
+                    ctx['dispatch']({'id': 'rc%d' % (time.time() * 1000), 'desk': a, 'film': j['film'], 'text':
+                        f'Ролик stickmen/drafts/{j["film"]} стоит в очереди рендера офиса ({KIND[j["kind"]]}), но нет рецепта. Запиши stickmen/drafts/{j["film"]}/render.json '
+                        '(формат — в твоих правилах: scene, end, out, sub, draft_args, final_args, assemble_draft, assemble_final) — очередь начнёт сама. Сам рендер не запускай.'})
+                continue
+            j['state'] = 'running'; j['pid'] = None; save(q)
+            THREADS[j['id']] = threading.Thread(target=run, args=(j['id'], ctx), daemon=True); THREADS[j['id']].start()
+            return
+
+
+def view():
+    """для сайта: что рендерится, что в очереди, что недавно закончилось."""
+    q = load(); out = []; n = 0
+    for j in sorted(q, key=lambda x: (x['state'] not in ACTIVE, x['state'] != 'queued', x.get('t_add', 0))):
+        if j['state'] not in ACTIVE + ('queued',) and time.time() - j.get('t_end', 0) > 86400: continue
+        rc = recipe(j['film']) or {}
+        if j['state'] in ACTIVE + ('queued',): n += 1
+        out.append({'id': j['id'], 'film': j['film'], 'title': pipeline.title_of(os.path.join(DRAFTS, j['film'])), 'kind': j['kind'], 'devs': j['devs'],
+                    'state': j['state'], 'pos': n if j['state'] in ACTIVE + ('queued',) else 0, 'done': j.get('done', 0), 'end': rc.get('end', 0),
+                    'recipe': bool(rc), 't_add': j.get('t_add'), 't_start': j.get('t_start'), 't_end': j.get('t_end'), 'note': j.get('note', ''), 'tries': j.get('tries', 0)})
+    return out
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if len(a) >= 3 and a[0] == 'add' and a[2] in KIND:
+        f = os.path.basename(a[1].rstrip('/'))
+        if not os.path.isdir(os.path.join(DRAFTS, f)): sys.exit('нет такого ролика: ' + f)
+        j, n = add(f, a[2], parse_devs(a[3]) if len(a) > 3 else None)
+        print(f'в очереди рендера: {KIND[a[2]]} «{f}» — №{n}, {devs_text(j["devs"])}' + ('' if recipe(f) else '. Нет render.json — запиши, иначе очередь его пропустит.'))
+    elif a[:1] == ['list']:
+        for j in view(): print(j['pos'] or '-', j['state'], KIND[j['kind']], j['film'], devs_text(j['devs']), '%s/%s' % (j['done'], j['end']), j['note'])
+    elif len(a) == 2 and a[0] == 'cancel':
+        print('убрано' if cancel(a[1]) else 'нет такого задания в очереди')
+    else: sys.exit(__doc__)

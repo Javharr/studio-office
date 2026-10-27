@@ -29,6 +29,7 @@ from staff import DESKS as STAFF, DEPTS as STAFF_DEPTS, TEAMS, dept_desks
 CHAT_DESKS = tuple(STAFF)
 PUSHED = {'state': None, 'at': 0}
 BOOT = '%x' % int(time.time() * 1000)     # меняется при каждом перезапуске облака → Мак заново присылает открытые вопросы
+DEVN = {'mac': 'Mac', 'pc': 'ПК', 'lap': 'ноутбук'}   # машины рендера
 STALE = 40 * 60                      # чат не отмечался 40 мин → считаем, что отдыхает
 
 # сотрудники по умолчанию (стол → кто); чаты переписывают статус через office.py
@@ -222,12 +223,36 @@ class H(BaseHTTPRequestHandler):
             if d.get('kind') in ('take', 'ok', 'draft_ok', 'fix'): m['kind'] = d['kind']
             MSGS.append(m); del MSGS[:-600]
             return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        if u.path == '/api/render' and CLOUD:                             # очередь рендера: поставить ролик / убрать задание (выполняет Мак)
+            if not self.authed(): return self.send(401, b'login required', 'text/plain')
+            d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4000)) or b'{}')
+            rq = {}
+            if d.get('cancel'): rq = {'cancel': re.sub(r'[^\w]', '', str(d['cancel']))[:40]}; text = 'Рендер: убрать из очереди — ' + str(d.get('title') or '')[:80]
+            elif isinstance(d.get('add'), dict):
+                a = d['add']; film = re.sub(r'[^\w-]', '', str(a.get('film') or ''))[:80]; kind = 'final' if a.get('kind') == 'final' else 'draft'
+                rq = {'add': {'film': film, 'kind': kind, 'devs': str(a.get('devs') or 'mac,pc,lap')[:40]}}
+                if d.get('approve') in ('preview', 'draft'): rq['approve'] = d['approve']
+                text = f'Рендер: {"финал" if kind == "final" else "черновик"} «{film}» ({" + ".join(DEVN.get(x, x) for x in rq["add"]["devs"].split(","))}) — в очередь.'
+            if not rq: return self.send(400, b'bad request', 'text/plain')
+            m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': 'studio', 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued', 'rq': rq}
+            MSGS.append(m); del MSGS[:-600]
+            return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/answer' and CLOUD:                             # «Да, начинай» / «Позже» на вопрос сотрудника
             if not self.authed(): return self.send(401, b'login required', 'text/plain')
             d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4000)) or b'{}')
             for m in MSGS:
                 if m['id'] == d.get('id') and m.get('ask') and m['ask'].get('state') == 'open':
                     ch = str(d.get('choice') or ''); rv = m['ask'].get('review')
+                    rd = d.get('render') if isinstance(d.get('render'), dict) else None
+                    if rv and ch == 'ok' and rd:                               # «Ок → черновик / сразу финал» + машины — сразу в очередь рендера (без Claude)
+                        m['ask']['state'] = 'ok'; kind = 'final' if rd.get('kind') == 'final' or rv == 'draft' else 'draft'; t = m['ask']['task']
+                        what = {'draft': 'черновик', 'final': 'финал'}[kind]; devs = str(rd.get('devs') or 'mac,pc,lap')[:40]
+                        names = ' + '.join(DEVN.get(x, x) for x in devs.split(','))
+                        MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user', 't': time.time(), 'state': 'queued',
+                                     'text': f'{"Кадры-превью" if rv == "preview" else "Черновик"} «{t}» — ок. Рендер: {what} ({names}) — в очередь.',
+                                     'film': m['ask'].get('film', ''), 'kind': 'ok' if rv == 'preview' else 'draft_ok',
+                                     'rq': {'add': {'film': m['ask'].get('film', ''), 'kind': kind, 'devs': devs}, 'approve': rv}})
+                        continue
                     if rv and ch in ('ok', 'fix'):                             # кадры-превью / черновик: «Ок» или «Поправить»
                         m['ask']['state'] = ch
                         if ch == 'ok':
@@ -237,11 +262,12 @@ class H(BaseHTTPRequestHandler):
                             MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user', 'text': text,
                                          't': time.time(), 'state': 'queued', 'film': m['ask'].get('film', ''), 'kind': 'ok' if rv == 'preview' else 'draft_ok'})
                         continue
-                    if ch and ch in m['ask'].get('options', []):              # выбор машин для рендера
-                        m['ask']['state'] = 'yes'; m['ask']['choice'] = ch
+                    if ch and ch in m['ask'].get('options', []):              # выбор машин для рендера → в очередь рендера офиса
+                        m['ask']['state'] = 'yes'; m['ask']['choice'] = ch; kind = 'final' if 'финал' in (m['ask'].get('render') or '').lower() else 'draft'
                         MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user',
-                                     'text': f"Рендер ({m['ask'].get('render') or 'рендер'}) «{m['ask'].get('film', '')}» на: {ch}. Раздели кадры по скорости этих машин и запускай через vrender.",
-                                     't': time.time(), 'state': 'queued', 'film': m['ask'].get('film', '')})
+                                     'text': f"Рендер ({m['ask'].get('render') or 'рендер'}) «{m['ask'].get('film', '')}» на: {ch} — в очередь.",
+                                     't': time.time(), 'state': 'queued', 'film': m['ask'].get('film', ''),
+                                     'rq': {'add': {'film': m['ask'].get('film', ''), 'kind': kind, 'devs': ch}}})
                         continue
                     m['ask']['state'] = 'yes' if d.get('yes') else 'no'
                     if d.get('yes'):
@@ -429,12 +455,18 @@ def snapshot():
         render = state['render']; at = state['render_at']
     fl = films()
     try:
+        import renders; rv = renders.view()                             # очередь рендера (только на Маке)
+        for f in fl:
+            j = next((x for x in rv if x['film'] == f['id'] and x['pos']), None)
+            if j: f['rjob'] = j
+    except Exception as e: rv = []; print('renders:', e, flush=True)
+    try:
         import sys; sys.path.insert(0, os.path.join(HERE, 'integrations')); import remind; rem = remind.upcoming()[:8]
     except Exception: rem = []
     cv = _j('canvas_cache.json', {})
     return {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
             'desks': staff_state(fl), 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
-            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem}
+            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv}
 
 
 if __name__ == '__main__':

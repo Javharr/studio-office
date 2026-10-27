@@ -11,6 +11,7 @@ import glob, json, os, queue, re, shutil, subprocess, sys, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V
 import pipeline
+import renders
 
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
 STATS = os.path.join(HERE, 'stats.json'); EVENTS = os.path.join(HERE, 'events.json'); ASKS = os.path.join(HERE, 'asks.json')
@@ -118,6 +119,8 @@ def _advance(post):
             ps = pipeline.state(fd)
             if not (ps['needs_ok'] and ps.get('review') == a['review']):
                 post({'desk': a['desk'], 'close_ask': a['film'], 'review': a['review']}); answered(a['desk'], a['film'])
+        elif a.get('options') and os.path.isdir(fd) and pipeline.state(fd).get('review') == 'preview':   # «где рендерить» до одобрения кадров — убрать
+            post({'desk': a['desk'], 'close_ask': a['film'], 'review': None}); answered(a['desk'], a['film'])
     for d, ps in pipeline.films_in_work():
         f = os.path.basename(d); st = pipeline.status(d); title = pipeline.title_of(d)
         if ps['stage'] == 'озвучка' and st.get('script_ok') and st.get('desk') not in TEAMS['voice'] and st.get('asked') not in TEAMS['voice']:
@@ -183,7 +186,9 @@ ROUNDS = 3                                                            # круг
 
 
 def idle(desk):
-    return desk not in running and (desk not in queues or queues[desk].empty())
+    """стол ничего не делает: нет задачи, очереди и недоделанной задачи, подхваченной после перезапуска офиса."""
+    return (desk not in running and (desk not in queues or queues[desk].empty())
+            and not any(x['desk'] == desk and not x.get('answered') and pid_alive(x['pid']) for x in bg().values()))
 
 
 def check_frames(post, d, st, title):
@@ -410,6 +415,7 @@ def after_turn(desk, handoffs, renderq, post):
         except Exception as ex: print('advance:', ex, flush=True)
     for f, kind, what in renderq[-1:]:                                 # где рендерить — решает владелец, но только после «Ок»
         ps = pipeline.state(os.path.join(DRAFTS, f)) if os.path.isdir(os.path.join(DRAFTS, f)) else {}
+        if ps.get('review') == 'preview' and not ps.get('needs_ok'): continue   # кадры у Ревьюера / на исправлении — про рендер рано
         if ps.get('needs_ok'):
             post({'desk': desk, 'role': 'bot', 'text': '⏸ Где рендерить, спрошу после твоего «Ок» на ' + ('кадры-превью' if ps['review'] == 'preview' else 'черновое видео') + ' — они выше.'})
             continue
@@ -532,9 +538,33 @@ def desk_loop(desk, q, post):
 SEEN = []                                                            # id сообщений, уже взятых в работу (облако может прислать повтор)
 
 
+def render_cmd(m, post):
+    """кнопки сайта про рендер (без Claude): «Ок → черновик / сразу финал» под кадрами, «Ок → финал» под черновиком, машины, убрать из очереди."""
+    rq = m['rq']; desk = m.get('desk') or 'studio'
+    try:
+        if rq.get('cancel'):
+            j = renders.cancel(rq['cancel'])
+            text = f'🗑 Убрал из очереди рендера: {renders.KIND[j["kind"]]} «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}».' if j else 'Этого задания в очереди уже нет.'
+        else:
+            a = rq['add']; f = os.path.basename(str(a.get('film', ''))); kind = 'final' if a.get('kind') == 'final' else 'draft'; d = os.path.join(DRAFTS, f)
+            if not os.path.isdir(d): raise ValueError('нет ролика ' + f)
+            if rq.get('approve') == 'preview': set_film(f, approved=True, **({'draft_ok': True, 'skip_draft': True} if kind == 'final' else {}))
+            if rq.get('approve') == 'draft': set_film(f, draft_ok=True)
+            answered(desk, f)
+            j, n = renders.add(f, kind, renders.parse_devs(a.get('devs') or ''))
+            t = pipeline.title_of(d); where = renders.devs_text(j['devs'])
+            text = (f'🖥 {renders.KIND[kind].capitalize()} «{t}» — в очереди рендера, №{n} ({where}). '
+                    + ('Начну сразу, как машины освободятся.' if n == 1 else 'Начну после тех, кто впереди.')
+                    + ('' if renders.recipe(f) else f' Рецепта рендера (render.json) ещё нет — его запишет {name(renders.anim_of(f))}.'))
+            event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=desk)
+    except Exception as e: text = '⚠️ Очередь рендера: %s' % e
+    post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
+
+
 def dispatch(m, post):
     if m['id'] in SEEN or m['id'] in jobs(): return
     SEEN.append(m['id']); del SEEN[:-500]
+    if m.get('rq'): return render_cmd(m, post)                          # рендер — сразу, без Claude
     desk = m.get('desk')
     if desk not in queues:
         queues[desk] = queue.Queue(); threading.Thread(target=desk_loop, args=(desk, queues[desk], post), daemon=True).start()
@@ -568,12 +598,12 @@ def recover(post):
 
 
 def loop(get, post):
-    last, code = 0, code_mtime()
+    last, rlast, code = 0, 0, code_mtime()
     recover(post)
     while True:
         try:
             if code_mtime() != code:                                    # новый код: новых задач не берём, ждём всех и перезапускаемся
-                if not running and all(q.empty() for q in queues.values()):
+                if not running and all(q.empty() for q in queues.values()) and not renders.STEP:   # (и не посреди «забрать кадры / собрать»)
                     print(time.strftime('%H:%M:%S'), 'код обновился — перезапуск', flush=True)
                     os.execv(sys.executable, [sys.executable] + sys.argv)
             else:
@@ -581,6 +611,9 @@ def loop(get, post):
                     dispatch(m, post)
             if time.time() - last > 30:                                     # файлы могли появиться и без офиса (обычный чат)
                 last = time.time(); advance(post)
+            if time.time() - rlast > 15:                                    # очередь рендера: следить / запускать следующий
+                rlast = time.time()
+                renders.tick({'post': post, 'dispatch': lambda m: dispatch(m, post), 'notify': notify, 'event': event, 'name': name})
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'worker:', e, flush=True)
         time.sleep(4)

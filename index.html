@@ -252,9 +252,9 @@
   .ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); min-width: 0; }
   .by { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); }
   .by img { width: 22px; height: 22px; border-radius: 50%; flex: none; } .by b { color: var(--ink); font-weight: 600; }
-  .ask.rev { grid-template-areas: "by" "say" "m" "acts" "box"; }
-  .ask.rev > .by { grid-area: by; } .ask.rev > .say { grid-area: say; } .ask.rev > .mw { grid-area: m; } .ask.rev > .acts { grid-area: acts; } .ask.rev > .fbox { grid-area: box; }
-  @media (min-width: 760px) { .ask.rev { grid-template-columns: minmax(0, 460px) minmax(0, 1fr); grid-template-areas: "m by" "m say" "m acts" "m box"; grid-template-rows: auto auto auto 1fr; column-gap: 16px; align-items: start; } }
+  .ask.rev { grid-template-areas: "by" "say" "m" "devs" "acts" "box"; }
+  .ask.rev > .by { grid-area: by; } .ask.rev > .say { grid-area: say; } .ask.rev > .mw { grid-area: m; } .ask.rev > .acts { grid-area: acts; } .ask.rev > .devs { grid-area: devs; } .ask.rev > .fbox { grid-area: box; }
+  @media (min-width: 760px) { .ask.rev { grid-template-columns: minmax(0, 460px) minmax(0, 1fr); grid-template-areas: "m by" "m say" "m devs" "m acts" "m box"; grid-template-rows: auto auto auto auto 1fr; column-gap: 16px; align-items: start; } }
   .say { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
   .say .mdt { display: block; overflow-x: auto; }
   .fmedia { display: block; width: 100%; max-width: 560px; height: auto; border-radius: 10px; background: #000; }
@@ -273,6 +273,18 @@
   .chipbtn.p { background: var(--accent); color: #fff; } .chipbtn:focus-visible { outline: 2px solid var(--accent); }
   .meta { font-size: 12.5px; color: var(--faint); overflow-wrap: anywhere; } .meta code { font: 11.5px var(--mono); }
   .sent { font-size: 14px; font-weight: 600; color: var(--ok); }
+  .devs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); }
+  .dev2 { all: unset; cursor: pointer; font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
+  .dev2 small { font-weight: 400; } .dev2.on { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .dev2:focus-visible { outline: 2px solid var(--accent); }
+  .rj { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; color: var(--dim); }
+  .rj.on { color: var(--ink); } .rj b { flex-basis: 100%; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p), var(--sunk) var(--p)); }
+  .rq { display: grid; gap: 8px; }
+  .rqi { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  .rqi.old { opacity: .6; } .rqi .n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--sunk); font-weight: 700; font-size: 13px; }
+  .rqi:first-child:not(.old) .n { background: var(--accent); color: #fff; }
+  .rqi small { display: block; font-size: 12.5px; color: var(--dim); margin-top: 2px; overflow-wrap: anywhere; }
+  .rqi .bar { display: block; height: 4px; border-radius: 2px; background: var(--sunk); margin-top: 6px; overflow: hidden; } .rqi .bar b { display: block; height: 100%; background: var(--accent); }
   .empty { padding: 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--dim); font-size: 14px; }
   .fc.done { grid-template-columns: 72px minmax(0, 1fr); gap: 10px 12px; }
   .fc.done > .tw { grid-row: 1 / span 5; } .fc.done > :not(.tw) { grid-column: 2; }
@@ -338,7 +350,8 @@ const DEPTS = [
              { id: 'animator', name: 'Аниматор', seat: [262, 114], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [308, 114], hair: '#2b2b2b', shirt: '#e0457b' },
              { id: 'animator3', name: 'Аниматор 3', map: 'Аним. 3', seat: [354, 114], hair: '#9b5a2b', shirt: '#7cb342' },
              { id: 'editor', name: 'Монтажёр', seat: [262, 170], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [308, 170], hair: '#7a4a2a', shirt: '#d9a521' },
-             { id: 'reviewer', name: 'Ревьюер', seat: [354, 170], hair: '#3d2b1f', shirt: '#f2c94c' }] },
+             { id: 'editor3', name: 'Монтажёр 3', map: 'Монт. 3', seat: [354, 170], hair: '#2b2b2b', shirt: '#4fb38a' },
+             { id: 'reviewer', name: 'Ревьюер', seat: [308, 222], hair: '#3d2b1f', shirt: '#f2c94c' }] },
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
     agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' }, { id: 'mail', name: 'Почтальон', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c' },
              { id: 'tutor', name: 'Репетитор', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a' }] },
@@ -627,7 +640,8 @@ function msgHTML(m) {
   const media = !m.media ? '' : m.media.includes('.mp4') ? `<video class="sheet" src="${m.media}" controls playsinline preload="metadata"></video>`
     : `<a href="${m.media}" target="_blank" rel="noopener"><img class="sheet" src="${m.media}" alt="Кадры-превью" loading="lazy"></a>`;
   if (m.ask && m.ask.review) return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${md(m.text)}${media}<span class="tm">${tm(m.t)}</span>
-      ${m.ask.state === 'open' ? `<div class="acts"><button type="button" class="p" data-ans="${m.id}" data-choice="ok">Ок, продолжай</button><button type="button" data-ans="${m.id}" data-choice="fix" data-desk="${m.desk}" data-t="${esc(m.ask.task)}" data-what="${m.ask.review === 'draft' ? 'черновик' : 'кадры'}">Поправить</button></div>`
+      ${m.ask.state === 'open' ? `<div class="acts">${m.ask.review === 'draft' ? `<button type="button" class="p" data-ans="${m.id}" data-choice="ok" data-rk="final">Ок → финал</button>`
+        : `<button type="button" class="p" data-ans="${m.id}" data-choice="ok" data-rk="draft">Ок → черновик</button><button type="button" data-ans="${m.id}" data-choice="ok" data-rk="final">Ок → сразу финал</button>`}<button type="button" data-ans="${m.id}" data-choice="fix" data-desk="${m.desk}" data-t="${esc(m.ask.task)}" data-what="${m.ask.review === 'draft' ? 'черновик' : 'кадры'}">Поправить</button></div>`
                                : `<div style="font-size:12px;color:var(--faint);margin-top:4px">${m.ask.state === 'ok' ? '→ одобрено' : m.ask.state === 'fix' ? '→ на исправление' : ''}</div>`}</div></div>`;
   if (m.ask && m.ask.options) return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${md(m.text)}<span class="tm">${tm(m.t)}</span>
       ${m.ask.state === 'open' ? mach() + `<div class="acts">${m.ask.options.map((o, i) => `<button type="button" class="${i ? '' : 'p'}" data-ans="${m.id}" data-choice="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
@@ -653,7 +667,8 @@ async function loadChat(force) {
     box.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => { const f = b.parentNode, id = b.dataset.fold;
       OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id); f.classList.toggle('open'); b.textContent = OPEN.has(id) ? 'Свернуть' : 'Показать полностью'; });
     box.querySelectorAll('[data-ans]').forEach(b => b.onclick = async () => { b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
-      await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.ans, yes: !!b.dataset.yes, choice: b.dataset.choice || '' }) });
+      await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ id: b.dataset.ans, yes: !!b.dataset.yes, choice: b.dataset.choice || '' },
+        b.dataset.rk ? { render: { kind: b.dataset.rk, devs: [...devSel()].join(',') } } : {})) });   // машины — как выбраны на «Роликах»
       if (b.dataset.choice === 'fix') { to = b.dataset.desk; lastSig = ''; chips(); const t = document.getElementById('txt'); t.value = `Поправь ${b.dataset.what} «${b.dataset.t}»: `; t.focus(); grow(); }
       loadChat(true); });
     box.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '✓ отправлено';
@@ -744,12 +759,23 @@ const farm = () => `<div class="farm">${((S && S.render && S.render.machines) ||
 // поле «Поправить» / «Написать»: текст уйдёт сотруднику сообщением (ans — вопрос, который закрыть как «на исправление»)
 const box = (key, desk, film, prefix, hint, ans) => `<form class="fbox" data-key="${key}" data-desk="${desk}" data-film="${ans ? esc(film) : ''}" data-prefix="${esc(prefix)}" data-a="${ans || ''}">
   <textarea rows="3" placeholder="${esc(hint)}">${esc(DRAFT[key] || '')}</textarea><div class="acts"><button type="submit" class="p">Отправить</button><button type="button" data-close="${key}">Отмена</button></div></form>`;
+const DEVN = { mac: 'Mac', pc: 'ПК', lap: 'Ноутбук' }, DEVID = { mac: 'mac', win: 'pc', lap: 'lap' };
+let DEVSEL = null;                                                  // какие машины рендерят (выбор запоминается)
+const devSel = () => { if (!DEVSEL) { const saved = LS.get('office_devs', null), ms = (S && S.render && S.render.machines) || [];
+  DEVSEL = new Set(saved || (ms.length ? ms.filter(m => m.online !== false).map(m => DEVID[m.id] || m.id) : Object.keys(DEVN))); } return DEVSEL; };
+const devsHTML = () => `<div class="devs" role="group" aria-label="Машины для рендера"><span>Рендерить на:</span>${Object.entries(DEVN).map(([k, n]) => {
+  const m = ((S && S.render && S.render.machines) || []).find(x => (DEVID[x.id] || x.id) === k), st = !m ? '' : m.online === false ? ' · не в сети' : m.running ? ' · занят' : '';
+  return `<button type="button" class="dev2 ${devSel().has(k) ? 'on' : ''}" data-dev="${k}" aria-pressed="${devSel().has(k)}">${n}<small>${st}</small></button>`; }).join('')}</div>`;
+const rjobHTML = j => !j ? '' : `<div class="rj ${j.state === 'queued' ? '' : 'on'}"><i class="dot ${j.state === 'queued' ? '' : 'work'}"></i><span>${j.state === 'queued' ? `В очереди рендера №${j.pos}: ${j.kind === 'final' ? 'финал' : 'черновик'} · ${esc(devsName(j.devs))}${j.recipe ? '' : ' · ждёт рецепт от Аниматора'}`
+  : `Рендер ${j.kind === 'final' ? 'финала' : 'черновика'}: ${j.state === 'fetching' ? 'забираю кадры' : j.state === 'assembling' ? 'собираю видео' : `${j.done}/${j.end} кадров`} · ${esc(devsName(j.devs))}`}</span>${j.end && j.state === 'running' ? `<b style="--p:${Math.round(100 * j.done / j.end)}%"></b>` : ''}</div>`;
+const devsName = ds => (ds || []).map(d => DEVN[d] || d).join(' + ');
 const fixBtn = (key, label) => FIX.has(key) ? '' : `<button type="button" data-fixo="${key}">${label}</button>`;
 function askHTML(a, f) {
   const say = `<div class="say">${fold({ id: 'a' + a.id, text: a.text }, md(a.text), 320)}</div>`, key = 'f' + a.id;
   if (a.review) { const dr = a.review === 'draft';
     return `<div class="ask rev">${who(a.desk, a.t)}${say}<div class="mw">${media(a.media || (dr ? (f.draft_up ? f.draft : '') : f.sheet))}</div>
-      <div class="acts"><button type="button" class="p" data-ans="${a.id}" data-choice="ok">✓ Ок, дальше</button>${fixBtn(key, '✎ Поправить')}</div>
+      ${devsHTML()}<div class="acts">${dr ? `<button type="button" class="p" data-ans="${a.id}" data-choice="ok" data-rk="final">✓ Ок → финал</button>`
+        : `<button type="button" class="p" data-ans="${a.id}" data-choice="ok" data-rk="draft">✓ Ок → черновик</button><button type="button" data-ans="${a.id}" data-choice="ok" data-rk="final">⚡ Ок → сразу финал</button>`}${fixBtn(key, '✎ Поправить')}</div>
       ${FIX.has(key) ? box(key, a.desk, f.id, `Поправь ${dr ? 'черновик' : 'кадры'} «${a.task}»: `, dr ? 'Что поправить в черновике?' : 'Что поправить в кадрах?', a.id) : ''}</div>`; }
   if (a.options && a.options.length) return `<div class="ask">${who(a.desk, a.t)}${say}${farm()}
     <div class="acts">${a.options.map((o, i) => `<button type="button" class="${i ? '' : 'p'}" data-ans="${a.id}" data-choice="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`;
@@ -777,7 +803,8 @@ function actCard(f) {
     ${FIX.has('s' + f.id) ? box('s' + f.id, 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
   if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
     body = `<div class="ask rev">${who(desk)}<div class="say">${dr ? 'Черновое видео' : 'Кадры-превью'} (версия ${when(dr ? f.draft_t : f.sheet_t)}) ${dr ? 'ждёт' : 'ждут'} твоего решения.</div><div class="mw">${media(dr ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
-    <div class="acts"><button type="button" class="p" data-okf="${esc(f.id)}" data-desk="${desk}" data-dr="${dr ? 1 : ''}" data-t="${esc(f.title)}">✓ Ок, дальше</button>${fixBtn('k' + f.id, '✎ Поправить')}</div>
+    ${devsHTML()}<div class="acts">${dr ? `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="final" data-dr="1">✓ Ок → финал</button>`
+      : `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="draft">✓ Ок → черновик</button><button type="button" data-okf="${esc(f.id)}" data-rk="final">⚡ Ок → сразу финал</button>`}${fixBtn('k' + f.id, '✎ Поправить')}</div>
     ${FIX.has('k' + f.id) ? box('k' + f.id, desk, f.id, `Поправь ${dr ? 'черновик' : 'кадры'} «${f.title}»: `, 'Что поправить?') : ''}</div>`; }
   if (!body) body = `<div class="say">${esc(f.next || f.stage)}</div>${talk(f)}`;
   return `<article class="fc act" data-f="${esc(f.id)}">${head(f, '<span class="pill wait">ждёт тебя</span>')}${steps(f)}${SENT[f.id] ? sentHTML(f) : body}${outs(f)}</article>`;
@@ -788,15 +815,29 @@ function workCard(f) {
   const now = d ? `<div class="now2"><i class="dot work"></i><span><b>${esc(deskName(d))}</b> работает · ${ago(w[d].since)}</span>${w[d].step ? `<small>${esc(w[d].step.replace(/^🔧\s*/, ''))}</small>` : ''}</div>`
     : own ? `<div class="now2"><span>Ход за <b>${esc(deskName(own))}</b> — ${esc(lc(f.next))}</span>${idle && f.stage_i < 4 ? ` <button type="button" class="chipbtn p" data-step="${esc(f.id)}" data-desk="${own}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">▶ ${esc(f.next)}</button>` : ''}</div>` : '';
   const lastH = last ? `<div class="last">${who(last.desk, last.t)}<div class="say">${fold({ id: 'l' + f.id, text: last.text }, md(last.text), 280)}</div></div>` : '';
-  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d ? 'work' : ''}">${d ? 'в работе' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${now}${lastH}${outs(f)}${talk(f)}</article>`;
+  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${f.rjob ? '' : now}${lastH}${outs(f)}${talk(f)}</article>`;
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
   <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}</article>`;
+// очередь рендера: по одному ролику, по порядку; ✕ — убрать (идёт — второе нажатие останавливает)
+const STOP = new Set();
+function rqHTML() {
+  const rs = ((S && S.renders) || []).filter(j => j.pos || Date.now() / 1000 - (j.t_end || 0) < 6 * 3600);
+  if (!rs.length) return '';
+  return `<section class="fsec"><h3>Рендер — по очереди</h3><div class="rq">${rs.map(j => `<div class="rqi ${j.pos ? '' : 'old'}">
+    <span class="n">${j.pos ? (j.state === 'queued' ? j.pos : '▶') : j.state === 'done' ? '✓' : j.state === 'failed' ? '!' : '–'}</span>
+    <div><b>${esc(j.title)}</b> · ${j.kind === 'final' ? 'финал' : 'черновик'}<small>${esc(devsName(j.devs))} · ${
+      j.state === 'queued' ? (j.recipe ? 'ждёт очереди' : 'ждёт рецепт от Аниматора') : j.state === 'running' ? `${j.done}/${j.end} кадров${j.t_start ? ' · идёт ' + ago(j.t_start) : ''}${j.tries ? ' · докрутка ' + j.tries : ''}`
+      : j.state === 'fetching' ? 'забираю кадры с ПК и ноутбука' : j.state === 'assembling' ? 'собираю видео' : j.state === 'done' ? 'готово ' + when(j.t_end) + (j.note ? ' · ' + esc(j.note) : '')
+      : j.state === 'failed' ? 'ошибка: ' + esc(j.note) : 'убрано'}</small>${j.state === 'running' && j.end ? `<i class="bar"><b style="width:${Math.round(100 * j.done / j.end)}%"></b></i>` : ''}</div>
+    ${j.pos ? `<button type="button" class="chipbtn" data-rcancel="${j.id}" data-t="${esc(j.title)}">${STOP.has(j.id) ? (j.state === 'queued' ? 'Точно убрать?' : 'Точно остановить?') : j.state === 'queued' ? '✕ Убрать' : '■ Стоп'}</button>` : ''}</div>`).join('')}</div></section>`;
+}
 function filmsHTML() {
   const films = (S && S.films) || [], now = Date.now() / 1000;
   Object.keys(SENT).forEach(k => { if (now - SENT[k].t > 90) delete SENT[k]; });
   const you = films.filter(needsYou), done = films.filter(f => !needsYou(f) && f.stage_i === 5), work = films.filter(f => !needsYou(f) && f.stage_i < 5);
   return `<div class="fhead"><h1>Ролики</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length} готово</p>${farm()}</div>
+    ${rqHTML()}
     <section class="fsec"><h3>Ждёт тебя ${you.length ? `<em>${you.length}</em>` : ''}</h3>${you.length ? `<div class="fcol">${you.map(actCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
     ${work.length ? `<section class="fsec"><h3>В работе</h3><div class="fgrid w2">${work.map(workCard).join('')}</div></section>` : ''}
     ${done.length ? `<section class="fsec"><h3>Готово</h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}`;
@@ -873,9 +914,11 @@ function renderFilms() {
   q('[data-ans]', async b => {
     const a = ((S && S.asks) || []).find(x => x.id === b.dataset.ans) || {}, nm = deskName(a.desk || ''), ch = b.dataset.choice || '';
     b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
-    await post('/api/answer', { id: b.dataset.ans, yes: !!b.dataset.yes, choice: ch });
+    const rk = b.dataset.rk, devs = [...devSel()].join(',');
+    await post('/api/answer', Object.assign({ id: b.dataset.ans, yes: !!b.dataset.yes, choice: ch }, rk ? { render: { kind: rk, devs } } : {}));
     dropAsk(b.dataset.ans);
-    sent(b, ch === 'ok' ? `Одобрено — ${nm} продолжает` : ch ? `${ch} — ${nm} запускает` : b.dataset.yes ? `${nm} начинает` : 'Отложено');
+    sent(b, rk ? `Одобрено — ${rk === 'final' ? 'финал' : 'черновик'} в очереди рендера (${devsName([...devSel()])})` : ch === 'ok' ? `Одобрено — ${nm} продолжает`
+      : ch ? `${ch} — в очереди рендера` : b.dataset.yes ? `${nm} начинает` : 'Отложено');
   });
   q('[data-fixo]', b => { const k = b.dataset.fixo; FIX.add(k); redo(); const t = v.querySelector(`form[data-key="${k}"] textarea`); if (t) t.focus(); });
   q('[data-close]', b => { FIX.delete(b.dataset.close); redo(); });
@@ -889,10 +932,14 @@ function renderFilms() {
       await post('/api/chat', Object.assign({ desk: fm.dataset.desk, text: fm.dataset.prefix + txt }, fm.dataset.film ? { film: fm.dataset.film } : {}));
       FIX.delete(k); delete DRAFT[k]; t.blur(); sent(fm, `Отправлено — ${deskName(fm.dataset.desk)}`); };
   });
-  q('[data-okf]', async b => { b.disabled = true; const dr = !!b.dataset.dr, t = b.dataset.t;
-    await post('/api/chat', { desk: b.dataset.desk, film: b.dataset.okf, kind: dr ? 'draft_ok' : 'ok',
-      text: dr ? `Черновик «${t}» — ок. Дальше финальный рендер (спроси, где рендерить).` : `Кадры-превью «${t}» — ок. Дальше по процессу: черновое видео (спроси, где рендерить).` });
-    sent(b, `Одобрено — ${deskName(b.dataset.desk)} продолжает`); });
+  q('[data-okf]', async b => { b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true); const rk = b.dataset.rk;
+    await post('/api/render', { add: { film: b.dataset.okf, kind: rk, devs: [...devSel()].join(',') }, approve: b.dataset.dr ? 'draft' : 'preview' });
+    sent(b, `Одобрено — ${rk === 'final' ? 'финал' : 'черновик'} в очереди рендера (${devsName([...devSel()])})`); });
+  q('[data-dev]', b => { const s = devSel(), k = b.dataset.dev; s.has(k) ? (s.size > 1 && s.delete(k)) : s.add(k); LS.set('office_devs', [...s]); redo(); });
+  q('[data-rcancel]', async b => { const id = b.dataset.rcancel;
+    if (!STOP.has(id)) { STOP.add(id); redo(); setTimeout(() => { STOP.delete(id); redo(); }, 5000); return; }
+    STOP.delete(id); b.disabled = true; await post('/api/render', { cancel: id, title: b.dataset.t });
+    if (S && S.renders) S.renders = S.renders.filter(j => j.id !== id); redo(); setTimeout(load, 1500); });
   q('[data-take]', async b => { b.disabled = true; const d = freeOf('voice');
     await post('/api/chat', { desk: d, text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' });
     sent(b, `Взято в работу — ${deskName(d)} начинает`); });
