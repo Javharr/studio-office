@@ -131,13 +131,17 @@ def _advance(post):
             ask(post, {'desk': who, 'role': 'bot', 'text': f'📜 Сценарий «{title}» одобрен. Делать голоса?', 'ask': task, 'from': 'writer', 'film': f})
             pipeline.save_status(d, asked=who); event(f'Сценарист → {name(who)}: сценарий «{title}» одобрен', 'handoff', desk='writer', to=who)
             notify(f'📜 Сценарий «{title}» одобрен.\n{name(who)} спрашивает: делать голоса?')
-        elif ps['stage'] == 'сцена' and st.get('asked') not in TEAMS['animator']:
+        elif ps['stage'] == 'сцена' and st.get('desk') not in TEAMS['animator']:   # голоса готовы → Аниматор начинает сам, без вопроса
             who = free('animator', f)
-            if not who: continue                                        # все аниматоры заняты — спросим, когда кто-то освободится
-            task = f'Сцена и кадры-превью для «{title}»: сценарий stickmen/drafts/{f}/сценарий.md, голоса stickmen/drafts/{f}/golosa.wav'
-            ask(post, {'desk': who, 'role': 'bot', 'text': f'🎙 Голоса для «{title}» готовы. Делать сцену и кадры-превью?', 'ask': task, 'from': 'voice', 'film': f})
-            pipeline.save_status(d, asked=who); event(f'Озвучка → {name(who)}: голоса «{title}» готовы', 'handoff', desk=st.get('desk') or 'voice', to=who)
-            notify(f'🎙 Голоса для «{title}» готовы.\n{name(who)} спрашивает: делать сцену и кадры-превью?')
+            if not who: continue                                        # все аниматоры заняты — начнёт первый освободившийся
+            if st.get('asked') in TEAMS['animator']:                    # старая карточка «Делать сцену?» — убрать
+                post({'desk': st['asked'], 'close_ask': f, 'review': None}); answered(st['asked'], f)
+            src = st.get('desk') if st.get('desk') in TEAMS['voice'] else 'voice'
+            pipeline.save_status(d, asked=who, desk=who)
+            post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🎙 Голоса для «{title}» готовы — начинаю сцену и кадры-превью.'})
+            dispatch({'id': 'an%d' % (time.time() * 1000), 'desk': who, 'film': f, 'kind': 'take',
+                      'text': f'Голоса для «{title}» готовы. Делай сцену и кадры-превью: сценарий stickmen/drafts/{f}/сценарий.md, голоса stickmen/drafts/{f}/golosa.wav.'}, post)
+            event(f'{name(src)} → {name(who)}: голоса «{title}» готовы, начал сцену', 'handoff', desk=src, to=who)
         elif ps.get('review') == 'preview' and not ps.get('needs_ok'):   # новые кадры-превью → сначала Ревьюер
             check_frames(post, d, st, title)
         elif ps.get('needs_ok'):                                         # кадры-превью / черновое видео → показать владельцу, ждать «Ок»
