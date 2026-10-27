@@ -93,7 +93,7 @@ def poll_render():
         time.sleep(45)
 
 
-DESK_STAGE = {'writer': ('сценарий', 1), **{k: st for r, st in (('voice', ('озвучка', 2)), ('animator', ('анимация', 3)), ('editor', ('монтаж', 4))) for k in TEAMS[r]}}
+DESK_STAGE = {'writer': ('сценарий', 1), 'reviewer': ('анимация', 3), **{k: st for r, st in (('voice', ('озвучка', 2)), ('animator', ('анимация', 3)), ('editor', ('монтаж', 4))) for k in TEAMS[r]}}
 
 
 def film_status(d):
@@ -288,6 +288,7 @@ class H(BaseHTTPRequestHandler):
                         if o['desk'] == m['desk'] and o.get('ask', {}).get('state') == 'open' and o['ask'].get('film') == m['ask']['film']:
                             o['ask']['state'] = 'replaced'
                 if str(d.get('media', '')).startswith('/file?p='): m['media'] = str(d['media'])[:300]
+                if d.get('film') and not d.get('ask'): m['film'] = re.sub(r'[^\w-]', '', str(d['film']))[:80]   # сообщение офиса про ролик
                 MSGS.append(m)
                 del MSGS[:-600]
             return self.send(200, b'ok', 'text/plain')
@@ -341,6 +342,7 @@ class H(BaseHTTPRequestHandler):
                     if m['desk'] in work and m['t'] >= work[m['desk']]['since']: work[m['desk']]['step'] = m['text'][:160]
                     continue
                 a = m.get('ask')
+                if m.get('film'): cur[m['desk']] = m['film']
                 if a and a.get('state') == 'open' and a.get('film'):
                     asks.append({'id': m['id'], 'desk': m['desk'], 'film': a['film'], 'task': a['task'], 'review': a.get('review', ''), 'options': a.get('options', []),
                                  'text': m['text'][:1500], 'media': m.get('media', ''), 't': m['t']})

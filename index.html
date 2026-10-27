@@ -335,7 +335,8 @@ const DEPTS = [
              { id: 'voice', name: 'Озвучка', seat: [308, 58], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [354, 58], hair: '#d9a066', shirt: '#5b6cf6' },
              { id: 'animator', name: 'Аниматор', seat: [262, 114], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [308, 114], hair: '#2b2b2b', shirt: '#e0457b' },
              { id: 'animator3', name: 'Аниматор 3', map: 'Аним. 3', seat: [354, 114], hair: '#9b5a2b', shirt: '#7cb342' },
-             { id: 'editor', name: 'Монтажёр', seat: [262, 170], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [308, 170], hair: '#7a4a2a', shirt: '#d9a521' }] },
+             { id: 'editor', name: 'Монтажёр', seat: [262, 170], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [308, 170], hair: '#7a4a2a', shirt: '#d9a521' },
+             { id: 'reviewer', name: 'Ревьюер', seat: [354, 170], hair: '#3d2b1f', shirt: '#f2c94c' }] },
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
     agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' }, { id: 'mail', name: 'Почтальон', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c' },
              { id: 'tutor', name: 'Репетитор', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a' }] },
@@ -672,8 +673,9 @@ function live(busy) {
 const QUICK = {                                                       // быстрые ответы — свои у каждого
   writer: ['Дай 3 идеи для ролика', 'Напиши сценарий: ', 'Ок, сценарий одобряю'], voice: ['Как дела с голосами?', 'Сколько реплик осталось?'],
   animator: ['Сколько осталось?', 'Что сейчас делаешь?', 'Покажи кадры-превью'], editor: ['Как сборка?', 'Покажи коллаж', 'Что осталось?'],
+  reviewer: ['Что нашёл?', 'Проверь кадры ещё раз', 'Какие ошибки повторяются?'],
 };
-const quickOf = id => QUICK[Object.keys(TEAM).concat('writer', 'editor').find(r => id === r || (TEAM[r] || []).includes(id) || id.startsWith(r))] || null;
+const quickOf = id => QUICK[Object.keys(TEAM).concat('writer', 'editor', 'reviewer').find(r => id === r || (TEAM[r] || []).includes(id) || id.startsWith(r))] || null;
 function chips() {
   const d = DEPTS.find(x => x.id === thread), t = THREADS.find(x => x.id === thread);
   document.getElementById('thead').innerHTML = `<div><b>${t.title}</b><small>${d.agents.map(a => a.name).join(', ')}</small></div>`;

@@ -134,6 +134,8 @@ def _advance(post):
             ask(post, {'desk': who, 'role': 'bot', 'text': f'🎙 Голоса для «{title}» готовы. Делать сцену и кадры-превью?', 'ask': task, 'from': 'voice', 'film': f})
             pipeline.save_status(d, asked=who); event(f'Озвучка → {name(who)}: голоса «{title}» готовы', 'handoff', desk=st.get('desk') or 'voice', to=who)
             notify(f'🎙 Голоса для «{title}» готовы.\n{name(who)} спрашивает: делать сцену и кадры-превью?')
+        elif ps.get('review') == 'preview' and not ps.get('needs_ok'):   # новые кадры-превью → сначала Ревьюер
+            check_frames(post, d, st, title)
         elif ps.get('needs_ok'):                                         # кадры-превью / черновое видео → показать владельцу, ждать «Ок»
             show_review(post, d, ps['review'], st, title)
         mp4 = pipeline.final_mp4(d)
@@ -177,6 +179,66 @@ def show_final(post, d, mp4, st, title):
     notify(text, mp4)
 
 
+ROUNDS = 3                                                            # кругов «Ревьюер → Аниматор» до показа владельцу
+
+
+def idle(desk):
+    return desk not in running and (desk not in queues or queues[desk].empty())
+
+
+def check_frames(post, d, st, title):
+    """новые кадры-превью → Ревьюер проверяет их до владельца. ПРАВКИ → Аниматору на исправление (без владельца), ОК → показать владельцу.
+    Каждую версию листа (mtime) — один раз; после ROUNDS кругов кадры видит владелец с замечаниями."""
+    f = os.path.basename(d); sheet = os.path.join(d, 'preview_sheet.png'); rv = os.path.join(d, 'review.md'); mt = int(os.path.getmtime(sheet))
+    anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+    if st.get('fix_sheet') == mt:                                       # ушло Аниматору на исправление — ждём новый лист
+        if (st.get('fix_job') not in jobs() and idle(anim) and not any(x['desk'] == anim for x in bg().values())
+                and time.time() - st.get('fix_t', 0) > 600): pipeline.save_status(d, reviewed=mt)   # не пересохранил — решает владелец
+        return
+    if time.time() - mt < 30 or not idle(anim): return                  # аниматор ещё пишет кадры
+    n = len(glob.glob(os.path.join(d, 'stills', '*.png')))
+    if st.get('review_req') != mt or (st.get('review_job') not in jobs() and idle('reviewer') and not fresh(rv, st) and time.time() - st.get('review_t', 0) > 120):
+        tries = st.get('review_tries', 0) + 1 if st.get('review_req') == mt else 1   # проверка потерялась (офис перезапускался) — ещё раз
+        rounds = st.get('review_rounds', 0) + (st.get('review_req') != mt)
+        if tries > 2: pipeline.save_status(d, reviewed=mt); return      # Ревьюер не отвечает — пусть смотрит владелец
+        jid = 'rv%d' % (time.time() * 1000)
+        pipeline.save_status(d, review_req=mt, review_t=time.time(), review_rounds=rounds, review_tries=tries, review_job=jid)
+        post({'desk': 'reviewer', 'role': 'bot', 'film': f, 'text': f'🔍 Новые кадры-превью «{title}» (кадров: {n}, делал {name(anim)}) — проверяю'
+              + (f' (круг {rounds} из {ROUNDS}).' if rounds > 1 else '.')})
+        dispatch({'id': jid, 'desk': 'reviewer', 'film': f, 'text': f'Проверь кадры-превью «{title}» (делал {name(anim)}): кадры в stickmen/drafts/{f}/stills/ ({n} шт.), '
+                  f'лист stickmen/drafts/{f}/preview_sheet.png, сценарий stickmen/drafts/{f}/сценарий.md. Итог — stickmen/drafts/{f}/review.md '
+                  f'(первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ»).' + (' Это исправленная версия — проверь, что прошлые ошибки ушли, и всё заново.' if rounds > 1 else '')}, post)
+        event(f'{name(anim)} → Ревьюер: кадры «{title}» на проверку', 'handoff', desk=anim, to='reviewer')
+        return
+    if not fresh(rv, st) or not idle('reviewer'): return                # ещё проверяет
+    text = open(rv, encoding='utf-8').read().strip()
+    if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I) and st.get('review_rounds', 1) < ROUNDS:
+        body = text.split('\n', 1)[1].strip() if '\n' in text else ''; jid = 'fx%d' % (time.time() * 1000)
+        pipeline.save_status(d, fix_sheet=mt, fix_job=jid, fix_t=time.time())
+        dispatch({'id': jid, 'desk': anim, 'film': f,
+                  'text': f'🔍 Ревьюер нашёл ошибки в кадрах-превью «{title}» (stickmen/drafts/{f}/review.md):\n{body[:3500]}\n\n'
+                          f'Исправь всё, пересохрани stills и preview_sheet.png — Ревьюер проверит снова, потом кадры увидит владелец.'}, post)
+        post({'desk': anim, 'role': 'bot', 'film': f, 'text': f'🔍 Ревьюер вернул кадры «{title}» на исправление:\n{body[:1500]}'})
+        event(f'Ревьюер → {name(anim)}: кадры «{title}» — на исправление', 'handoff', desk='reviewer', to=anim)
+    else:                                                               # ОК (или кругов хватит) — дальше show_review покажет владельцу с заметками
+        pipeline.save_status(d, reviewed=mt)
+        event(f'Ревьюер: кадры «{title}» проверены' + (' — ошибок нет' if 'ПРАВК' not in text.split('\n', 1)[0].upper() else ', ошибки остались — решает владелец'), 'done', desk='reviewer')
+
+
+def fresh(rv, st):
+    """review.md написан после того, как Ревьюеру отдали эту версию листа."""
+    return os.path.exists(rv) and os.path.getmtime(rv) >= st.get('review_t', 0)
+
+
+def review_note(d, st):
+    """что сказал Ревьюер про показанную версию — строка к сообщению владельцу."""
+    rv = os.path.join(d, 'review.md')
+    if not st.get('review_req') or not fresh(rv, st): return '' if not st.get('review_req') else '\n🔍 Ревьюер: проверка не пришла — посмотри внимательно.'
+    text = open(rv, encoding='utf-8').read().strip(); rest = text.split('\n', 1)[1].strip() if '\n' in text else ''
+    if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I): return f'\n🔍 Ревьюер после {st.get("review_rounds", 1)} кругов всё ещё видит ошибки:\n{rest[:1200]}'
+    return '\n🔍 Ревьюер проверил все кадры: ошибок нет.' + (f'\n{rest[:800]}' if rest else '')
+
+
 REVIEW = {  # что показать: файл, вопрос, что будет после «Ок»
     'preview': ('preview_sheet.png', '🎬 Кадры-превью «{t}» готовы — посмотри.', 'Нажми «Ок» — сделаю черновое видео. Нужны правки — «Поправить».'),
     'draft': ('draft.mp4', '🎞 Черновое видео «{t}» готово — посмотри.', 'Нажми «Ок» — запущу финальный рендер. Нужны правки — «Поправить».'),
@@ -193,11 +255,12 @@ def show_review(post, d, kind, st, title):
     try:
         if UPLOAD: UPLOAD(url)
     except Exception as e: print('upload:', e, flush=True)
-    ask(post, {'desk': who, 'role': 'bot', 'text': q.format(t=title) + '\n' + after, 'ask': title, 'from': who, 'film': f,
+    note = review_note(d, st) if kind == 'preview' else ''
+    ask(post, {'desk': who, 'role': 'bot', 'text': q.format(t=title) + note + '\n' + after, 'ask': title, 'from': who, 'film': f,
                'review': kind, 'media': url + '&v=%d' % mt})
-    pipeline.save_status(d, **{'shown_' + kind: mt})
+    pipeline.save_status(d, **{'shown_' + kind: mt}, **({'review_rounds': 0} if kind == 'preview' else {}))   # после правок владельца — снова с 1-го круга
     event(f'{name(who)}: {"кадры-превью" if kind == "preview" else "черновик"} «{title}» ждёт твой OK', 'ask', desk=who)
-    notify(q.format(t=title) + '\n' + after, path)
+    notify(q.format(t=title) + note + '\n' + after, path)
 
 
 def stage_ready(desk, film):
