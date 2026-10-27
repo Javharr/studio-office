@@ -1,8 +1,10 @@
 """Конвейер ролика: этап считается по ГОТОВЫМ ФАЙЛАМ (а не по тому, что написал сотрудник), отсюда — кто ходит следующим.
-  сценарий.md → твой OK сценарию → голоса (golosa.wav) → сцена и кадры-превью (preview_sheet.png) → твой OK → рендер и сборка → final/*.mp4
-drafts/<ролик>/office.json: desk — кому ролик отдан, script_ok — сценарий одобрен, approved — кадры одобрены,
-asked — о чём уже спросили (чтобы не повторять).
-Сценарист, когда владелец одобрил сценарий в чате:  python3 ~/projects/office/pipeline.py ok <папка ролика> — дальше офис сам спросит Озвучку."""
+  сценарий.md → твой OK → голоса (golosa.wav) → сцена и кадры-превью (preview_sheet.png) → твой OK →
+  черновое видео (draft.mp4) → твой OK → финальный рендер и сборка → final/*.mp4
+drafts/<ролик>/office.json: desk — кому ролик отдан, script_ok / approved / draft_ok — сценарий / кадры / черновик одобрены,
+asked — о чём уже спросили, shown_preview / shown_draft — какую версию кадров / черновика уже показали (чтобы не повторять).
+Если владелец одобрил словами в чате, сотрудник отмечает сам:
+  python3 ~/projects/office/pipeline.py ok|frames-ok|draft-ok <папка ролика>   (сценарий | кадры-превью | черновик)"""
 import glob, json, os, re, sys, time
 
 from staff import TEAMS, VIDEOS as V
@@ -52,11 +54,13 @@ def state(d):
     out = {'taken': bool(st.get('desk')), 'approved': bool(st.get('approved'))}
     if fin and glob.glob(os.path.join(fin, '*.mp4')):
         out.update(stage='готово', stage_i=5, owner='', next='')
+    elif st.get('approved') and os.path.exists(os.path.join(d, 'draft.mp4')) and not st.get('draft_ok'):
+        out.update(stage='черновик ждёт OK', stage_i=4, owner='you', next='Посмотреть черновое видео', needs_ok=True, review='draft')
     elif st.get('approved'):
         who = st.get('desk') if st.get('desk') in TEAMS['animator'] + TEAMS['editor'] else 'animator'
         out.update(stage='рендер и сборка', stage_i=4, owner=who, next='Рендер и сборка')
     elif sheet:
-        out.update(stage='кадры ждут OK', stage_i=3, owner='you', next='Посмотреть кадры-превью', needs_ok=True)
+        out.update(stage='кадры ждут OK', stage_i=3, owner='you', next='Посмотреть кадры-превью', needs_ok=True, review='preview')
     elif golosa:
         who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'     # кто из аниматоров (свободного выбирает worker)
         out.update(stage='сцена', stage_i=3, owner=who, next='Делать сцену и кадры-превью')
@@ -86,8 +90,10 @@ def films_in_work():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == 'ok':                     # сценарий одобрен владельцем
+    OKS = {'ok': ('script_ok', 'сценарий — офис спросит Озвучку'), 'frames-ok': ('approved', 'кадры-превью — дальше черновое видео'),
+           'draft-ok': ('draft_ok', 'черновик — дальше финальный рендер')}
+    if len(sys.argv) == 3 and sys.argv[1] in OKS:                       # владелец одобрил словами в чате
         d = os.path.join(DRAFTS, os.path.basename(sys.argv[2].rstrip('/')))
-        if not os.path.exists(os.path.join(d, 'сценарий.md')): sys.exit('нет сценария: ' + d)
-        save_status(d, script_ok=True, since=time.time()); print('ок: «%s» — офис спросит Озвучку' % title_of(d))
-    else: sys.exit('python3 pipeline.py ok <папка ролика в stickmen/drafts>')
+        if not os.path.exists(os.path.join(d, 'сценарий.md')): sys.exit('нет такого ролика: ' + d)
+        key, what = OKS[sys.argv[1]]; save_status(d, **{key: True, 'since': time.time()}); print('отмечено: «%s» одобрен %s' % (title_of(d), what))
+    else: sys.exit('python3 pipeline.py ok|frames-ok|draft-ok <папка ролика в stickmen/drafts>')

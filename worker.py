@@ -23,6 +23,7 @@ TIMEOUT = 45 * 60; TIMEOUT_LONG = {'animator': 90 * 60, 'animator2': 90 * 60}
 DENY = ['Bash(git push:*)', 'Bash(git reset --hard:*)', 'Bash(rm -rf:*)', 'Bash(rm -fr:*)', 'Bash(curl -X POST:*)', 'Bash(railway:*)', 'Bash(gh:*)',
         'Bash(sudo:*)', 'Bash(launchctl:*)', 'Bash(vrender stop:*)', 'WebFetch', 'mcp__computer-use__*']
 lock = threading.Lock(); adv_lock = threading.Lock()
+UPLOAD = None                                                           # передатчик ставит сюда загрузку картинки/видео в облако
 name = lambda d: DESKS[d][0]
 
 
@@ -69,17 +70,20 @@ def answered(desk, film):
 
 
 def repost(post):
-    """облако перезапустилось (переписка пустая) — вернуть открытые вопросы."""
+    """облако перезапустилось (переписка пустая) — вернуть открытые вопросы (и их картинки/видео)."""
     for d in _load(ASKS, []):
-        try: post(d)
+        try:
+            if d.get('media') and UPLOAD: UPLOAD(d['media'].split('&')[0])
+            post(d)
         except Exception: pass
 
 
-def notify(text):
-    """вопрос или готовый результат → владельцу в Telegram (если бот настроен)."""
+def notify(text, media=None):
+    """вопрос или готовый результат → владельцу в Telegram (если бот настроен); media — путь к картинке/видео, придёт вместе с текстом."""
     try:
-        import sys; sys.path.insert(0, os.path.join(HERE, 'integrations')); import telegram
-        telegram.send(text + '\n\nОтветь на сайте: https://studio-office-production.up.railway.app')
+        sys.path.insert(0, os.path.join(HERE, 'integrations')); import telegram
+        msg = text + '\n\nОтветь на сайте: https://studio-office-production.up.railway.app'
+        telegram.send_media(media, msg) if media else telegram.send(msg)
     except Exception: pass
 
 
@@ -117,10 +121,31 @@ def _advance(post):
             ask(post, {'desk': who, 'role': 'bot', 'text': f'🎙 Голоса для «{title}» готовы. Делать сцену и кадры-превью?', 'ask': task, 'from': 'voice', 'film': f})
             pipeline.save_status(d, asked=who); event(f'Озвучка → {name(who)}: голоса «{title}» готовы', 'handoff', desk='voice', to=who)
             notify(f'🎙 Голоса для «{title}» готовы.\n{name(who)} спрашивает: делать сцену и кадры-превью?')
-        elif ps.get('needs_ok') and st.get('asked') != 'ok':
-            who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
-            pipeline.save_status(d, asked='ok'); event(f'{name(who)}: кадры-превью «{title}» ждут твой OK', 'ask', desk=who)
-            notify(f'🎬 Кадры-превью «{title}» готовы — посмотри и нажми «Ок, продолжай» в чате Студии.')
+        elif ps.get('needs_ok'):                                         # кадры-превью / черновое видео → показать владельцу, ждать «Ок»
+            show_review(post, d, ps['review'], st, title)
+
+
+REVIEW = {  # что показать: файл, вопрос, что будет после «Ок»
+    'preview': ('preview_sheet.png', '🎬 Кадры-превью «{t}» готовы — посмотри.', 'Нажми «Ок» — сделаю черновое видео. Нужны правки — «Поправить».'),
+    'draft': ('draft.mp4', '🎞 Черновое видео «{t}» готово — посмотри.', 'Нажми «Ок» — запущу финальный рендер. Нужны правки — «Поправить».'),
+}
+
+
+def show_review(post, d, kind, st, title):
+    """кадры-превью или черновик → сообщение с картинкой/видео и кнопками «Ок / Поправить» в чат аниматора + Telegram. Каждую версию — один раз."""
+    fn, q, after = REVIEW[kind]; path = os.path.join(d, fn); f = os.path.basename(d)
+    mt = int(os.path.getmtime(path))
+    if st.get('shown_' + kind) == mt: return
+    who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+    url = '/file?p=' + os.path.relpath(path, V)
+    try:
+        if UPLOAD: UPLOAD(url)
+    except Exception as e: print('upload:', e, flush=True)
+    ask(post, {'desk': who, 'role': 'bot', 'text': q.format(t=title) + '\n' + after, 'ask': title, 'from': who, 'film': f,
+               'review': kind, 'media': url + '&v=%d' % mt})
+    pipeline.save_status(d, **{'shown_' + kind: mt})
+    event(f'{name(who)}: {"кадры-превью" if kind == "preview" else "черновик"} «{title}» ждёт твой OK', 'ask', desk=who)
+    notify(q.format(t=title) + '\n' + after, path)
 
 
 def stage_ready(desk, film):
@@ -141,7 +166,8 @@ def system_prompt(desk):
 напиши владельцу, чтобы он сделал это сам. Инструменты твоей роли (у Озвучки — AI Studio в Chrome) — можно.
 Передать работу коллеге по офису — это не внешний сервис, а обычная часть процесса. В офисе отмечаться не нужно — это делает сайт.
 Твоя роль: {rules}"""
-    if studio: p += "\nРаботай по CLAUDE.md и _docs проекта Videos. Превью сохраняй как drafts/<ролик>/preview_sheet.png — сайт сам покажет его владельцу."
+    if studio: p += ("\nРаботай по CLAUDE.md и _docs проекта Videos. Кадры-превью — drafts/<ролик>/preview_sheet.png, черновое видео — drafts/<ролик>/draft.mp4: "
+                     "офис сам покажет их владельцу (сайт + Telegram) с кнопками «Ок / Поправить».")
     if targets:
         p += f"""
 Когда твой этап готов и дальше работает другой сотрудник ({', '.join(f'{t} — {name(t)}' for t in targets)}), последней строкой ответа напиши ровно:
@@ -181,7 +207,8 @@ def run_job(msg, post):
     film = msg.get('film', '')
     answered(desk, film)
     if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
-    if film and (msg.get('kind') == 'ok' or msg['text'].startswith('Рендер (')): set_film(film, approved=True)   # кадры одобрены (или сразу выбрал, где рендерить)
+    if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец нажал «Ок» под кадрами-превью
+    if film and msg.get('kind') == 'draft_ok': set_film(film, draft_ok=True)    # … под черновым видео
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
     t0 = time.time(); final, last_tool_post, handoffs, answer, renderq = None, 0, [], '', []
     try:
@@ -218,7 +245,11 @@ def run_job(msg, post):
     if dept == 'studio':
         try: advance(post)
         except Exception as ex: print('advance:', ex, flush=True)
-    for f, kind, what in renderq[-1:]:                                 # где рендерить — решает владелец
+    for f, kind, what in renderq[-1:]:                                 # где рендерить — решает владелец, но только после «Ок»
+        ps = pipeline.state(os.path.join(DRAFTS, f)) if os.path.isdir(os.path.join(DRAFTS, f)) else {}
+        if ps.get('needs_ok'):
+            post({'desk': desk, 'role': 'bot', 'text': '⏸ Где рендерить, спрошу после твоего «Ок» на ' + ('кадры-превью' if ps['review'] == 'preview' else 'черновое видео') + ' — они выше.'})
+            continue
         ask(post, {'desk': desk, 'role': 'bot', 'text': f'🖥 Где рендерить {kind.strip()} «{f}»?\n{what.strip()}', 'ask': what.strip(), 'from': desk, 'film': f,
                    'options': MACHINES, 'render': kind.strip()})
         notify(f'🖥 {nm} спрашивает, где рендерить {kind.strip()} «{f}»: Mac, ПК или ноутбук.')
@@ -250,7 +281,7 @@ def jobs(add=None, drop=None):
 
 def desk_loop(desk, q, post):
     while True:
-        m = q.get(); running.add(desk); jobs(add=m)
+        m = q.get(); running.add(desk)
         try: run_job(m, post)
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'job:', e, flush=True); mark(desk, 'idle')
@@ -262,6 +293,7 @@ def dispatch(m, post):
     desk = m.get('desk')
     if desk not in queues:
         queues[desk] = queue.Queue(); threading.Thread(target=desk_loop, args=(desk, queues[desk], post), daemon=True).start()
+    jobs(add=m)                                                         # запомнить до конца: упадём — скажем «напиши ещё раз»
     if desk in running or not queues[desk].empty():
         post({'id': m['id'], 'desk': desk, 'role': 'tool', 'text': f'⏳ {DESKS[desk][0] if desk in DESKS else desk}: сначала закончу прошлую задачу, эта — следующая.'})
     queues[desk].put(m)

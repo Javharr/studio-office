@@ -24,6 +24,7 @@ SESSION = hmac.new(TOKEN.encode(), ('%s:%s' % (USER, PASS)).encode(), hashlib.sh
 FAILS = {}                           # ip → (число неудач, время) — притормаживаем подбор пароля
 BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты)
 MSGS = []                             # облако: чат с сотрудниками  {id, desk, role: user|bot|tool, text, t, state: queued|taken|done}
+RESTORED = [False]                    # переписку с Мака возвращаем один раз за запуск облака
 from staff import DESKS as STAFF, DEPTS as STAFF_DEPTS, dept_desks
 CHAT_DESKS = tuple(STAFF)
 PUSHED = {'state': None, 'at': 0}
@@ -197,7 +198,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': desk, 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued'}
             if film: m['film'] = film
-            if d.get('kind') in ('take', 'ok'): m['kind'] = d['kind']
+            if d.get('kind') in ('take', 'ok', 'draft_ok'): m['kind'] = d['kind']
             MSGS.append(m); del MSGS[:-600]
             return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/answer' and CLOUD:                             # «Да, начинай» / «Позже» на вопрос сотрудника
@@ -205,7 +206,16 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4000)) or b'{}')
             for m in MSGS:
                 if m['id'] == d.get('id') and m.get('ask') and m['ask'].get('state') == 'open':
-                    ch = str(d.get('choice') or '')
+                    ch = str(d.get('choice') or ''); rv = m['ask'].get('review')
+                    if rv and ch in ('ok', 'fix'):                             # кадры-превью / черновик: «Ок» или «Поправить»
+                        m['ask']['state'] = ch
+                        if ch == 'ok':
+                            t = m['ask']['task']
+                            text = (f'Кадры-превью «{t}» — ок. Дальше по процессу: черновое видео (спроси, где рендерить).' if rv == 'preview'
+                                    else f'Черновик «{t}» — ок. Дальше финальный рендер (спроси, где рендерить).')
+                            MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user', 'text': text,
+                                         't': time.time(), 'state': 'queued', 'film': m['ask'].get('film', ''), 'kind': 'ok' if rv == 'preview' else 'draft_ok'})
+                        continue
                     if ch and ch in m['ask'].get('options', []):              # выбор машин для рендера
                         m['ask']['state'] = 'yes'; m['ask']['choice'] = ch
                         MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user',
@@ -229,7 +239,7 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(body)
             for m in MSGS:
                 if m['id'] == d.get('id') and d.get('final'): m['state'] = 'done'
-            if d.get('ask') and any(o['desk'] == d.get('desk') and o.get('ask', {}).get('state') == 'open' and o['text'] == str(d.get('text', ''))[:8000] for o in MSGS):
+            if d.get('ask') and any(o['desk'] == d.get('desk') and o.get('ask', {}).get('state') == 'open' and o['text'] == str(d.get('text', ''))[:8000] and o.get('media') == d.get('media') for o in MSGS):
                 return self.send(200, b'ok', 'text/plain')                 # тот же вопрос уже висит
             if d.get('text'):
                 m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': d.get('desk'), 'role': d.get('role', 'bot'),
@@ -238,11 +248,22 @@ class H(BaseHTTPRequestHandler):
                 if d.get('ask'):
                     m['ask'] = {'task': str(d['ask'])[:2000], 'from': d.get('from', ''), 'film': d.get('film', ''), 'state': 'open'}
                     if d.get('options'): m['ask']['options'] = [str(o)[:60] for o in d['options']][:8]; m['ask']['render'] = str(d.get('render', ''))[:30]
+                    if d.get('review') in ('preview', 'draft'): m['ask']['review'] = d['review']
                     for o in MSGS:                                         # тот же ролик уже ждёт ответа у этого стола — заменяем вопрос
                         if o['desk'] == m['desk'] and o.get('ask', {}).get('state') == 'open' and o['ask'].get('film') == m['ask']['film']:
                             o['ask']['state'] = 'replaced'
+                if str(d.get('media', '')).startswith('/file?p='): m['media'] = str(d['media'])[:300]
                 MSGS.append(m)
                 del MSGS[:-600]
+            return self.send(200, b'ok', 'text/plain')
+        if u.path == '/api/restore':                                   # облако перезапустилось — Мак возвращает переписку
+            if not RESTORED[0]:
+                RESTORED[0] = True; old = []
+                for i, h in enumerate(json.loads(body)[-250:]):
+                    if isinstance(h, dict) and h.get('desk') in CHAT_DESKS and h.get('text'):
+                        old.append({'id': 'h%d' % i, 'desk': h['desk'], 'role': 'user' if h.get('role') == 'user' else 'bot', 'text': str(h['text'])[:8000],
+                                    't': float(h.get('t') or 0), 'state': 'done', **({'final': True} if h.get('final') else {})})
+                MSGS[:0] = sorted(old, key=lambda m: m['t'])
             return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/push':
             PUSHED['state'] = json.loads(body); PUSHED['at'] = time.time(); return self.send(200, BOOT.encode(), 'text/plain')
@@ -296,7 +317,13 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, json.dumps({'msgs': ms, 'busy': busy}, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/file' and CLOUD:
             b = BLOBS.get(parse_qs(u.query).get('p', [''])[0])
-            return self.send(200, b[1], b[0]) if b else self.send(404, b'not found', 'text/plain')
+            if not b: return self.send(404, b'not found', 'text/plain')
+            rg = re.match(r'bytes=(\d*)-(\d*)', self.headers.get('Range', ''))
+            if not rg or not b[0].startswith('video/'): return self.send(200, b[1], b[0])
+            n = len(b[1]); a = int(rg.group(1) or 0); z = min(int(rg.group(2) or n - 1), n - 1)   # видео на iPhone грузится кусками
+            self.send_response(206); self.send_header('Content-Type', b[0]); self.send_header('Accept-Ranges', 'bytes')
+            self.send_header('Content-Range', 'bytes %d-%d/%d' % (a, z, n)); self.send_header('Content-Length', str(z - a + 1)); self.end_headers()
+            self.wfile.write(b[1][a:z + 1]); return
         if u.path == '/api/state':
             with lock:
                 render = state['render']; at = state['render_at']
@@ -333,7 +360,8 @@ def staff_state(fl):
             out[k]['task'] = 'очередь: %s «%s»' % (f['next'].lower(), f['title'])
     for f in fl:                                                             # кадры ждут OK → «жду» над тем аниматором, кто их делал
         k = f.get('desk') if str(f.get('desk')).startswith('animator') else 'animator'
-        if f.get('needs_ok') and k in out and out[k]['status'] != 'work': out[k].update(status='wait', task='кадры «%s» ждут OK' % f['title'])
+        if f.get('needs_ok') and k in out and out[k]['status'] != 'work':
+            out[k].update(status='wait', task=('черновик «%s» ждёт OK' if f.get('review') == 'draft' else 'кадры «%s» ждут OK') % f['title'])
     dl = [d for d in cv.get('deadlines', []) if d.get('submitted') is False or d.get('overdue')]
     if dl and out['curator']['status'] == 'idle': out['curator']['task'] = 'дедлайн %s: %s' % (dl[0]['due'][8:10] + '.' + dl[0]['due'][5:7], dl[0]['title'][:30])
     if cv.get('unread') and out['mail']['status'] == 'idle': out['mail']['task'] = 'непрочитанных: %d' % cv['unread']

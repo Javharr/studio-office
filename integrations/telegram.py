@@ -1,7 +1,7 @@
 """Telegram-бот офиса: отправка сообщений владельцу и приём его команд. Пишет только в TELEGRAM_CHAT_ID и слушает только его.
   python3 integrations/telegram.py "текст"      отправить сообщение (проверка)
 Настройки в ~/projects/office/.env: TELEGRAM_TOKEN, TELEGRAM_CHAT_ID."""
-import json, os, ssl, sys, time, urllib.request
+import io, json, os, ssl, sys, time, urllib.request, uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = os.path.join(ROOT, '.env')
@@ -29,6 +29,26 @@ def send(text, buttons=None):
         try: return call('sendMessage', **p)
         except Exception:
             time.sleep(3 * (attempt + 1))
+
+
+def send_media(path, caption=''):
+    """картинка (как фото) или видео .mp4 владельцу с подписью; не вышло (нет файла, больше 50 МБ, сеть) — хотя бы текст."""
+    if not (TOKEN and CHAT): return None
+    try:
+        if path.lower().endswith('.mp4'):
+            data = open(path, 'rb').read(); method, field, fname, ctype = 'sendVideo', 'video', 'draft.mp4', 'video/mp4'
+            if len(data) > 49_000_000: raise ValueError('видео больше 50 МБ')
+        else:
+            from PIL import Image
+            im = Image.open(path).convert('RGB'); im.thumbnail((2560, 2560)); buf = io.BytesIO(); im.save(buf, 'JPEG', quality=88)
+            data = buf.getvalue(); method, field, fname, ctype = 'sendPhoto', 'photo', 'frames.jpg', 'image/jpeg'
+        b = uuid.uuid4().hex; f = lambda k, v: f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+        body = (f('chat_id', CHAT) + f('caption', caption[:1000]) + (f('supports_streaming', 'true') if field == 'video' else b'')
+                + f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{fname}"\r\nContent-Type: {ctype}\r\n\r\n'.encode() + data + f'\r\n--{b}--\r\n'.encode())
+        rq = urllib.request.Request(f'https://api.telegram.org/bot{TOKEN}/{method}', data=body, headers={'Content-Type': 'multipart/form-data; boundary=' + b})
+        with urllib.request.urlopen(rq, timeout=180, context=CTX) as r: return json.load(r)
+    except Exception as e:
+        print('telegram media:', e, flush=True); return send(caption)
 
 
 def listen(handler):

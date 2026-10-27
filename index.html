@@ -120,6 +120,7 @@
   .m .bub { background: var(--sunk); border-radius: 14px 14px 14px 4px; padding: 8px 12px; font-size: 14.5px; }
   .m .bub .nm { display: block; font-size: 12px; font-weight: 600; color: var(--dim); margin-bottom: 1px; }
   .m .bub .tm { font-size: 11px; color: var(--faint); margin-left: 8px; }
+  .m .bub .sheet { display: block; width: 100%; max-width: 520px; height: auto; border-radius: 10px; margin: 8px 0 2px; image-rendering: auto; background: #000; }
   .m.me { align-self: flex-end; }
   .m.me .bub { background: var(--ink); color: var(--bg); border-radius: 14px 14px 4px 14px; }
   .m.me .bub .tm { color: color-mix(in srgb, var(--bg) 60%, transparent); }
@@ -483,11 +484,9 @@ function pinHTML() {
     if (!dl.length && !rem.length && !waits.length) return '';
     return `<div class="pin"><h5>Сегодня и дальше</h5>${dl.map(d => `<div class="row"><span class="mono ${d.overdue ? 'hot' : ''}">${new Date(d.due).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>${esc(d.title)}<br><small style="color:var(--dim)">${esc((d.course || '').split(' FA ')[0])} · ${d.overdue ? 'просрочено' : 'не сдано'}</small></span></div>`).join('')}
       ${rem.map(r => `<div class="row"><span class="mono">${new Date(r.at * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>⏰ ${esc(r.text)}</span></div>`).join('')}
-      ${waits.map(f => `<div class="row"><span class="mono">сейчас</span><span>Кадры «${esc(f.title)}» ждут OK</span></div>`).join('')}</div>`;
+      ${waits.map(f => `<div class="row"><span class="mono">сейчас</span><span>${f.review === 'draft' ? 'Черновик' : 'Кадры'} «${esc(f.title)}» ждут OK — в чате ${esc(deskName(animOf(f)))}</span></div>`).join('')}</div>`;
   }
-  if (thread === 'studio') return newHTML(films) + workHTML(films) + films.filter(f => f.needs_ok && (to === 'all' || to === animOf(f))).map(f => `<div class="pin"><h5>Кадры-превью ждут тебя</h5><b>${esc(f.title)}</b>
-      ${f.sheet ? `<a href="${f.sheet}" target="_blank" rel="noopener"><img class="sheet" src="${f.sheet}" alt="Кадры-превью ${esc(f.title)}" loading="lazy"></a>` : ''}
-      <div class="acts"><button type="button" class="p" data-ok="${esc(f.id)}" data-desk="${animOf(f)}" data-t="${esc(f.title)}">Ок, продолжай</button><button type="button" data-fix="${esc(f.title)}" data-desk="${animOf(f)}">Поправить</button></div></div>`).join('');
+  if (thread === 'studio') return newHTML(films) + workHTML(films);
   if (thread === 'study') { const c = S.canvas || {}, dl = (c.deadlines || []).filter(d => d.overdue || d.submitted === false).slice(0, 4);
     if (!dl.length && !c.unread) return '';
     return `<div class="pin"><h5>Canvas</h5>${dl.map(d => `<div class="row"><span class="mono ${d.overdue ? 'hot' : ''}">${new Date(d.due).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>${esc(d.title)}<br><small style="color:var(--dim)">${esc((d.course || '').split(' FA ')[0])}</small></span></div>`).join('')}${c.unread ? `<div class="row"><span class="mono">✉️</span><span>Непрочитанных сообщений: ${c.unread}</span></div>` : ''}</div>`; }
@@ -517,6 +516,11 @@ function msgHTML(m) {
   if (m.role === 'user') return `<div class="m me"><div class="bub">${esc(m.text)}<span class="tm">${tm(m.t)}</span></div></div>`;
   if (m.role === 'tool') return `<div class="m tool"><span>${esc(m.text)}</span></div>`;
   const mach = () => { const ms = (S && S.render && S.render.machines) || []; return ms.length ? `<div style="font-size:12.5px;color:var(--dim);margin-top:6px">Сейчас: ${ms.map(x => `${x.name} — ${x.online === false ? 'не в сети' : x.running ? 'рендерит' : 'свободен'}`).join(' · ')}</div>` : ''; };
+  const media = !m.media ? '' : m.media.includes('.mp4') ? `<video class="sheet" src="${m.media}" controls playsinline preload="metadata"></video>`
+    : `<a href="${m.media}" target="_blank" rel="noopener"><img class="sheet" src="${m.media}" alt="Кадры-превью" loading="lazy"></a>`;
+  if (m.ask && m.ask.review) return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${md(m.text)}${media}<span class="tm">${tm(m.t)}</span>
+      ${m.ask.state === 'open' ? `<div class="acts"><button type="button" class="p" data-ans="${m.id}" data-choice="ok">Ок, продолжай</button><button type="button" data-ans="${m.id}" data-choice="fix" data-desk="${m.desk}" data-t="${esc(m.ask.task)}" data-what="${m.ask.review === 'draft' ? 'черновик' : 'кадры'}">Поправить</button></div>`
+                               : `<div style="font-size:12px;color:var(--faint);margin-top:4px">${m.ask.state === 'ok' ? '→ одобрено' : m.ask.state === 'fix' ? '→ на исправление' : ''}</div>`}</div></div>`;
   if (m.ask && m.ask.options) return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${md(m.text)}<span class="tm">${tm(m.t)}</span>
       ${m.ask.state === 'open' ? mach() + `<div class="acts">${m.ask.options.map((o, i) => `<button type="button" class="${i ? '' : 'p'}" data-ans="${m.id}" data-choice="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
                                : `<div style="font-size:12px;color:var(--faint);margin-top:4px">→ ${esc(m.ask.choice || '')}</div>`}</div></div>`;
@@ -539,13 +543,13 @@ async function loadChat(force) {
     const visible = MS.filter((m, i) => m.role !== 'tool' || (i === MS.length - 1 || MS[i + 1].role === 'tool' ? MS.slice(i + 1).every(x => x.role === 'tool') : false));
     box.innerHTML = pinHTML() + (visible.map(msgHTML).join('') || `<div class="note">Напиши задачу — сотрудник выполнит её на Маке.</div>`);
     box.querySelectorAll('[data-ans]').forEach(b => b.onclick = async () => { b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
-      await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.ans, yes: !!b.dataset.yes, choice: b.dataset.choice || '' }) }); loadChat(true); });
+      await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.ans, yes: !!b.dataset.yes, choice: b.dataset.choice || '' }) });
+      if (b.dataset.choice === 'fix') { to = b.dataset.desk; lastSig = ''; chips(); const t = document.getElementById('txt'); t.value = `Поправь ${b.dataset.what} «${b.dataset.t}»: `; t.focus(); grow(); }
+      loadChat(true); });
     box.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '✓ отправлено';
       const msg = b.dataset.vdir ? `Голоса для «${b.dataset.t}» уже записаны: stickmen/_build/${b.dataset.vdir}/line*.wav. Проверь их Whisper и акцентом, собери stickmen/drafts/${b.dataset.step}/golosa.wav (реплики подряд, пауза 0,4 с) и передай Аниматору.`
                                  : `${b.dataset.what} для «${b.dataset.t}» (stickmen/drafts/${b.dataset.step}). Делай свой этап по процессу.`;
       send(msg, b.dataset.desk, { film: b.dataset.step, kind: 'take' }); });
-    box.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { b.disabled = true; send(`Кадры-превью «${b.dataset.t}» — ок, продолжай по процессу.`, b.dataset.desk, { film: b.dataset.ok, kind: 'ok' }); });
-    box.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { to = b.dataset.desk; lastSig = ''; chips(); loadChat(true); const t = document.getElementById('txt'); t.value = `Поправь кадры «${b.dataset.fix}»: `; t.focus(); grow(); });
     if (near || force) box.scrollTop = box.scrollHeight;
   } catch (e) {}
 }

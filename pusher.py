@@ -18,20 +18,44 @@ try:
 except Exception:                                        # python.org-сборка без сертификатов → системные macOS
     CTX = ssl.create_default_context(cafile='/etc/ssl/cert.pem') if os.path.exists('/etc/ssl/cert.pem') else ssl.create_default_context()
 sent = {}                                                # путь → mtime уже отправленной картинки
+HIST = os.path.join(HERE, 'chat.json')                   # копия переписки: облако перезапустилось (пуш) — вернём её туда
+hlock = threading.Lock()
 
 
-def post(path, data, ctype):
+def post(path, data, ctype, t=30):
     rq = urllib.request.Request(URL + path, data=data, method='POST', headers={'Content-Type': ctype, 'X-Office-Token': TOKEN})
-    with urllib.request.urlopen(rq, timeout=30, context=CTX) as r: return r.read()
+    with urllib.request.urlopen(rq, timeout=t, context=CTX) as r: return r.read()
+
+
+def remember(m):
+    """сообщение → chat.json (без хода работы и без вопросов с кнопками — те возвращает worker.repost)."""
+    if not m.get('text') or m.get('role') == 'tool' or m.get('ask'): return
+    with hlock:
+        try: h = json.load(open(HIST, encoding='utf-8'))
+        except Exception: h = []
+        h.append({k: m[k] for k in ('desk', 'role', 'text', 'final', 'film') if m.get(k)} | {'t': m.get('t') or time.time()})
+        json.dump(h[-300:], open(HIST, 'w', encoding='utf-8'), ensure_ascii=False)
+
+
+def restore():
+    """облако перезапустилось — вернуть переписку (облако примет её один раз за запуск)."""
+    try:
+        h = json.load(open(HIST, encoding='utf-8'))
+        post('/api/restore', json.dumps(h[-250:], ensure_ascii=False).encode('utf-8'), 'application/json', 60)
+    except Exception as e: print('restore:', e, flush=True)
 
 
 def api_get(path):                                        # для worker: забрать входящие (POST с токеном)
-    return json.loads(post(path, b'{}', 'application/json') or b'[]')
+    res = json.loads(post(path, b'{}', 'application/json') or b'[]')
+    if path == '/api/inbox':
+        for m in res: remember(m)
+    return res
 
 
 def api_reply(d):
     for i in range(3):
-        try: return post('/api/reply', json.dumps(d, ensure_ascii=False).encode('utf-8'), 'application/json')
+        try:
+            r = post('/api/reply', json.dumps(d, ensure_ascii=False).encode('utf-8'), 'application/json'); remember(d); return r
         except Exception: time.sleep(2)
 
 
@@ -41,6 +65,9 @@ def upload(url):
     try: mt = os.path.getmtime(full)
     except OSError: return
     if sent.get(rel) == mt: return
+    if full.lower().endswith('.mp4'):                    # черновое видео — как есть, если не огромное
+        if os.path.getsize(full) <= 40_000_000: post('/api/upload?p=' + quote(rel), open(full, 'rb').read(), 'video/mp4', 300); sent[rel] = mt
+        return
     from PIL import Image
     im = Image.open(full).convert('RGB'); im.thumbnail((1400, 1400))
     buf = io.BytesIO(); im.save(buf, 'JPEG', quality=82)
@@ -54,6 +81,7 @@ def main():
     threading.Thread(target=server.poll_render, daemon=True).start()
     global worker
     import worker
+    worker.UPLOAD = upload
     threading.Thread(target=worker.loop, args=(api_get, api_reply), daemon=True).start()   # чат с сайта → Claude Code
     if os.environ.get('TELEGRAM_TOKEN') and os.environ.get('CANVAS_TOKEN'):                 # Секретарь: Canvas → напоминания в Telegram
         sys.path.insert(0, os.path.join(HERE, 'integrations')); import secretary
@@ -66,8 +94,12 @@ def main():
                 for k in ('sheet', 'collage'):
                     if f.get(k): upload(f[k])
             boot = (post('/api/push', json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json') or b'').decode()
-            if boot and boot != 'ok' and boot != BOOT[0]:                 # облако перезапустилось (или передатчик) — вернуть открытые вопросы
-                worker.repost(api_reply); BOOT[0] = boot
+            if boot and boot != 'ok' and boot != BOOT[0]:                 # облако перезапустилось (или передатчик): картинки, переписку, открытые вопросы
+                sent.clear(); BOOT[0] = boot
+                for f in st['films']:
+                    for k in ('sheet', 'collage'):
+                        if f.get(k): upload(f[k])
+                restore(); worker.repost(api_reply)
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'push failed:', e, flush=True)
         time.sleep(30)
