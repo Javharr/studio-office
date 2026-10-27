@@ -48,6 +48,7 @@ DESKS = {
     'qa': ('Тестировщик', 'work', WORK, 'тест-кейсы, чек-листы, баг-репорты. Результат — файлы в папке работы (Markdown/таблица), в ответе коротко что сделал и где лежит.', False),
     'docs': ('Писатель', 'work', WORK, 'протоколы тестирования, ТЗ, инструкции, письма. Результат — файлы в папке работы, в ответе коротко что и где.', False),
 }
+MODELS = {'animator': ('opus', 'xhigh'), 'writer': ('opus', 'medium'), 'voice': ('opus', 'medium'), 'editor': ('opus', 'medium')}   # стол → (модель, усилие); остальные — по умолчанию
 NEXT = {'writer': 'voice', 'animator': 'editor'}       # конвейер; голоса → Аниматор офис передаёт сам (pipeline.py)
 HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa', 'docs')}
 
