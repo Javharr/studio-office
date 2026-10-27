@@ -126,9 +126,9 @@ def films():
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
         sheet = os.path.join(d, 'preview_sheet.png')
-        if os.path.exists(sheet): item['sheet'] = '/file?p=' + os.path.relpath(sheet, V)
+        if os.path.exists(sheet): item['sheet'] = '/file?p=%s&v=%d' % (os.path.relpath(sheet, V), os.path.getmtime(sheet)); item['sheet_t'] = os.path.getmtime(sheet)
         draft = os.path.join(d, 'draft.mp4')
-        if os.path.exists(draft): item['draft'] = '/file?p=' + os.path.relpath(draft, V); item['draft_t'] = os.path.getmtime(draft)
+        if os.path.exists(draft): item['draft'] = '/file?p=%s&v=%d' % (os.path.relpath(draft, V), os.path.getmtime(draft)); item['draft_t'] = os.path.getmtime(draft)
         if f:
             mp4 = pipeline.final_mp4(d)
             if mp4:
@@ -219,7 +219,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': desk, 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued'}
             if film: m['film'] = film
-            if d.get('kind') in ('take', 'ok', 'draft_ok'): m['kind'] = d['kind']
+            if d.get('kind') in ('take', 'ok', 'draft_ok', 'fix'): m['kind'] = d['kind']
             MSGS.append(m); del MSGS[:-600]
             return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/answer' and CLOUD:                             # «Да, начинай» / «Позже» на вопрос сотрудника

@@ -4,7 +4,8 @@
 drafts/<ролик>/office.json: desk — кому ролик отдан, script_ok / approved / draft_ok — сценарий / кадры / черновик одобрены,
 asked — о чём уже спросили, shown_preview / shown_draft — какую версию кадров / черновика уже показали (чтобы не повторять).
 Кадры-превью сначала проверяет Ревьюер (review.md: «ВЕРДИКТ: ОК / ПРАВКИ»): review_req — какую версию листа (mtime) ему отдали,
-fix_sheet — эта версия ушла Аниматору на исправление, reviewed — проверена (или кругов уже 3) → показываем владельцу.
+fix_sheet — эта версия ушла Аниматору на исправление (fix_by: owner — по твоему «Поправить», иначе Ревьюер), fix_draft — то же для черновика,
+reviewed — проверена (или кругов уже 3) → показываем владельцу.
 Если владелец одобрил словами в чате, сотрудник отмечает сам:
   python3 ~/projects/office/pipeline.py ok|frames-ok|draft-ok <папка ролика>   (сценарий | кадры-превью | черновик)
 vrender start … --render из задачи офиса сначала спрашивает `pipeline.py can-render <ролик> <аргументы>`: без записанного «Ок» не рендерит."""
@@ -74,16 +75,21 @@ def state(d):
         who = st.get('desk') if st.get('desk') in TEAMS['editor'] else 'editor'
         out.update(stage='монтаж: проверка и описание', stage_i=4, owner=who, next='Whisper, коллаж, описание и строка в final/README.md')
     elif st.get('approved') and os.path.exists(os.path.join(d, 'draft.mp4')) and not st.get('draft_ok'):
-        out.update(stage='черновик ждёт OK', stage_i=4, owner='you', next='Посмотреть черновое видео', needs_ok=True, review='draft')
+        if st.get('fix_draft') == int(os.path.getmtime(os.path.join(d, 'draft.mp4'))):   # ты попросил поправить — ждём новый черновик
+            who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+            out.update(stage='черновик на исправлении', stage_i=4, owner=who, next='Исправить черновик по твоим замечаниям', review='draft')
+        else:
+            out.update(stage='черновик ждёт OK', stage_i=4, owner='you', next='Посмотреть черновое видео', needs_ok=True, review='draft')
     elif st.get('approved'):
         who = st.get('desk') if st.get('desk') in TEAMS['animator'] + TEAMS['editor'] else 'animator'
         out.update(stage='рендер и сборка', stage_i=4, owner=who, next='Рендер и сборка')
     elif sheet:                                                         # кадры-превью: сначала Ревьюер, ошибки — Аниматору, потом владелец
         mt = int(os.path.getmtime(os.path.join(d, 'preview_sheet.png'))); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
-        if mt in (st.get('reviewed'), st.get('shown_preview')):
+        if st.get('fix_sheet') == mt:                                   # ушли на исправление (Ревьюер или ты) — ждём новый лист
+            out.update(stage='кадры на исправлении', stage_i=3, owner=anim, review='preview',
+                       next='Исправить кадры по твоим замечаниям' if st.get('fix_by') == 'owner' else 'Исправить ошибки Ревьюера (review.md)')
+        elif mt in (st.get('reviewed'), st.get('shown_preview')):
             out.update(stage='кадры ждут OK', stage_i=3, owner='you', next='Посмотреть кадры-превью', needs_ok=True, review='preview')
-        elif st.get('fix_sheet') == mt:
-            out.update(stage='кадры на исправлении', stage_i=3, owner=anim, next='Исправить ошибки Ревьюера (review.md)', review='preview')
         else:
             out.update(stage='кадры на проверке', stage_i=3, owner='reviewer', next='Проверить кадры-превью', review='preview')
     elif golosa:
@@ -109,7 +115,7 @@ def can_render(d, args):
     """можно ли рендерить видео ролика: кадры-превью одобрены; финал (не черновик --res < 100) — ещё и черновик. Нельзя — текст почему."""
     ps = state(d); f = os.path.basename(d); t = title_of(d)
     m = re.search(r'--res\s+(\d+)', ' '.join(args)); draft = bool(m and int(m.group(1)) < 100)
-    if ps.get('review') != 'preview' and (not ps['needs_ok'] or draft): return None   # черновик после правок — можно
+    if ps.get('review') != 'preview' and (ps.get('review') != 'draft' or draft): return None   # черновик (в т. ч. после правок) — можно
     what, cmd, under = (('кадры-превью «%s» ещё не одобрены' % t, 'frames-ok', 'кадрами') if ps['review'] == 'preview'
                         else ('черновое видео «%s» ещё не одобрено' % t, 'draft-ok', 'черновиком'))
     return (f'⛔ Рендер не запущен: {what} владельцем.\n'

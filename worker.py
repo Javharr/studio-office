@@ -192,8 +192,8 @@ def check_frames(post, d, st, title):
     f = os.path.basename(d); sheet = os.path.join(d, 'preview_sheet.png'); rv = os.path.join(d, 'review.md'); mt = int(os.path.getmtime(sheet))
     anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
     if st.get('fix_sheet') == mt:                                       # ушло Аниматору на исправление — ждём новый лист
-        if (st.get('fix_job') not in jobs() and idle(anim) and not any(x['desk'] == anim for x in bg().values())
-                and time.time() - st.get('fix_t', 0) > 600): pipeline.save_status(d, reviewed=mt)   # не пересохранил — решает владелец
+        if (st.get('fix_by') != 'owner' and st.get('fix_job') not in jobs() and idle(anim) and not any(x['desk'] == anim for x in bg().values())
+                and time.time() - st.get('fix_t', 0) > 600): pipeline.save_status(d, reviewed=mt, fix_sheet=None)   # не пересохранил — решает владелец
         return
     if time.time() - mt < 30 or not idle(anim): return                  # аниматор ещё пишет кадры
     n = len(glob.glob(os.path.join(d, 'stills', '*.png')))
@@ -214,7 +214,7 @@ def check_frames(post, d, st, title):
     text = open(rv, encoding='utf-8').read().strip()
     if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I) and st.get('review_rounds', 1) < ROUNDS:
         body = text.split('\n', 1)[1].strip() if '\n' in text else ''; jid = 'fx%d' % (time.time() * 1000)
-        pipeline.save_status(d, fix_sheet=mt, fix_job=jid, fix_t=time.time())
+        pipeline.save_status(d, fix_sheet=mt, fix_job=jid, fix_t=time.time(), fix_by='reviewer')
         dispatch({'id': jid, 'desk': anim, 'film': f,
                   'text': f'🔍 Ревьюер нашёл ошибки в кадрах-превью «{title}» (stickmen/drafts/{f}/review.md):\n{body[:3500]}\n\n'
                           f'Исправь всё, пересохрани stills и preview_sheet.png — Ревьюер проверит снова, потом кадры увидит владелец.'}, post)
@@ -223,6 +223,14 @@ def check_frames(post, d, st, title):
     else:                                                               # ОК (или кругов хватит) — дальше show_review покажет владельцу с заметками
         pipeline.save_status(d, reviewed=mt)
         event(f'Ревьюер: кадры «{title}» проверены' + (' — ошибок нет' if 'ПРАВК' not in text.split('\n', 1)[0].upper() else ', ошибки остались — решает владелец'), 'done', desk='reviewer')
+
+
+def owner_fix(film, what):
+    """ты попросил поправить кадры / черновик → ролик «на исправлении» у Аниматора, пока он не сохранит новую версию (старую не показываем)."""
+    d = os.path.join(DRAFTS, film or '-'); p = os.path.join(d, 'preview_sheet.png' if what == 'кадры' else 'draft.mp4')
+    if not film or not os.path.exists(p): return
+    mt = int(os.path.getmtime(p))
+    pipeline.save_status(d, **({'fix_sheet': mt, 'fix_by': 'owner', 'fix_t': time.time()} if what == 'кадры' else {'fix_draft': mt}))
 
 
 def fresh(rv, st):
@@ -477,6 +485,8 @@ def run_job(msg, post):
     if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
     if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец нажал «Ок» под кадрами-превью
     if film and msg.get('kind') == 'draft_ok': set_film(film, draft_ok=True)    # … под черновым видео
+    fx = re.match(r'\s*Поправь (кадры|черновик)', msg['text'])                 # «Поправить» под кадрами / черновиком
+    if fx and dept == 'studio': owner_fix(film or desk_film(desk), fx.group(1))
     env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept == 'studio' else '')   # vrender: рендер только после «Ок»
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
     e = {'desk': desk, 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid}

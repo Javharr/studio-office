@@ -776,7 +776,7 @@ function actCard(f) {
     <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${fixBtn('s' + f.id, '✎ Поправить')}</div>
     ${FIX.has('s' + f.id) ? box('s' + f.id, 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
   if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
-    body = `<div class="ask rev">${who(desk)}<div class="say">${dr ? 'Черновое видео ждёт' : 'Кадры-превью ждут'} твоего решения.</div><div class="mw">${media(dr ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
+    body = `<div class="ask rev">${who(desk)}<div class="say">${dr ? 'Черновое видео' : 'Кадры-превью'} (версия ${when(dr ? f.draft_t : f.sheet_t)}) ${dr ? 'ждёт' : 'ждут'} твоего решения.</div><div class="mw">${media(dr ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
     <div class="acts"><button type="button" class="p" data-okf="${esc(f.id)}" data-desk="${desk}" data-dr="${dr ? 1 : ''}" data-t="${esc(f.title)}">✓ Ок, дальше</button>${fixBtn('k' + f.id, '✎ Поправить')}</div>
     ${FIX.has('k' + f.id) ? box('k' + f.id, desk, f.id, `Поправь ${dr ? 'черновик' : 'кадры'} «${f.title}»: `, 'Что поправить?') : ''}</div>`; }
   if (!body) body = `<div class="say">${esc(f.next || f.stage)}</div>${talk(f)}`;
