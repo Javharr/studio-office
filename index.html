@@ -238,6 +238,7 @@
   .film .fl b { color: var(--ink); font-weight: 600; }
   .film .fin { display: grid; gap: 8px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
   .film .fin small { display: block; font: 12px var(--mono); color: var(--faint); overflow-wrap: anywhere; margin-top: 2px; }
+  .film .fin pre.desc { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.45 var(--sans, inherit); color: var(--ink); user-select: text; }
   .film .fin button { all: unset; cursor: pointer; justify-self: start; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 10px; background: var(--accent); color: #fff; }
   .film video.fv { width: 100%; max-width: 360px; border-radius: 10px; background: #000; }
   details.sc { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
@@ -696,6 +697,7 @@ function filmCard(f) {
     ${who ? `<div class="fl">${who}</div>` : ''}
     ${f.video ? `<div class="fl fin"><div>🎬 <b>Финал</b>${f.video_dur ? ' · ' + Math.round(f.video_dur) + ' с' : ''}${f.video_mb ? ' · ' + f.video_mb + ' МБ' : ''} · собран ${when(f.video_t)}
       <small>${esc(f.video_path)}</small></div>${f.video_up ? vid(f.video, f.id) : '<small>на сайте не показываю — старый или больше 40 МБ, файл на Маке</small>'}</div>` : ''}
+    ${f.desc ? `<div class="fl fin"><div>📝 <b>Название и описание</b></div><pre class="desc">${esc(f.desc)}</pre><button type="button" data-copy="${esc(f.id)}">Копировать</button></div>` : f.video ? '<div class="fl">📝 Описания пока нет — его пишет Монтажёр</div>' : ''}
     ${f.draft && !f.video ? `<div class="fl fin"><div>🎞 <b>Черновое видео</b> · ${when(f.draft_t)}</div>${f.draft_up ? vid(f.draft, f.id + '-d') : ''}</div>` : ''}
     ${f.sheet || f.collage ? `<div class="fl">${f.sheet ? `<a href="${f.sheet}" target="_blank" rel="noopener">кадры-превью</a>` : ''}${f.collage ? ` · <a href="${f.collage}" target="_blank" rel="noopener">коллаж</a>` : ''}</div>` : ''}</div>`;
 }
@@ -759,6 +761,12 @@ function renderFilms() {
   const open = [...v.querySelectorAll('details[open] summary')].map(s => s.textContent);
   if ([...v.querySelectorAll('video')].some(x => !x.paused)) return;   // смотришь видео — не перерисовываем
   v.innerHTML = filmsHTML(); v.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { PLAY.add(b.dataset.play); renderFilms(); const x = v.querySelector('video.fv'); });
+  v.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
+    const f = ((S && S.films) || []).find(x => x.id === b.dataset.copy), ok = () => { b.textContent = 'Скопировано ✓'; setTimeout(() => b.textContent = 'Копировать', 1800); };
+    if (!f) return;
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(f.desc).then(ok, () => {});
+    else { const t = document.createElement('textarea'); t.value = f.desc; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); ok(); }
+  });
   v.querySelectorAll('details summary').forEach(s => { if (open.includes(s.textContent)) s.parentNode.open = true; });
   v.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '✓ взято';
     fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ desk: freeOf('voice'), text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' }) }); });

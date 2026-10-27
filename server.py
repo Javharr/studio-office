@@ -134,8 +134,12 @@ def films():
             if mp4:
                 item.update(video='/file?p=' + os.path.relpath(mp4, V), video_path=os.path.relpath(mp4, V), video_t=os.path.getmtime(mp4),
                             video_mb=round(os.path.getsize(mp4) / 1e6), video_dur=_dur(mp4))
-            col = os.path.join(f, 'final_collage.jpg')
-            if os.path.exists(col): item['collage'] = '/file?p=' + os.path.relpath(col, V)
+        if f or ps['stage_i'] >= 4:                                     # коллаж и описание — у финала, иначе в черновиках (так клал Монтажёр)
+            col = next(iter(sorted(glob.glob(os.path.join(f, '*collage*.jpg')) if f else []) or sorted(glob.glob(os.path.join(d, '*collage*.jpg')))), None)
+            if col: item['collage'] = '/file?p=' + os.path.relpath(col, V)
+            for p in ([os.path.join(f, 'описание.txt')] if f else []) + [os.path.join(d, 'описание.txt')]:
+                if os.path.exists(p):
+                    item['desc'] = open(p, encoding='utf-8').read().strip()[:3000]; break
         res.append(item)
     return res
 
