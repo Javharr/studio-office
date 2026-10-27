@@ -91,7 +91,7 @@ def state(d):
         elif mt in (st.get('reviewed'), st.get('shown_preview')):
             out.update(stage='кадры ждут OK', stage_i=3, owner='you', next='Посмотреть кадры-превью', needs_ok=True, review='preview')
         else:
-            out.update(stage='кадры на проверке', stage_i=3, owner='reviewer', next='Проверить кадры-превью', review='preview')
+            out.update(stage='кадры на проверке', stage_i=3, owner=st.get('review_desk') if st.get('review_desk') in TEAMS.get('reviewer', ()) else 'reviewer', next='Проверить кадры-превью', review='preview')
     elif golosa:
         who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'     # кто из аниматоров (свободного выбирает worker)
         out.update(stage='сцена', stage_i=3, owner=who, next='Делать сцену и кадры-превью')

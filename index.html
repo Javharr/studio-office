@@ -345,13 +345,14 @@ const DEPTS = [
     agents: [{ id: 'secretary', name: 'Секретарь', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346' }] },
   { id: 'studio', name: 'Студия', lead: 'studio', room: [240, 8, 136, 240], label: [300, 20], door: { x: 240, y: 198, side: 'l' },
     // три колонки столов; новый сотрудник (id из TEAMS в staff.py) — ещё одна строка здесь, стол и стул нарисуются сами
-    agents: [{ id: 'writer', name: 'Сценарист', seat: [262, 58], hair: '#6b3f22', shirt: '#ff7a45' },
-             { id: 'voice', name: 'Озвучка', seat: [308, 58], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [354, 58], hair: '#d9a066', shirt: '#5b6cf6' },
-             { id: 'animator', name: 'Аниматор', seat: [262, 114], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [308, 114], hair: '#2b2b2b', shirt: '#e0457b' },
-             { id: 'animator3', name: 'Аниматор 3', map: 'Аним. 3', seat: [354, 114], hair: '#9b5a2b', shirt: '#7cb342' },
-             { id: 'editor', name: 'Монтажёр', seat: [262, 170], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [308, 170], hair: '#7a4a2a', shirt: '#d9a521' },
-             { id: 'editor3', name: 'Монтажёр 3', map: 'Монт. 3', seat: [354, 170], hair: '#2b2b2b', shirt: '#4fb38a' },
-             { id: 'reviewer', name: 'Ревьюер', seat: [308, 222], hair: '#3d2b1f', shirt: '#f2c94c' }] },
+    agents: [{ id: 'writer', name: 'Сценарист', seat: [262, 50], hair: '#6b3f22', shirt: '#ff7a45' },
+             { id: 'voice', name: 'Озвучка', seat: [308, 50], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [354, 50], hair: '#d9a066', shirt: '#5b6cf6' },
+             { id: 'animator', name: 'Аниматор', seat: [262, 96], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [308, 96], hair: '#2b2b2b', shirt: '#e0457b' },
+             { id: 'animator3', name: 'Аниматор 3', map: 'Аним. 3', seat: [354, 96], hair: '#9b5a2b', shirt: '#7cb342' },
+             { id: 'editor', name: 'Монтажёр', seat: [262, 142], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [308, 142], hair: '#7a4a2a', shirt: '#d9a521' },
+             { id: 'editor3', name: 'Монтажёр 3', map: 'Монт. 3', seat: [354, 142], hair: '#2b2b2b', shirt: '#4fb38a' },
+             { id: 'reviewer', name: 'Ревьюер', seat: [262, 188], hair: '#3d2b1f', shirt: '#f2c94c' }, { id: 'reviewer2', name: 'Ревьюер 2', map: 'Ревь. 2', seat: [308, 188], hair: '#a0522d', shirt: '#e0b030' },
+             { id: 'reviewer3', name: 'Ревьюер 3', map: 'Ревь. 3', seat: [354, 188], hair: '#1f1f1f', shirt: '#c9a227' }] },
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
     agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' }, { id: 'mail', name: 'Почтальон', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c' },
              { id: 'tutor', name: 'Репетитор', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a' }] },
@@ -397,7 +398,7 @@ function pic(x, y, w, h, c) { r(b, x, y, w, h, '#c9a24a'); r(b, x + 1.5, y + 1.5
 function sofa(x, y, w, h, c, d) { shadow(x, y, w, h); r(b, x, y, w, h, d); r(b, x + 3, y + 3, w - 6, h - 6, c); }
 function lamp(x, y) { b.globalAlpha = .18; r(b, x - 8, y - 8, 16, 16, '#ffe9a6'); b.globalAlpha = 1; r(b, x - 2, y - 2, 4, 4, '#ffd76a'); }
 // рендер-ферма: Mac, ПК, ноутбук — по две стойки на машину, внизу Студии
-const DEVICES = [{ id: 'mac', name: 'Mac', x: 258, y: 208 }, { id: 'win', name: 'ПК', x: 304, y: 208 }, { id: 'lap', name: 'Ноутбук', x: 350, y: 208 }];
+const DEVICES = [{ id: 'mac', name: 'Mac', x: 258, y: 216 }, { id: 'win', name: 'ПК', x: 304, y: 216 }, { id: 'lap', name: 'Ноутбук', x: 350, y: 216 }];
 function rack(x, y) { shadow(x, y, 14, 30); r(b, x, y, 14, 30, '#202432'); for (let i = 0; i < 5; i++) r(b, x + 2, y + 3 + i * 5.5, 10, 3, '#2d3345'); }
 function cooler(x, y) { r(b, x, y, 8, 10, '#dfe6ee'); r(b, x + 1, y - 6, 6, 7, '#7cc7ff'); }
 function walls() {
@@ -434,7 +435,7 @@ function drawBuffer() {
   DEPTS.find(d => d.id === 'studio').agents.forEach(({ seat: [sx, sy] }) => { const x = sx - 17, y = sy - 22;
     desk(x, y, 34, 14); monitor(x + 2, y + 1, 1); monitor(x + 21, y + 2); keyboard(x + 11, y + 10); chair(sx, sy + 6); });
   r(b, 250, 12, 60, 14, '#1d2030'); r(b, 252, 14, 56, 10, '#244a6b'); for (let i = 0; i < 6; i++) r(b, 255 + i * 9, 18, 6, 2, '#5ee38f');
-  DEVICES.forEach(dv => { rack(dv.x - 7, dv.y); rack(dv.x - 7 + 15, dv.y); }); plant(366, 20); plant(366, 186);
+  DEVICES.forEach(dv => { rack(dv.x - 7, dv.y); rack(dv.x - 7 + 15, dv.y); }); plant(366, 20);
   r(b, 314, 12, 22, 10, '#3a3f55'); r(b, 316, 14, 18, 6, '#ffcf4a');
   // учёба: книжные полки, стол для занятий, ковёр, кресло
   shelf(14, 132, 58); shelf(80, 132, 40); rug(26, 170, 96, 60, '#5b7fa6', '#7096c0', '#f2d27a');

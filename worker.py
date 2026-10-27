@@ -201,21 +201,23 @@ def check_frames(post, d, st, title):
                 and time.time() - st.get('fix_t', 0) > 600): pipeline.save_status(d, reviewed=mt, fix_sheet=None)   # не пересохранил — решает владелец
         return
     if time.time() - mt < 30 or not idle(anim): return                  # аниматор ещё пишет кадры
-    n = len(glob.glob(os.path.join(d, 'stills', '*.png')))
-    if st.get('review_req') != mt or (st.get('review_job') not in jobs() and idle('reviewer') and not fresh(rv, st) and time.time() - st.get('review_t', 0) > 120):
+    n = len(glob.glob(os.path.join(d, 'stills', '*.png'))); rvd = st.get('review_desk') if st.get('review_desk') in TEAMS['reviewer'] else 'reviewer'
+    if st.get('review_req') != mt or (st.get('review_job') not in jobs() and idle(rvd) and not fresh(rv, st) and time.time() - st.get('review_t', 0) > 120):
+        who = next((k for k in [rvd] + list(TEAMS['reviewer']) if idle(k)), None)   # тот же Ревьюер (помнит прошлый круг) или свободный
+        if not who: return                                              # все Ревьюеры заняты — подождём
         tries = st.get('review_tries', 0) + 1 if st.get('review_req') == mt else 1   # проверка потерялась (офис перезапускался) — ещё раз
         rounds = st.get('review_rounds', 0) + (st.get('review_req') != mt)
         if tries > 2: pipeline.save_status(d, reviewed=mt); return      # Ревьюер не отвечает — пусть смотрит владелец
         jid = 'rv%d' % (time.time() * 1000)
-        pipeline.save_status(d, review_req=mt, review_t=time.time(), review_rounds=rounds, review_tries=tries, review_job=jid)
-        post({'desk': 'reviewer', 'role': 'bot', 'film': f, 'text': f'🔍 Новые кадры-превью «{title}» (кадров: {n}, делал {name(anim)}) — проверяю'
+        pipeline.save_status(d, review_req=mt, review_t=time.time(), review_rounds=rounds, review_tries=tries, review_job=jid, review_desk=who)
+        post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🔍 Новые кадры-превью «{title}» (кадров: {n}, делал {name(anim)}) — проверяю'
               + (f' (круг {rounds} из {ROUNDS}).' if rounds > 1 else '.')})
-        dispatch({'id': jid, 'desk': 'reviewer', 'film': f, 'text': f'Проверь кадры-превью «{title}» (делал {name(anim)}): кадры в stickmen/drafts/{f}/stills/ ({n} шт.), '
+        dispatch({'id': jid, 'desk': who, 'film': f, 'text': f'Проверь кадры-превью «{title}» (делал {name(anim)}): кадры в stickmen/drafts/{f}/stills/ ({n} шт.), '
                   f'лист stickmen/drafts/{f}/preview_sheet.png, сценарий stickmen/drafts/{f}/сценарий.md. Итог — stickmen/drafts/{f}/review.md '
                   f'(первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ»).' + (' Это исправленная версия — проверь, что прошлые ошибки ушли, и всё заново.' if rounds > 1 else '')}, post)
-        event(f'{name(anim)} → Ревьюер: кадры «{title}» на проверку', 'handoff', desk=anim, to='reviewer')
+        event(f'{name(anim)} → {name(who)}: кадры «{title}» на проверку', 'handoff', desk=anim, to=who)
         return
-    if not fresh(rv, st) or not idle('reviewer'): return                # ещё проверяет
+    if not fresh(rv, st) or not idle(rvd): return                       # ещё проверяет
     text = open(rv, encoding='utf-8').read().strip()
     if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I) and st.get('review_rounds', 1) < ROUNDS:
         body = text.split('\n', 1)[1].strip() if '\n' in text else ''; jid = 'fx%d' % (time.time() * 1000)
@@ -224,10 +226,10 @@ def check_frames(post, d, st, title):
                   'text': f'🔍 Ревьюер нашёл ошибки в кадрах-превью «{title}» (stickmen/drafts/{f}/review.md):\n{body[:3500]}\n\n'
                           f'Исправь всё, пересохрани stills и preview_sheet.png — Ревьюер проверит снова, потом кадры увидит владелец.'}, post)
         post({'desk': anim, 'role': 'bot', 'film': f, 'text': f'🔍 Ревьюер вернул кадры «{title}» на исправление:\n{body[:1500]}'})
-        event(f'Ревьюер → {name(anim)}: кадры «{title}» — на исправление', 'handoff', desk='reviewer', to=anim)
+        event(f'{name(rvd)} → {name(anim)}: кадры «{title}» — на исправление', 'handoff', desk=rvd, to=anim)
     else:                                                               # ОК (или кругов хватит) — дальше show_review покажет владельцу с заметками
         pipeline.save_status(d, reviewed=mt)
-        event(f'Ревьюер: кадры «{title}» проверены' + (' — ошибок нет' if 'ПРАВК' not in text.split('\n', 1)[0].upper() else ', ошибки остались — решает владелец'), 'done', desk='reviewer')
+        event(f'{name(rvd)}: кадры «{title}» проверены' + (' — ошибок нет' if 'ПРАВК' not in text.split('\n', 1)[0].upper() else ', ошибки остались — решает владелец'), 'done', desk=rvd)
 
 
 def owner_fix(film, what):
