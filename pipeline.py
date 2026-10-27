@@ -48,13 +48,29 @@ def final_dir(d):
     return None
 
 
+def described(fin):
+    """Монтажёр закончил: в final/README.md есть строка про этот ролик (папка ролика в таблице)."""
+    try: text = open(os.path.join(FINAL, 'README.md'), encoding='utf-8').read()
+    except OSError: return False
+    return bool(re.search(r'(^|[\s|/])' + re.escape(os.path.basename(fin)) + r'([\s|/]|$)', text, re.M))
+
+
+def final_mp4(d):
+    fin = final_dir(d); v = glob.glob(os.path.join(fin, '*.mp4')) if fin else []
+    return max(v, key=os.path.getmtime) if v else None
+
+
 def state(d):
     """этап ролика: stage, stage_i (0–5), owner — кто ходит сейчас (desk / 'you' / ''), next — что ему сделать."""
     st = status(d); fin = final_dir(d); key = re.sub(r'^\d+_', '', os.path.basename(d))
     golosa = glob.glob(os.path.join(d, 'golosa*.wav')); sheet = os.path.exists(os.path.join(d, 'preview_sheet.png'))
     out = {'taken': bool(st.get('desk')), 'approved': bool(st.get('approved'))}
-    if fin and glob.glob(os.path.join(fin, '*.mp4')):
+    mp4 = final_mp4(d)
+    if mp4 and (described(fin) or time.time() - os.path.getmtime(mp4) > 86400):    # старые ролики (до офиса) — готовы и без строки
         out.update(stage='готово', stage_i=5, owner='', next='')
+    elif mp4:                                                           # финал собран — Монтажёр: Whisper, коллаж, описание, строка в README
+        who = st.get('desk') if st.get('desk') in TEAMS['editor'] else 'editor'
+        out.update(stage='монтаж: проверка и описание', stage_i=4, owner=who, next='Whisper, коллаж, описание и строка в final/README.md')
     elif st.get('approved') and os.path.exists(os.path.join(d, 'draft.mp4')) and not st.get('draft_ok'):
         out.update(stage='черновик ждёт OK', stage_i=4, owner='you', next='Посмотреть черновое видео', needs_ok=True, review='draft')
     elif st.get('approved'):

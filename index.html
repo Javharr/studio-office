@@ -234,6 +234,12 @@
   .film .chip { font-size: 12px; color: var(--dim); align-self: start; white-space: nowrap; }
   .film .chip.ok { color: var(--ok); } .film .chip.wait { color: var(--warn); }
   .film a { color: var(--accent); font-size: 13px; }
+  .film .fl { grid-column: 1 / -1; font-size: 13.5px; color: var(--dim); }
+  .film .fl b { color: var(--ink); font-weight: 600; }
+  .film .fin { display: grid; gap: 8px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+  .film .fin small { display: block; font: 12px var(--mono); color: var(--faint); overflow-wrap: anywhere; margin-top: 2px; }
+  .film .fin button { all: unset; cursor: pointer; justify-self: start; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 10px; background: var(--accent); color: #fff; }
+  .film video.fv { width: 100%; max-width: 360px; border-radius: 10px; background: #000; }
   details.sc { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
   details.sc summary { cursor: pointer; font-weight: 600; }
   details.sc pre { white-space: pre-wrap; font: 13px/1.5 var(--sans); color: var(--dim); max-height: 45vh; overflow: auto; }
@@ -676,15 +682,29 @@ document.getElementById('composer').addEventListener('submit', e => { e.preventD
 
 // ================= pages: films and stats =================
 const STAGES = ['идея', 'сценарий', 'озвучка', 'анимация', 'монтаж', 'готово'];
+const when = t => { if (!t) return ''; const d = new Date(t * 1000), now = new Date(), hm = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === now.toDateString() ? 'сегодня в ' + hm : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ' в ' + hm; };
+const PLAY = new Set();                                               // какие видео на странице «Ролики» открыты
+// карточка ролика: этап, кто ведёт и что дальше, финал (смотреть, длительность, где лежит), кадры-превью, черновик, коллаж
+function filmCard(f) {
+  const lc = x => x ? x[0].toLowerCase() + x.slice(1) : '';
+  const who = f.stage_i < 5 && f.owner ? (f.owner === 'you' ? '<b>Ждёт тебя</b>: ' + esc(lc(f.next)) : `Ведёт: <b>${esc(deskName(f.owner))}</b>${f.next ? ' — ' + esc(lc(f.next)) : ''}`) : '';
+  const vid = (src, id) => PLAY.has(id) ? `<video class="fv" src="${src}" controls playsinline preload="metadata"></video>` : `<button type="button" class="p" data-play="${id}">▶ Смотреть</button>`;
+  return `<div class="film"><div><b>${esc(f.title)}</b><div style="font-size:12.5px;color:var(--faint)">${esc(f.id)}${f.since && f.stage_i < 5 ? ' · обновлено ' + when(f.since) : ''}</div></div>
+    <span class="chip ${f.stage_i === 5 ? 'ok' : f.needs_ok ? 'wait' : ''}">${esc(f.stage)}</span>
+    <div class="stg">${STAGES.map((s, i) => `<i class="${i <= f.stage_i ? 'on' : ''}" title="${s}"></i>`).join('')}</div>
+    ${who ? `<div class="fl">${who}</div>` : ''}
+    ${f.video ? `<div class="fl fin"><div>🎬 <b>Финал</b>${f.video_dur ? ' · ' + Math.round(f.video_dur) + ' с' : ''}${f.video_mb ? ' · ' + f.video_mb + ' МБ' : ''} · собран ${when(f.video_t)}
+      <small>${esc(f.video_path)}</small></div>${f.video_up ? vid(f.video, f.id) : '<small>на сайте не показываю — старый или больше 40 МБ, файл на Маке</small>'}</div>` : ''}
+    ${f.draft && !f.video ? `<div class="fl fin"><div>🎞 <b>Черновое видео</b> · ${when(f.draft_t)}</div>${f.draft_up ? vid(f.draft, f.id + '-d') : ''}</div>` : ''}
+    ${f.sheet || f.collage ? `<div class="fl">${f.sheet ? `<a href="${f.sheet}" target="_blank" rel="noopener">кадры-превью</a>` : ''}${f.collage ? ` · <a href="${f.collage}" target="_blank" rel="noopener">коллаж</a>` : ''}</div>` : ''}</div>`;
+}
 function filmsHTML() {
   const films = (S && S.films) || [], scripts = films.filter(f => f.script), r = S && S.render;
   return `<h1>Ролики</h1><p>Сценарии, этапы и рендер.</p>
     ${scripts.length ? `<div class="block"><h3>Сценарии <span>берёшь — уходит в озвучку</span></h3><div class="films">${scripts.map(f => `<details class="sc"><summary>${esc(f.title)}</summary><pre>${esc(f.script)}</pre>
       ${CLOUD ? `<div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button><button type="button" data-edit="${esc(f.id)}">Поправить</button></div>` : ''}</details>`).join('')}</div></div>` : ''}
-    <div class="block"><h3>Все ролики <span>${films.length}</span></h3><div class="films">${films.map(f => `<div class="film"><div><b>${esc(f.title)}</b><div style="font-size:12.5px;color:var(--faint)">${esc(f.id)}</div></div>
-      <span class="chip ${f.stage_i === 5 ? 'ok' : f.needs_ok ? 'wait' : ''}">${esc(f.stage)}</span>
-      <div class="stg">${STAGES.map((s, i) => `<i class="${i <= f.stage_i ? 'on' : ''}" title="${s}"></i>`).join('')}</div>
-      ${f.sheet ? `<a href="${f.sheet}" target="_blank" rel="noopener">кадры-превью</a>` : ''}${f.collage ? ` <a href="${f.collage}" target="_blank" rel="noopener">коллаж</a>` : ''}</div>`).join('')}</div></div>
+    <div class="block"><h3>Все ролики <span>${films.length}</span></h3><div class="films">${films.map(filmCard).join('')}</div></div>
     <div class="block"><h3>Рендер-ферма <span>${r && r.dir ? esc(r.dir.replace('frames_', '')) : ''}</span></h3><div class="machines">${((r && r.machines) || [{ name: 'Mac' }, { name: 'ПК' }, { name: 'Ноутбук' }]).map(m =>
       `<div class="mach"><b><i class="dot ${m.running ? 'work' : m.online === false ? 'wait' : ''}"></i>${m.name}</b><span>${m.online === false ? 'не в сети' : m.running ? 'рендерит · ' + m.frames + ' кадр.' : 'свободен'}</span></div>`).join('')}</div></div>`;
 }
@@ -737,7 +757,9 @@ function apply() {
 function renderFilms() {
   const v = document.getElementById('filmsView'); if (v.contains(document.activeElement) && document.activeElement !== document.body) return;
   const open = [...v.querySelectorAll('details[open] summary')].map(s => s.textContent);
-  v.innerHTML = filmsHTML(); v.querySelectorAll('details summary').forEach(s => { if (open.includes(s.textContent)) s.parentNode.open = true; });
+  if ([...v.querySelectorAll('video')].some(x => !x.paused)) return;   // смотришь видео — не перерисовываем
+  v.innerHTML = filmsHTML(); v.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { PLAY.add(b.dataset.play); renderFilms(); const x = v.querySelector('video.fv'); });
+  v.querySelectorAll('details summary').forEach(s => { if (open.includes(s.textContent)) s.parentNode.open = true; });
   v.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '✓ взято';
     fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ desk: freeOf('voice'), text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' }) }); });
   v.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { setView('office'); openThread('studio', 'writer'); const t = document.getElementById('txt'); t.value = `Поправь сценарий stickmen/drafts/${b.dataset.edit}/сценарий.md: `; t.focus(); grow(); });

@@ -33,7 +33,7 @@ def remember(m):
     with hlock:
         try: h = json.load(open(HIST, encoding='utf-8'))
         except Exception: h = []
-        h.append({k: m[k] for k in ('desk', 'role', 'text', 'final', 'film') if m.get(k)} | {'t': m.get('t') or time.time()})
+        h.append({k: m[k] for k in ('desk', 'role', 'text', 'final', 'film', 'media') if m.get(k)} | {'t': m.get('t') or time.time()})
         json.dump(h[-300:], open(HIST, 'w', encoding='utf-8'), ensure_ascii=False)
 
 
@@ -96,7 +96,9 @@ def main():
         try:
             st = server.snapshot()
             for f in st['films']:
-                f.pop('video', None)                     # видео не гоняем в облако (тяжёлые)
+                for k in ('video', 'draft'):             # видео — только свежие (3 дня) и не больше 40 МБ, остальные на сайте — путём к файлу
+                    t = f.get(k + '_t') or 0
+                    if f.get(k) and time.time() - t < 3 * 86400 and (f.get(k + '_mb') or 0) <= 40: upload(f[k]); f[k + '_up'] = True
                 for k in ('sheet', 'collage'):
                     if f.get(k): upload(f[k])
             boot = (post('/api/push', json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json') or b'').decode()

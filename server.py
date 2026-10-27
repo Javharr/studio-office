@@ -102,21 +102,38 @@ def film_status(d):
     except Exception: return {}
 
 
+DUR = {}
+
+
+def _dur(p):
+    """длительность видео (ffprobe; запоминаем по времени файла)."""
+    k = (p, os.path.getmtime(p))
+    if k not in DUR:
+        try: DUR[k] = round(float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p], capture_output=True, text=True, timeout=20).stdout), 1)
+        except Exception: DUR[k] = 0
+    return DUR[k]
+
+
 def films():
     """ролики по папкам drafts/ и final/ → этап (по готовым файлам, pipeline.py)."""
     import pipeline
     res = []
     for d in sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)[:12]:
         base = os.path.basename(d); ps = pipeline.state(d); f = pipeline.final_dir(d)
-        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': (pipeline.status(d) or {}).get('desk', ''), **ps}
+        st = pipeline.status(d) or {}
+        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), **ps}
         if ps['stage_i'] <= 1 and not ps['taken']:                     # свободный сценарий — на странице «Ролики»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
         sheet = os.path.join(d, 'preview_sheet.png')
         if os.path.exists(sheet): item['sheet'] = '/file?p=' + os.path.relpath(sheet, V)
+        draft = os.path.join(d, 'draft.mp4')
+        if os.path.exists(draft): item['draft'] = '/file?p=' + os.path.relpath(draft, V); item['draft_t'] = os.path.getmtime(draft)
         if f:
-            mp4 = glob.glob(os.path.join(f, '*.mp4'))
-            if mp4: item['video'] = '/file?p=' + os.path.relpath(mp4[0], V)
+            mp4 = pipeline.final_mp4(d)
+            if mp4:
+                item.update(video='/file?p=' + os.path.relpath(mp4, V), video_path=os.path.relpath(mp4, V), video_t=os.path.getmtime(mp4),
+                            video_mb=round(os.path.getsize(mp4) / 1e6), video_dur=_dur(mp4))
             col = os.path.join(f, 'final_collage.jpg')
             if os.path.exists(col): item['collage'] = '/file?p=' + os.path.relpath(col, V)
         res.append(item)
@@ -276,7 +293,8 @@ class H(BaseHTTPRequestHandler):
                 for i, h in enumerate(json.loads(body)[-250:]):
                     if isinstance(h, dict) and h.get('desk') in CHAT_DESKS and h.get('text'):
                         old.append({'id': 'h%d' % i, 'desk': h['desk'], 'role': 'user' if h.get('role') == 'user' else 'bot', 'text': str(h['text'])[:8000],
-                                    't': float(h.get('t') or 0), 'state': 'done', **({'final': True} if h.get('final') else {})})
+                                    't': float(h.get('t') or 0), 'state': 'done', **({'final': True} if h.get('final') else {}),
+                                    **({'media': str(h['media'])[:300]} if str(h.get('media', '')).startswith('/file?p=') else {})})
                 MSGS[:0] = sorted(old, key=lambda m: m['t'])
             return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/push':

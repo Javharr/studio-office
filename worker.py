@@ -136,6 +136,45 @@ def _advance(post):
             notify(f'🎙 Голоса для «{title}» готовы.\n{name(who)} спрашивает: делать сцену и кадры-превью?')
         elif ps.get('needs_ok'):                                         # кадры-превью / черновое видео → показать владельцу, ждать «Ок»
             show_review(post, d, ps['review'], st, title)
+        mp4 = pipeline.final_mp4(d)
+        if mp4 and ps['stage_i'] == 4:                                  # финал собран → показать видео; Монтажёру — проверка и описание
+            show_final(post, d, mp4, st, title)
+            st = pipeline.status(d)
+            if st.get('desk') not in TEAMS['editor'] and st.get('asked') not in TEAMS['editor']:
+                who = free('editor', f)
+                if who:
+                    task = (f'Финал «{title}» собран: {os.path.relpath(mp4, V)}. Сделай по процессу: проверка Whisper, коллаж, описание '
+                            f'и строка в stickmen/final/README.md (папка {os.path.basename(os.path.dirname(mp4))}).')
+                    ask(post, {'desk': who, 'role': 'bot', 'text': f'🎬 Финал «{title}» собран. Сделать проверку, коллаж и описание?', 'ask': task, 'from': st.get('desk') or 'animator', 'film': f})
+                    pipeline.save_status(d, asked=who); event(f'{name(st.get("desk") or "animator")} → {name(who)}: финал «{title}» собран', 'handoff', desk=st.get('desk') or 'animator', to=who)
+    for d in glob.glob(os.path.join(DRAFTS, '*')):                      # Монтажёр дописал строку в README → ролик готов полностью
+        st = pipeline.status(d) if os.path.isdir(d) else {}
+        if st.get('shown_final') and not st.get('told_done') and pipeline.state(d)['stage_i'] == 5:
+            title = pipeline.title_of(d); pipeline.save_status(d, told_done=True)
+            event(f'«{title}» готов полностью: видео, проверка и описание', 'done', desk='editor')
+            notify(f'✅ «{title}» готов полностью — видео, проверка и описание (stickmen/final/README.md). Можно выкладывать.')
+
+
+def duration(path):
+    try: return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True, timeout=20).stdout)
+    except Exception: return 0
+
+
+def show_final(post, d, mp4, st, title):
+    """финал собран → сообщение с видео в чат того, кто вёл ролик, + Telegram. Каждую версию — один раз."""
+    mt = int(os.path.getmtime(mp4))
+    if st.get('shown_final') == mt or time.time() - mt < 20: return     # (ещё пишется — подождём)
+    who = st.get('desk') if st.get('desk') in DESKS else 'animator'; rel = os.path.relpath(mp4, V); url = '/file?p=' + rel
+    try:
+        if UPLOAD: UPLOAD(url)
+    except Exception as e: print('upload:', e, flush=True)
+    sec = duration(mp4); size = os.path.getsize(mp4) / 1e6
+    text = (f'🎬 Финал «{title}» собран — {sec:.0f} с, {size:.0f} МБ.\nФайл: {rel}\n'
+            + ('Монтажёр делает проверку Whisper, коллаж и описание.' if who in TEAMS['editor'] else 'Дальше Монтажёр: проверка Whisper, коллаж, описание.'))
+    post({'desk': who, 'role': 'bot', 'text': text, 'film': os.path.basename(d), 'media': url + '&v=%d' % mt})
+    pipeline.save_status(d, shown_final=mt)
+    event(f'{name(who)}: финал «{title}» собран', 'done', desk=who)
+    notify(text, mp4)
 
 
 REVIEW = {  # что показать: файл, вопрос, что будет после «Ок»
