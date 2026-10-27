@@ -2,7 +2,7 @@
   python3 ~/projects/office/office.py work animator "сцена «Пицца»" --acc <email аккаунта Claude> --dev Mac
   python3 ~/projects/office/office.py wait animator "кадры-превью ждут OK" --acc … --dev …
   python3 ~/projects/office/office.py idle animator --acc … --dev …
-Столы: writer, voice, animator, editor (farm и boss офис считает сам).
+Столы: writer, voice, animator, animator2, editor, editor2 (farm и boss офис считает сам).
 За одним столом может сидеть несколько чатов (разные аккаунты / устройства) — каждый отмечается своим --acc/--dev.
 --acc: email аккаунта превращается в короткое имя по OFFICE_ACCOUNTS из ~/projects/office/.env («почта=Имя,почта=Имя»), иначе — часть до @.
 С ПК/ноутбука: ssh mac 'python3 ~/projects/office/office.py …'.

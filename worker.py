@@ -7,7 +7,7 @@
 import glob, json, os, queue, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-from staff import DESKS, MODELS, NEXT, HANDOFF_TO, VIDEOS as V
+from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V
 import pipeline
 
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
@@ -18,7 +18,7 @@ HANDOFF = re.compile(r'^\s*ПЕРЕДАТЬ:\s*(\w+)\s*\|\s*([\w-]+)\s*\|\s*(.+)
 RENDERQ = re.compile(r'^\s*СПРОСИТЬ_РЕНДЕР:\s*([\w-]+)\s*\|\s*([^|\n]+?)\s*\|\s*(.+)$', re.M)
 MACHINES = ['Mac + ПК + ноутбук', 'ПК + ноутбук', 'Mac + ПК', 'Только Mac', 'Только ПК', 'Только ноутбук']
 DRAFTS = os.path.join(V, 'stickmen', 'drafts')
-TIMEOUT = 45 * 60; TIMEOUT_LONG = {'animator': 90 * 60}
+TIMEOUT = 45 * 60; TIMEOUT_LONG = {'animator': 90 * 60, 'animator2': 90 * 60}
 # необратимое и «наружу» — только владелец в обычном чате
 DENY = ['Bash(git push:*)', 'Bash(git reset --hard:*)', 'Bash(rm -rf:*)', 'Bash(rm -fr:*)', 'Bash(curl -X POST:*)', 'Bash(railway:*)', 'Bash(gh:*)',
         'Bash(sudo:*)', 'Bash(launchctl:*)', 'Bash(vrender stop:*)', 'WebFetch', 'mcp__computer-use__*']
@@ -95,16 +95,26 @@ def advance(post):
     finally: adv_lock.release()
 
 
+def free(role, film=''):
+    """свободный стол роли (Аниматор / Аниматор 2 …): не работает и не ждёт твоего ответа по другому ролику; все заняты — None."""
+    asks = _load(ASKS, [])
+    for k in TEAMS.get(role, (role,)):
+        if k not in running and not busy(k) and not any(a.get('desk') == k and a.get('film') != film for a in asks): return k
+
+
 def _advance(post):
     for d, ps in pipeline.films_in_work():
         f = os.path.basename(d); st = pipeline.status(d); title = pipeline.title_of(d)
-        if ps['owner'] == 'animator' and ps['stage'] == 'сцена' and st.get('asked') != 'animator' and not busy('animator'):
+        if ps['stage'] == 'сцена' and st.get('asked') not in TEAMS['animator']:
+            who = free('animator', f)
+            if not who: continue                                        # оба аниматора заняты — спросим, когда кто-то освободится
             task = f'Сцена и кадры-превью для «{title}»: сценарий stickmen/drafts/{f}/сценарий.md, голоса stickmen/drafts/{f}/golosa.wav'
-            ask(post, {'desk': 'animator', 'role': 'bot', 'text': f'🎙 Голоса для «{title}» готовы. Делать сцену и кадры-превью?', 'ask': task, 'from': 'voice', 'film': f})
-            pipeline.save_status(d, asked='animator'); event(f'Озвучка → Аниматор: голоса «{title}» готовы', 'handoff', desk='voice', to='animator')
-            notify(f'🎙 Голоса для «{title}» готовы.\nАниматор спрашивает: делать сцену и кадры-превью?')
+            ask(post, {'desk': who, 'role': 'bot', 'text': f'🎙 Голоса для «{title}» готовы. Делать сцену и кадры-превью?', 'ask': task, 'from': 'voice', 'film': f})
+            pipeline.save_status(d, asked=who); event(f'Озвучка → {name(who)}: голоса «{title}» готовы', 'handoff', desk='voice', to=who)
+            notify(f'🎙 Голоса для «{title}» готовы.\n{name(who)} спрашивает: делать сцену и кадры-превью?')
         elif ps.get('needs_ok') and st.get('asked') != 'ok':
-            pipeline.save_status(d, asked='ok'); event(f'Аниматор: кадры-превью «{title}» ждут твой OK', 'ask', desk='animator')
+            who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+            pipeline.save_status(d, asked='ok'); event(f'{name(who)}: кадры-превью «{title}» ждут твой OK', 'ask', desk=who)
             notify(f'🎬 Кадры-превью «{title}» готовы — посмотри и нажми «Ок, продолжай» в чате Студии.')
 
 
@@ -208,6 +218,7 @@ def run_job(msg, post):
         notify(f'🖥 {nm} спрашивает, где рендерить {kind.strip()} «{f}»: Mac, ПК или ноутбук.')
         event(f'{nm} спрашивает, где рендерить «{f}»', 'ask', desk=desk)
     for to, f, task in handoffs[-1:]:                                  # следующий сотрудник спрашивает «начинать?»
+        to = next((k for r, team in TEAMS.items() if to in team for k in [free(r, f)] if k), to)   # двое на роль — свободному
         if f and not stage_ready(desk, f):
             post({'desk': desk, 'role': 'bot', 'text': f'⏸ Дальше не передаю: этап «{nm}» для {f} ещё не закончен (нет голосов).'}); continue
         if f and pipeline.status(os.path.join(DRAFTS, f)).get('asked') == to: continue      # офис уже спросил сам

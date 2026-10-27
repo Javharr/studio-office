@@ -244,14 +244,15 @@
 const DEPTS = [
   { id: 'lobby', name: 'Ресепшен', lead: 'secretary', room: [8, 8, 160, 120], label: [88, 22], door: { x: 168, y: 92, side: 'r' },
     agents: [{ id: 'secretary', name: 'Секретарь', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346' }] },
-  { id: 'studio', name: 'Студия', lead: 'studio', room: [240, 8, 136, 192], label: [300, 20], door: { x: 240, y: 158, side: 'l' },
-    agents: [{ id: 'writer', name: 'Сценарист', seat: [274, 62], hair: '#6b3f22', shirt: '#ff7a45' }, { id: 'voice', name: 'Озвучка', seat: [342, 62], hair: '#2b2b2b', shirt: '#8a5cf6' },
-             { id: 'animator', name: 'Аниматор', seat: [274, 122], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'editor', name: 'Монтажёр', seat: [342, 122], hair: '#c9772d', shirt: '#22b8a5' }] },
+  { id: 'studio', name: 'Студия', lead: 'studio', room: [240, 8, 136, 240], label: [300, 20], door: { x: 240, y: 198, side: 'l' },
+    agents: [{ id: 'writer', name: 'Сценарист', seat: [274, 58], hair: '#6b3f22', shirt: '#ff7a45' }, { id: 'voice', name: 'Озвучка', seat: [342, 58], hair: '#2b2b2b', shirt: '#8a5cf6' },
+             { id: 'animator', name: 'Аниматор', seat: [274, 114], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', seat: [342, 114], hair: '#2b2b2b', shirt: '#e0457b' },
+             { id: 'editor', name: 'Монтажёр', seat: [274, 170], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', seat: [342, 170], hair: '#7a4a2a', shirt: '#d9a521' }] },
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
     agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' }, { id: 'mail', name: 'Почтальон', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c' },
              { id: 'tutor', name: 'Репетитор', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a' }] },
-  { id: 'work', name: 'Работа', lead: 'work', room: [240, 200, 136, 176], label: [308, 292], door: { x: 240, y: 270, side: 'l' },
-    agents: [{ id: 'qa', name: 'Тестировщик', seat: [274, 250], hair: '#1f1f1f', shirt: '#3b6fd8' }, { id: 'docs', name: 'Писатель', seat: [342, 250], hair: '#8a5a32', shirt: '#9aa3b8' }] },
+  { id: 'work', name: 'Работа', lead: 'work', room: [240, 248, 136, 128], label: [308, 344], door: { x: 240, y: 304, side: 'l' },
+    agents: [{ id: 'qa', name: 'Тестировщик', seat: [274, 292], hair: '#1f1f1f', shirt: '#3b6fd8' }, { id: 'docs', name: 'Писатель', seat: [342, 292], hair: '#8a5a32', shirt: '#9aa3b8' }] },
   { id: 'kitchen', name: 'Кухня', room: [8, 248, 136, 128], label: [76, 284], door: { x: 144, y: 304, side: 'r' }, agents: [] },
 ];
 const LEADNAME = { studio: 'Студия', work: 'Работа' };                     // координаторы без места на карте
@@ -292,7 +293,7 @@ function pic(x, y, w, h, c) { r(b, x, y, w, h, '#c9a24a'); r(b, x + 1.5, y + 1.5
 function sofa(x, y, w, h, c, d) { shadow(x, y, w, h); r(b, x, y, w, h, d); r(b, x + 3, y + 3, w - 6, h - 6, c); }
 function lamp(x, y) { b.globalAlpha = .18; r(b, x - 8, y - 8, 16, 16, '#ffe9a6'); b.globalAlpha = 1; r(b, x - 2, y - 2, 4, 4, '#ffd76a'); }
 // рендер-ферма: Mac, ПК, ноутбук — по две стойки на машину, внизу Студии
-const DEVICES = [{ id: 'mac', name: 'Mac', x: 258, y: 164 }, { id: 'win', name: 'ПК', x: 304, y: 164 }, { id: 'lap', name: 'Ноутбук', x: 350, y: 164 }];
+const DEVICES = [{ id: 'mac', name: 'Mac', x: 258, y: 208 }, { id: 'win', name: 'ПК', x: 304, y: 208 }, { id: 'lap', name: 'Ноутбук', x: 350, y: 208 }];
 function rack(x, y) { shadow(x, y, 14, 30); r(b, x, y, 14, 30, '#202432'); for (let i = 0; i < 5; i++) r(b, x + 2, y + 3 + i * 5.5, 10, 3, '#2d3345'); }
 function cooler(x, y) { r(b, x, y, 8, 10, '#dfe6ee'); r(b, x + 1, y - 6, 6, 7, '#7cc7ff'); }
 function walls() {
@@ -305,19 +306,19 @@ function walls() {
   wall(142, 128, 3, 52); wall(142, 196, 3, 52);        // учёба | холл (дверь 180–196)
   wall(8, 246, 137, 3);                                // учёба / кухня
   wall(142, 248, 3, 48); wall(142, 312, 3, 64);        // кухня | холл (дверь 296–312)
-  wall(238, 8, 3, 142); wall(238, 166, 3, 34);         // студия | холл (дверь 150–166)
-  wall(240, 198, 136, 3);                              // студия / работа
-  wall(238, 200, 3, 62); wall(238, 278, 3, 98);        // работа | холл (дверь 262–278)
-  [[166, 84, 'r'], [142, 180, 'r'], [142, 296, 'r'], [238, 150, 'l'], [238, 262, 'l']].forEach(([x, y, s]) => { r(b, x + (s === 'r' ? 3 : -13), y, 13, 2.5, '#9b6a3e'); });
+  wall(238, 8, 3, 182); wall(238, 206, 3, 42);         // студия | холл (дверь 190–206)
+  wall(240, 246, 136, 3);                              // студия / работа
+  wall(238, 248, 3, 48); wall(238, 312, 3, 64);        // работа | холл (дверь 296–312)
+  [[166, 84, 'r'], [142, 180, 'r'], [142, 296, 'r'], [238, 190, 'l'], [238, 296, 'l']].forEach(([x, y, s]) => { r(b, x + (s === 'r' ? 3 : -13), y, 13, 2.5, '#9b6a3e'); });
 }
 function drawBuffer() {
   r(b, 0, 0, 384, 384, '#23263a');
   marble(144, 8, 96, 368);
   wood(8, 8, 160, 120, '#6e4a33', '#5a3b28', '#7d5640');      // ресепшен
-  tiles(240, 8, 136, 192);                                     // студия
+  tiles(240, 8, 136, 240);                                     // студия
   wood(8, 128, 136, 120, '#b98455', '#9d6d43', '#c99666');     // учёба
   wood(8, 248, 136, 128, '#c48e5a', '#a77446', '#d39d6a');     // кухня
-  wood(240, 200, 136, 176, '#b3814f', '#946640', '#c49262');   // работа
+  wood(240, 248, 136, 128, '#b3814f', '#946640', '#c49262');   // работа
   // ресепшен: большой стол на ковре, кресла, картины, шкаф
   rug(22, 30, 132, 88, '#2b3a5c', '#3b5079', '#c9a24a');
   pic(30, 10, 22, 12, '#e98b4f'); pic(60, 10, 40, 14, '#3a2f5a'); r(b, 64, 18, 32, 4, '#f2a65a'); pic(108, 10, 22, 12, '#5aa0c8');
@@ -325,11 +326,11 @@ function drawBuffer() {
   desk(60, 46, 56, 16); r(b, 70, 49, 18, 9, '#2f6b4a'); r(b, 96, 50, 6, 6, '#ffd76a');
   chair(88, 76, '#3a3030'); sofa(28, 90, 30, 16, '#4a4a55', '#33333c'); sofa(116, 90, 30, 16, '#4a4a55', '#33333c'); desk(68, 98, 40, 10);
   plant(18, 18, 1); plant(150, 114); lamp(102, 52);
-  // студия: два ряда столов с мониторами, экран на стене, серверные стойки
-  [[256, 40], [324, 40], [256, 100], [324, 100]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 4, y + 1, 1); monitor(x + 23, y + 2); keyboard(x + 12, y + 10); });
-  [[274, 62], [342, 62], [274, 122], [342, 122]].forEach(([x, y]) => chair(x, y + 6));
+  // студия: три ряда столов с мониторами, экран на стене, серверные стойки
+  [[256, 36], [324, 36], [256, 92], [324, 92], [256, 148], [324, 148]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 4, y + 1, 1); monitor(x + 23, y + 2); keyboard(x + 12, y + 10); });
+  [[274, 58], [342, 58], [274, 114], [342, 114], [274, 170], [342, 170]].forEach(([x, y]) => chair(x, y + 6));
   r(b, 250, 12, 60, 14, '#1d2030'); r(b, 252, 14, 56, 10, '#244a6b'); for (let i = 0; i < 6; i++) r(b, 255 + i * 9, 18, 6, 2, '#5ee38f');
-  DEVICES.forEach(dv => { rack(dv.x - 7, dv.y); rack(dv.x - 7 + 15, dv.y); }); plant(366, 20); plant(366, 150, 1);
+  DEVICES.forEach(dv => { rack(dv.x - 7, dv.y); rack(dv.x - 7 + 15, dv.y); }); plant(366, 20); plant(366, 186);
   r(b, 314, 12, 22, 10, '#3a3f55'); r(b, 316, 14, 18, 6, '#ffcf4a');
   // учёба: книжные полки, стол для занятий, ковёр, кресло
   shelf(14, 132, 58); shelf(80, 132, 40); rug(26, 170, 96, 60, '#5b7fa6', '#7096c0', '#f2d27a');
@@ -341,16 +342,16 @@ function drawBuffer() {
   desk(40, 304, 56, 22); [[46, 298], [62, 298], [78, 298], [46, 328], [62, 328], [78, 328]].forEach(([x, y]) => r(b, x, y, 8, 5, '#3b2f2a'));
   sofa(18, 352, 64, 18, '#6a8f6f', '#4f6f54'); cooler(122, 352); plant(132, 296); plant(16, 290);
   // работа: два стола, доска, круглый стол переговоров
-  r(b, 262, 204, 76, 10, '#f4f4f4'); r(b, 266, 207, 30, 1, '#5aa0c8'); r(b, 266, 210, 20, 1, '#e98b4f'); r(b, 300, 206, 30, 5, '#cfd5e3');
-  [[256, 226], [324, 226]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 12, y + 1, 1); keyboard(x + 13, y + 10); });
-  [[274, 250], [342, 250]].forEach(([x, y]) => chair(x, y + 6));
-  const cx = 308, cy = 324; for (let a = 0; a < 8; a++) { const t = a / 8 * Math.PI * 2; chair(cx + Math.cos(t) * 40, cy + Math.sin(t) * 40, '#262a36'); }
-  b.fillStyle = '#1f2a44'; b.beginPath(); b.arc(cx * S2, cy * S2, 30 * S2, 0, 7); b.fill(); b.fillStyle = '#2d3b5e'; b.beginPath(); b.arc(cx * S2, cy * S2, 26 * S2, 0, 7); b.fill();
-  r(b, cx - 8, cy - 6, 16, 12, '#4a6a9a'); plant(366, 366, 1); plant(250, 366); plant(366, 290);
+  r(b, 262, 252, 76, 10, '#f4f4f4'); r(b, 266, 255, 30, 1, '#5aa0c8'); r(b, 266, 258, 20, 1, '#e98b4f'); r(b, 300, 254, 30, 5, '#cfd5e3');
+  [[256, 268], [324, 268]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 12, y + 1, 1); keyboard(x + 13, y + 10); });
+  [[274, 292], [342, 292]].forEach(([x, y]) => chair(x, y + 6));
+  const cx = 308, cy = 346; for (let a = 0; a < 6; a++) { const t = a / 6 * Math.PI * 2; chair(cx + Math.cos(t) * 23, cy + Math.sin(t) * 22, '#262a36'); }
+  b.fillStyle = '#1f2a44'; b.beginPath(); b.arc(cx * S2, cy * S2, 16 * S2, 0, 7); b.fill(); b.fillStyle = '#2d3b5e'; b.beginPath(); b.arc(cx * S2, cy * S2, 13 * S2, 0, 7); b.fill();
+  plant(366, 366, 1); plant(250, 366); plant(366, 318);
   // холл: лифт, скамейки, растения у дверей
   r(b, 176, 8, 32, 6, '#7a7f8c'); r(b, 180, 10, 11, 3, '#b8bcc6'); r(b, 193, 10, 11, 3, '#b8bcc6');
-  plant(156, 120); plant(228, 140); plant(156, 236); plant(228, 300); plant(158, 362); plant(226, 362);
-  r(b, 150, 318, 8, 32, '#6b6f7a'); r(b, 226, 196, 8, 32, '#6b6f7a'); cooler(222, 250);
+  plant(156, 120); plant(228, 140); plant(156, 236); plant(228, 270); plant(158, 362); plant(226, 362);
+  r(b, 150, 318, 8, 32, '#6b6f7a'); r(b, 226, 92, 8, 32, '#6b6f7a'); cooler(222, 250);
   walls();
 }
 
@@ -484,9 +485,9 @@ function pinHTML() {
       ${rem.map(r => `<div class="row"><span class="mono">${new Date(r.at * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>⏰ ${esc(r.text)}</span></div>`).join('')}
       ${waits.map(f => `<div class="row"><span class="mono">сейчас</span><span>Кадры «${esc(f.title)}» ждут OK</span></div>`).join('')}</div>`;
   }
-  if (thread === 'studio') return workHTML(films) + films.filter(f => f.needs_ok && (to === 'all' || to === 'animator')).map(f => `<div class="pin"><h5>Кадры-превью ждут тебя</h5><b>${esc(f.title)}</b>
+  if (thread === 'studio') return workHTML(films) + films.filter(f => f.needs_ok && (to === 'all' || to === animOf(f))).map(f => `<div class="pin"><h5>Кадры-превью ждут тебя</h5><b>${esc(f.title)}</b>
       ${f.sheet ? `<a href="${f.sheet}" target="_blank" rel="noopener"><img class="sheet" src="${f.sheet}" alt="Кадры-превью ${esc(f.title)}" loading="lazy"></a>` : ''}
-      <div class="acts"><button type="button" class="p" data-ok="${esc(f.id)}" data-t="${esc(f.title)}">Ок, продолжай</button><button type="button" data-fix="${esc(f.title)}">Поправить</button></div></div>`).join('');
+      <div class="acts"><button type="button" class="p" data-ok="${esc(f.id)}" data-desk="${animOf(f)}" data-t="${esc(f.title)}">Ок, продолжай</button><button type="button" data-fix="${esc(f.title)}" data-desk="${animOf(f)}">Поправить</button></div></div>`).join('');
   if (thread === 'study') { const c = S.canvas || {}, dl = (c.deadlines || []).filter(d => d.overdue || d.submitted === false).slice(0, 4);
     if (!dl.length && !c.unread) return '';
     return `<div class="pin"><h5>Canvas</h5>${dl.map(d => `<div class="row"><span class="mono ${d.overdue ? 'hot' : ''}">${new Date(d.due).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>${esc(d.title)}<br><small style="color:var(--dim)">${esc((d.course || '').split(' FA ')[0])}</small></span></div>`).join('')}${c.unread ? `<div class="row"><span class="mono">✉️</span><span>Непрочитанных сообщений: ${c.unread}</span></div>` : ''}</div>`; }
@@ -494,6 +495,7 @@ function pinHTML() {
 }
 // «В работе»: ролики на этапах (этап — по готовым файлам), кто ходит и кнопка следующего шага.
 // Показывается в общем чате Студии и в личном чате того, чей сейчас ход.
+const ANIMS = ['animator', 'animator2'], animOf = f => ANIMS.includes(f.desk) ? f.desk : 'animator';   // кто из аниматоров ведёт ролик
 function workHTML(films) {
   const act = films.filter(f => f.stage_i >= 1 && f.stage_i < 5 && (f.taken || f.stage_i >= 2) && !f.needs_ok && (to === 'all' || f.owner === to));
   if (!act.length) return '';
@@ -535,8 +537,8 @@ async function loadChat(force) {
       const msg = b.dataset.vdir ? `Голоса для «${b.dataset.t}» уже записаны: stickmen/_build/${b.dataset.vdir}/line*.wav. Проверь их Whisper и акцентом, собери stickmen/drafts/${b.dataset.step}/golosa.wav (реплики подряд, пауза 0,4 с) и передай Аниматору.`
                                  : `${b.dataset.what} для «${b.dataset.t}» (stickmen/drafts/${b.dataset.step}). Делай свой этап по процессу.`;
       send(msg, b.dataset.desk, { film: b.dataset.step, kind: 'take' }); });
-    box.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { b.disabled = true; send(`Кадры-превью «${b.dataset.t}» — ок, продолжай по процессу.`, 'animator', { film: b.dataset.ok, kind: 'ok' }); });
-    box.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { to = 'animator'; lastSig = ''; chips(); loadChat(true); const t = document.getElementById('txt'); t.value = `Поправь кадры «${b.dataset.fix}»: `; t.focus(); grow(); });
+    box.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { b.disabled = true; send(`Кадры-превью «${b.dataset.t}» — ок, продолжай по процессу.`, b.dataset.desk, { film: b.dataset.ok, kind: 'ok' }); });
+    box.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { to = b.dataset.desk; lastSig = ''; chips(); loadChat(true); const t = document.getElementById('txt'); t.value = `Поправь кадры «${b.dataset.fix}»: `; t.focus(); grow(); });
     if (near || force) box.scrollTop = box.scrollHeight;
   } catch (e) {}
 }

@@ -92,7 +92,7 @@ def poll_render():
         time.sleep(45)
 
 
-DESK_STAGE = {'writer': ('сценарий', 1), 'voice': ('озвучка', 2), 'animator': ('анимация', 3), 'editor': ('монтаж', 4)}
+DESK_STAGE = {'writer': ('сценарий', 1), 'voice': ('озвучка', 2), 'animator': ('анимация', 3), 'animator2': ('анимация', 3), 'editor': ('монтаж', 4), 'editor2': ('монтаж', 4)}
 
 
 def film_status(d):
@@ -331,8 +331,9 @@ def staff_state(fl):
         k = f.get('owner')
         if k in out and f['stage_i'] < 5 and out[k]['status'] == 'idle' and not out[k]['task'] and (f.get('taken') or f['stage_i'] >= 2):
             out[k]['task'] = 'очередь: %s «%s»' % (f['next'].lower(), f['title'])
-    waits = [f for f in fl if f.get('needs_ok')]
-    if waits and out['animator']['status'] != 'work': out['animator'].update(status='wait', task='кадры «%s» ждут OK' % waits[0]['title'])
+    for f in fl:                                                             # кадры ждут OK → «жду» над тем аниматором, кто их делал
+        k = f.get('desk') if str(f.get('desk')).startswith('animator') else 'animator'
+        if f.get('needs_ok') and k in out and out[k]['status'] != 'work': out[k].update(status='wait', task='кадры «%s» ждут OK' % f['title'])
     dl = [d for d in cv.get('deadlines', []) if d.get('submitted') is False or d.get('overdue')]
     if dl and out['curator']['status'] == 'idle': out['curator']['task'] = 'дедлайн %s: %s' % (dl[0]['due'][8:10] + '.' + dl[0]['due'][5:7], dl[0]['title'][:30])
     if cv.get('unread') and out['mail']['status'] == 'idle': out['mail']['task'] = 'непрочитанных: %d' % cv['unread']

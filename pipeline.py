@@ -3,7 +3,7 @@
 drafts/<ролик>/office.json: desk — кому ролик отдан, approved — кадры одобрены, asked — о чём уже спросили (чтобы не повторять)."""
 import glob, json, os, re
 
-from staff import VIDEOS as V
+from staff import TEAMS, VIDEOS as V
 B = os.path.join(V, 'stickmen', '_build'); DRAFTS = os.path.join(V, 'stickmen', 'drafts'); FINAL = os.path.join(V, 'stickmen', 'final')
 
 
@@ -50,12 +50,13 @@ def state(d):
     if fin and glob.glob(os.path.join(fin, '*.mp4')):
         out.update(stage='готово', stage_i=5, owner='', next='')
     elif st.get('approved'):
-        who = st.get('desk') if st.get('desk') in ('animator', 'editor') else 'animator'
+        who = st.get('desk') if st.get('desk') in TEAMS['animator'] + TEAMS['editor'] else 'animator'
         out.update(stage='рендер и сборка', stage_i=4, owner=who, next='Рендер и сборка')
     elif sheet:
         out.update(stage='кадры ждут OK', stage_i=3, owner='you', next='Посмотреть кадры-превью', needs_ok=True)
     elif golosa:
-        out.update(stage='сцена', stage_i=3, owner='animator', next='Делать сцену и кадры-превью')
+        who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'     # кто из аниматоров (свободного выбирает worker)
+        out.update(stage='сцена', stage_i=3, owner=who, next='Делать сцену и кадры-превью')
     else:
         vd = voice_dir(key) if st.get('desk') else None                 # реплики ищем только у роликов, отданных в работу
         lines = len(glob.glob(os.path.join(vd, 'line*.wav'))) if vd else 0
