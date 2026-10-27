@@ -55,11 +55,11 @@
   /* layout: map + chat */
   .office { display: grid; grid-template-columns: minmax(0, 1fr); }
   .chat, .stage { min-width: 0; }
-  @media (min-width: 980px) { .office { grid-template-columns: minmax(0, 1fr) 430px; height: calc(100dvh - 54px - env(safe-area-inset-top, 0px)); } }
+  @media (min-width: 980px) { .office { grid-template-columns: minmax(0, 1fr) clamp(360px, 30vw, 440px); height: calc(100dvh - 54px - env(safe-area-inset-top, 0px)); } }
   .stage { padding: 16px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); min-width: 0; overflow-y: auto; }
   @media (min-width: 980px) { .stage { padding: 20px 24px; } }
   .map { margin: 0 auto !important; }
-  @media (min-width: 980px) { .map { max-width: min(760px, calc(100dvh - 54px - 120px)) !important; } }
+  @media (min-width: 980px) { .map, .ticker { max-width: calc(100dvh - 54px - 36px) !important; } .stage { padding: 16px 20px !important; } }
   .map { position: relative; margin-top: 16px; border-radius: 12px; overflow: hidden; background: #23263a; max-width: 760px; }
   .map canvas { display: block; width: 100%; height: auto; cursor: pointer; }
   .tag { all: unset; cursor: pointer; position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
@@ -484,7 +484,7 @@ function pinHTML() {
       ${rem.map(r => `<div class="row"><span class="mono">${new Date(r.at * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>⏰ ${esc(r.text)}</span></div>`).join('')}
       ${waits.map(f => `<div class="row"><span class="mono">сейчас</span><span>Кадры «${esc(f.title)}» ждут OK</span></div>`).join('')}</div>`;
   }
-  if (thread === 'studio') return workHTML(films) + films.filter(f => f.needs_ok).map(f => `<div class="pin"><h5>Кадры-превью ждут тебя</h5><b>${esc(f.title)}</b>
+  if (thread === 'studio') return workHTML(films) + films.filter(f => f.needs_ok && (to === 'all' || to === 'animator')).map(f => `<div class="pin"><h5>Кадры-превью ждут тебя</h5><b>${esc(f.title)}</b>
       ${f.sheet ? `<a href="${f.sheet}" target="_blank" rel="noopener"><img class="sheet" src="${f.sheet}" alt="Кадры-превью ${esc(f.title)}" loading="lazy"></a>` : ''}
       <div class="acts"><button type="button" class="p" data-ok="${esc(f.id)}" data-t="${esc(f.title)}">Ок, продолжай</button><button type="button" data-fix="${esc(f.title)}">Поправить</button></div></div>`).join('');
   if (thread === 'study') { const c = S.canvas || {}, dl = (c.deadlines || []).filter(d => d.overdue || d.submitted === false).slice(0, 4);
@@ -492,21 +492,25 @@ function pinHTML() {
     return `<div class="pin"><h5>Canvas</h5>${dl.map(d => `<div class="row"><span class="mono ${d.overdue ? 'hot' : ''}">${new Date(d.due).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>${esc(d.title)}<br><small style="color:var(--dim)">${esc((d.course || '').split(' FA ')[0])}</small></span></div>`).join('')}${c.unread ? `<div class="row"><span class="mono">✉️</span><span>Непрочитанных сообщений: ${c.unread}</span></div>` : ''}</div>`; }
   return '';
 }
-// «В работе»: ролики на этапах с кнопкой следующего шага
-const NEXTSTEP = { 1: ['writer', 'сценарий готов → голоса', 'voice', 'Сделать голоса'], 2: ['voice', 'голоса', 'voice', 'Сделать голоса'], 3: ['animator', 'сцена и кадры-превью', 'animator', 'Делать сцену'], 4: ['editor', 'сборка', 'editor', 'Собрать ролик'] };
+// «В работе»: ролики на этапах (этап — по готовым файлам), кто ходит и кнопка следующего шага.
+// Показывается в общем чате Студии и в личном чате того, чей сейчас ход.
 function workHTML(films) {
-  const act = films.filter(f => f.stage_i >= 1 && f.stage_i < 5 && (f.desk || f.stage_i >= 2) && !f.needs_ok).slice(0, 4);
+  const act = films.filter(f => f.stage_i >= 1 && f.stage_i < 5 && (f.taken || f.stage_i >= 2) && !f.needs_ok && (to === 'all' || f.owner === to));
   if (!act.length) return '';
-  return `<div class="pin"><h5>В работе</h5>${act.map(f => { const n = NEXTSTEP[f.stage_i] || NEXTSTEP[2], who = f.desk || n[2];
-    const busy = S.desks && S.desks[who] && S.desks[who].status === 'work';
-    const lines = f.voice_lines && f.stage_i === 2, what = lines ? 'Собрать и передать Аниматору' : n[3];
-    const note = lines ? `голоса записаны (${f.voice_lines} реплик), этап не закрыт` : `${esc(f.stage)} · ${esc(deskName(who))}${busy ? ' работает' : ' ждёт команду'}`;
-    return `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">${busy ? `${esc(f.stage)} · ${esc(deskName(who))} работает` : note}</small></span>
-      ${busy ? '' : `<span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="${who}" data-t="${esc(f.title)}" data-what="${esc(what)}" data-vdir="${esc(f.voice_dir || '')}">${esc(what)}</button></span>`}</div>`; }).join('')}</div>`;
+  return `<div class="pin"><h5>В работе</h5>${act.map(f => { const who = f.owner, busy = S.desks && S.desks[who] && S.desks[who].status === 'work';
+    const asked = MS.some(m => m.ask && m.ask.state === 'open' && m.ask.film === f.id);
+    const note = busy ? `${esc(deskName(who))} работает: ${esc(f.next.toLowerCase())}` : asked ? `${esc(deskName(who))} ждёт твоего ответа ниже` : `ход за: ${esc(deskName(who))} — ${esc(f.next.toLowerCase())}`;
+    const btn = !busy && !asked && AG[who] && f.stage_i < 4;
+    return `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">${esc(f.stage)} · ${note}</small></span>
+      ${btn ? `<span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="${who}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">${esc(f.next)}</button></span>` : ''}</div>`; }).join('')}</div>`;
 }
 function msgHTML(m) {
   if (m.role === 'user') return `<div class="m me"><div class="bub">${esc(m.text)}<span class="tm">${tm(m.t)}</span></div></div>`;
   if (m.role === 'tool') return `<div class="m tool"><span>${esc(m.text)}</span></div>`;
+  const mach = () => { const ms = (S && S.render && S.render.machines) || []; return ms.length ? `<div style="font-size:12.5px;color:var(--dim);margin-top:6px">Сейчас: ${ms.map(x => `${x.name} — ${x.online === false ? 'не в сети' : x.running ? 'рендерит' : 'свободен'}`).join(' · ')}</div>` : ''; };
+  if (m.ask && m.ask.options) return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${md(m.text)}<span class="tm">${tm(m.t)}</span>
+      ${m.ask.state === 'open' ? mach() + `<div class="acts">${m.ask.options.map((o, i) => `<button type="button" class="${i ? '' : 'p'}" data-ans="${m.id}" data-choice="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
+                               : `<div style="font-size:12px;color:var(--faint);margin-top:4px">→ ${esc(m.ask.choice || '')}</div>`}</div></div>`;
   const ask = m.ask ? (m.ask.state === 'open' ? `<div class="acts"><button type="button" class="p" data-ans="${m.id}" data-yes="1">Да, начинай</button><button type="button" data-ans="${m.id}">Позже</button></div>`
                                                : `<div style="font-size:12px;color:var(--faint);margin-top:4px">${m.ask.state === 'yes' ? '→ начал' : m.ask.state === 'no' ? '→ отложено' : ''}</div>`) : '';
   if (m.final && m.text === '✅ Готово.') return `<div class="sys">${esc(deskName(m.desk))}: готово</div>`;
@@ -526,7 +530,7 @@ async function loadChat(force) {
     const visible = MS.filter((m, i) => m.role !== 'tool' || (i === MS.length - 1 || MS[i + 1].role === 'tool' ? MS.slice(i + 1).every(x => x.role === 'tool') : false));
     box.innerHTML = pinHTML() + (visible.map(msgHTML).join('') || `<div class="note">Напиши задачу — сотрудник выполнит её на Маке.</div>`);
     box.querySelectorAll('[data-ans]').forEach(b => b.onclick = async () => { b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
-      await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.ans, yes: !!b.dataset.yes }) }); loadChat(true); });
+      await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.ans, yes: !!b.dataset.yes, choice: b.dataset.choice || '' }) }); loadChat(true); });
     box.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '✓ отправлено';
       const msg = b.dataset.vdir ? `Голоса для «${b.dataset.t}» уже записаны: stickmen/_build/${b.dataset.vdir}/line*.wav. Проверь их Whisper и акцентом, собери stickmen/drafts/${b.dataset.step}/golosa.wav (реплики подряд, пауза 0,4 с) и передай Аниматору.`
                                  : `${b.dataset.what} для «${b.dataset.t}» (stickmen/drafts/${b.dataset.step}). Делай свой этап по процессу.`;

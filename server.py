@@ -27,6 +27,7 @@ MSGS = []                             # облако: чат с сотрудни
 from staff import DESKS as STAFF, DEPTS as STAFF_DEPTS, dept_desks
 CHAT_DESKS = tuple(STAFF)
 PUSHED = {'state': None, 'at': 0}
+BOOT = '%x' % int(time.time() * 1000)     # меняется при каждом перезапуске облака → Мак заново присылает открытые вопросы
 STALE = 40 * 60                      # чат не отмечался 40 мин → считаем, что отдыхает
 
 # сотрудники по умолчанию (стол → кто); чаты переписывают статус через office.py
@@ -101,40 +102,16 @@ def film_status(d):
 
 
 def films():
-    """ролики по папкам drafts/ и final/ → этап (файлы + office.json)."""
-    fin = {}
-    for d in glob.glob(os.path.join(FINAL, '*')):
-        if os.path.isdir(d): fin[re.sub(r'^\d+_', '', os.path.basename(d))] = d
+    """ролики по папкам drafts/ и final/ → этап (по готовым файлам, pipeline.py)."""
+    import pipeline
     res = []
     for d in sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)[:12]:
-        base = os.path.basename(d); key = re.sub(r'^\d+_', '', base)
-        title = key.replace('_', ' ')
-        try:
-            m = re.search(r'«([^»]+)»', open(os.path.join(d, 'сценарий.md'), encoding='utf-8').readline())
-            if m: title = m.group(1)
-        except Exception:
-            pass
-        f = fin.get(key); st = film_status(d)
-        sheet = os.path.join(d, 'preview_sheet.png'); done = bool(f and glob.glob(os.path.join(f, '*.mp4')))
-        if done: stage, stage_i = 'готово', 5
-        elif st.get('desk') in DESK_STAGE: stage, stage_i = DESK_STAGE[st['desk']]
-        elif os.path.exists(sheet): stage, stage_i = 'анимация', 3
-        elif glob.glob(os.path.join(d, 'golosa*.wav')): stage, stage_i = 'озвучка', 2
-        elif os.path.exists(os.path.join(d, 'сценарий.md')): stage, stage_i = 'сценарий', 1
-        else: stage, stage_i = 'идея', 0
-        item = {'id': base, 'title': title, 'stage': stage, 'stage_i': stage_i, 'updated': os.path.getmtime(d), 'desk': st.get('desk', '')}
-        item['needs_ok'] = os.path.exists(sheet) and not done and not st.get('approved') and st.get('desk') != 'editor'
-        if stage_i == 2 and not glob.glob(os.path.join(d, 'golosa*.wav')):    # реплики уже записаны в _build/voice_*, но golosa.wav не собран
-            words = {w for w in key.lower().split('_') if len(w) >= 5}; best = None
-            for vd in glob.glob(os.path.join(B, 'voice_*')):
-                n = len(words & {w for w in os.path.basename(vd)[6:].lower().split('_') if len(w) >= 5})
-                if n and (not best or n > best[0]): best = (n, vd)
-            if best:
-                item['voice_dir'] = os.path.basename(best[1]); item['voice_lines'] = len(glob.glob(os.path.join(best[1], 'line*.wav')))
-        if item['needs_ok']: item['stage'] = 'кадры ждут OK'
-        if stage_i <= 1 and not st.get('desk'):                       # свободный сценарий — в блок «Сценарии»
+        base = os.path.basename(d); ps = pipeline.state(d); f = pipeline.final_dir(d)
+        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': (pipeline.status(d) or {}).get('desk', ''), **ps}
+        if ps['stage_i'] <= 1 and not ps['taken']:                     # свободный сценарий — на странице «Ролики»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
+        sheet = os.path.join(d, 'preview_sheet.png')
         if os.path.exists(sheet): item['sheet'] = '/file?p=' + os.path.relpath(sheet, V)
         if f:
             mp4 = glob.glob(os.path.join(f, '*.mp4'))
@@ -228,6 +205,13 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4000)) or b'{}')
             for m in MSGS:
                 if m['id'] == d.get('id') and m.get('ask') and m['ask'].get('state') == 'open':
+                    ch = str(d.get('choice') or '')
+                    if ch and ch in m['ask'].get('options', []):              # выбор машин для рендера
+                        m['ask']['state'] = 'yes'; m['ask']['choice'] = ch
+                        MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user',
+                                     'text': f"Рендер ({m['ask'].get('render') or 'рендер'}) «{m['ask'].get('film', '')}» на: {ch}. Раздели кадры по скорости этих машин и запускай через vrender.",
+                                     't': time.time(), 'state': 'queued', 'film': m['ask'].get('film', '')})
+                        continue
                     m['ask']['state'] = 'yes' if d.get('yes') else 'no'
                     if d.get('yes'):
                         MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user',
@@ -245,12 +229,15 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(body)
             for m in MSGS:
                 if m['id'] == d.get('id') and d.get('final'): m['state'] = 'done'
+            if d.get('ask') and any(o['desk'] == d.get('desk') and o.get('ask', {}).get('state') == 'open' and o['text'] == str(d.get('text', ''))[:8000] for o in MSGS):
+                return self.send(200, b'ok', 'text/plain')                 # тот же вопрос уже висит
             if d.get('text'):
                 m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': d.get('desk'), 'role': d.get('role', 'bot'),
                      'text': str(d['text'])[:8000], 't': time.time(), 'state': 'done', 'reply_to': d.get('id')}
                 if d.get('final'): m['final'] = True
                 if d.get('ask'):
                     m['ask'] = {'task': str(d['ask'])[:2000], 'from': d.get('from', ''), 'film': d.get('film', ''), 'state': 'open'}
+                    if d.get('options'): m['ask']['options'] = [str(o)[:60] for o in d['options']][:8]; m['ask']['render'] = str(d.get('render', ''))[:30]
                     for o in MSGS:                                         # тот же ролик уже ждёт ответа у этого стола — заменяем вопрос
                         if o['desk'] == m['desk'] and o.get('ask', {}).get('state') == 'open' and o['ask'].get('film') == m['ask']['film']:
                             o['ask']['state'] = 'replaced'
@@ -258,7 +245,7 @@ class H(BaseHTTPRequestHandler):
                 del MSGS[:-600]
             return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/push':
-            PUSHED['state'] = json.loads(body); PUSHED['at'] = time.time(); return self.send(200, b'ok', 'text/plain')
+            PUSHED['state'] = json.loads(body); PUSHED['at'] = time.time(); return self.send(200, BOOT.encode(), 'text/plain')
         if u.path == '/api/upload':
             p = parse_qs(u.query).get('p', [''])[0]
             if len(BLOBS) < 400: BLOBS[p] = (self.headers.get('Content-Type', 'image/jpeg'), body)
@@ -341,9 +328,9 @@ def staff_state(fl):
         out[k] = {'name': nm, 'dept': dept, 'status': st, 'task': task, 'done': s.get('done', 0),
                   'avg': round(s.get('secs', 0) / s['done']) if s.get('done') else 0, 'hist': s.get('hist', [])[-6:]}
     for f in sorted(fl, key=lambda f: -f.get('updated', 0)):                 # ролик ждёт сотрудника → «очередь» над его головой
-        k = f.get('desk')
-        if k in out and f['stage_i'] < 5 and out[k]['status'] == 'idle' and not out[k]['task']:
-            out[k]['task'] = ('голоса готовы — собрать golosa.wav' if f.get('voice_lines') else 'очередь: «%s»' % f['title'])
+        k = f.get('owner')
+        if k in out and f['stage_i'] < 5 and out[k]['status'] == 'idle' and not out[k]['task'] and (f.get('taken') or f['stage_i'] >= 2):
+            out[k]['task'] = 'очередь: %s «%s»' % (f['next'].lower(), f['title'])
     waits = [f for f in fl if f.get('needs_ok')]
     if waits and out['animator']['status'] != 'work': out['animator'].update(status='wait', task='кадры «%s» ждут OK' % waits[0]['title'])
     dl = [d for d in cv.get('deadlines', []) if d.get('submitted') is False or d.get('overdue')]

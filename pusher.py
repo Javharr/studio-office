@@ -47,8 +47,12 @@ def upload(url):
     post('/api/upload?p=' + quote(rel), buf.getvalue(), 'image/jpeg'); sent[rel] = mt
 
 
+BOOT = ['']
+
+
 def main():
     threading.Thread(target=server.poll_render, daemon=True).start()
+    global worker
     import worker
     threading.Thread(target=worker.loop, args=(api_get, api_reply), daemon=True).start()   # чат с сайта → Claude Code
     if os.environ.get('TELEGRAM_TOKEN') and os.environ.get('CANVAS_TOKEN'):                 # Секретарь: Canvas → напоминания в Telegram
@@ -61,7 +65,9 @@ def main():
                 f.pop('video', None)                     # видео не гоняем в облако (тяжёлые)
                 for k in ('sheet', 'collage'):
                     if f.get(k): upload(f[k])
-            post('/api/push', json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json')
+            boot = (post('/api/push', json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json') or b'').decode()
+            if boot and boot != 'ok' and boot != BOOT[0]:                 # облако перезапустилось (или передатчик) — вернуть открытые вопросы
+                worker.repost(api_reply); BOOT[0] = boot
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'push failed:', e, flush=True)
         time.sleep(30)

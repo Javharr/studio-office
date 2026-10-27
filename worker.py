@@ -7,11 +7,14 @@ import glob, json, os, re, shutil, subprocess, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 from staff import DESKS, NEXT, HANDOFF_TO, VIDEOS as V
+import pipeline
 
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
-STATS = os.path.join(HERE, 'stats.json'); EVENTS = os.path.join(HERE, 'events.json')
+STATS = os.path.join(HERE, 'stats.json'); EVENTS = os.path.join(HERE, 'events.json'); ASKS = os.path.join(HERE, 'asks.json')
 WHO = 'Сайт · Mac'
 HANDOFF = re.compile(r'^\s*ПЕРЕДАТЬ:\s*(\w+)\s*\|\s*([\w-]+)\s*\|\s*(.+)$', re.M)
+RENDERQ = re.compile(r'^\s*СПРОСИТЬ_РЕНДЕР:\s*([\w-]+)\s*\|\s*([^|\n]+?)\s*\|\s*(.+)$', re.M)
+MACHINES = ['Mac + ПК + ноутбук', 'ПК + ноутбук', 'Mac + ПК', 'Только Mac', 'Только ПК', 'Только ноутбук']
 DRAFTS = os.path.join(V, 'stickmen', 'drafts')
 TIMEOUT = 45 * 60
 # необратимое и «наружу» — только владелец в обычном чате
@@ -47,6 +50,54 @@ def set_film(film, **kw):
     if not film or not os.path.isdir(d): return
     p = os.path.join(d, 'office.json'); st = _load(p, {}); st.update(kw); st['since'] = time.time()
     json.dump(st, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
+def ask(post, d):
+    """вопрос владельцу (кнопки на сайте) — запоминаем, чтобы прислать снова, если облако перезапустится."""
+    post(d)
+    with lock:
+        a = [x for x in _load(ASKS, []) if not (x.get('desk') == d['desk'] and x.get('film') == d.get('film'))]
+        a.append(d); json.dump(a[-30:], open(ASKS, 'w', encoding='utf-8'), ensure_ascii=False)
+
+
+def answered(desk, film):
+    with lock:
+        a = _load(ASKS, []); b = [x for x in a if not (x.get('desk') == desk and (x.get('film') or '') == (film or ''))]
+        if len(b) != len(a): json.dump(b, open(ASKS, 'w', encoding='utf-8'), ensure_ascii=False)
+
+
+def repost(post):
+    """облако перезапустилось (переписка пустая) — вернуть открытые вопросы."""
+    for d in _load(ASKS, []):
+        try: post(d)
+        except Exception: pass
+
+
+def notify(text):
+    """вопрос или готовый результат → владельцу в Telegram (если бот настроен)."""
+    try:
+        import sys; sys.path.insert(0, os.path.join(HERE, 'integrations')); import telegram
+        telegram.send(text + '\n\nОтветь на сайте: https://studio-office-production.up.railway.app')
+    except Exception: pass
+
+
+def busy(desk):
+    m = [c for c in (_load(AG, {}).get(desk) or {}).values() if isinstance(c, dict) and time.time() - c.get('updated', 0) < 2400]
+    return bool(m and m[0].get('status') == 'work')
+
+
+def advance(post):
+    """офис сам двигает ролик: готовы голоса → спросить Аниматора; готовы кадры → позвать владельца."""
+    for d, ps in pipeline.films_in_work():
+        f = os.path.basename(d); st = pipeline.status(d); title = pipeline.title_of(d)
+        if ps['owner'] == 'animator' and ps['stage'] == 'сцена' and st.get('asked') != 'animator' and not busy('animator'):
+            task = f'Сцена и кадры-превью для «{title}»: сценарий stickmen/drafts/{f}/сценарий.md, голоса stickmen/drafts/{f}/golosa.wav'
+            ask(post, {'desk': 'animator', 'role': 'bot', 'text': f'🎙 Голоса для «{title}» готовы. Делать сцену и кадры-превью?', 'ask': task, 'from': 'voice', 'film': f})
+            pipeline.save_status(d, asked='animator'); event(f'Озвучка → Аниматор: голоса «{title}» готовы', 'handoff', desk='voice', to='animator')
+            notify(f'🎙 Голоса для «{title}» готовы.\nАниматор спрашивает: делать сцену и кадры-превью?')
+        elif ps.get('needs_ok') and st.get('asked') != 'ok':
+            pipeline.save_status(d, asked='ok'); event(f'Аниматор: кадры-превью «{title}» ждут твой OK', 'ask', desk='animator')
+            notify(f'🎬 Кадры-превью «{title}» готовы — посмотри и нажми «Ок, продолжай» в чате Студии.')
 
 
 def stage_ready(desk, film):
@@ -103,10 +154,11 @@ def run_job(msg, post):
     if cwd != V and dept == 'studio': cmd += ['--add-dir', V]
     if sid: cmd += ['--resume', sid]
     film = msg.get('film', '')
+    answered(desk, film)
     if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
     if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец одобрил кадры
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
-    t0 = time.time(); final, last_tool_post, handoffs, answer = None, 0, [], ''
+    t0 = time.time(); final, last_tool_post, handoffs, answer, renderq = None, 0, [], '', []
     try:
         pr = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         killer = threading.Timer(TIMEOUT, pr.kill); killer.start()
@@ -119,7 +171,8 @@ def run_job(msg, post):
                     if b.get('type') == 'text' and b.get('text', '').strip():
                         for to, f, task in HANDOFF.findall(b['text']):
                             if to in DESKS and to != desk: handoffs.append((to, '' if f == '-' else f, task.strip()))
-                        shown = HANDOFF.sub('', b['text']).strip()
+                        renderq += RENDERQ.findall(b['text'])
+                        shown = RENDERQ.sub('', HANDOFF.sub('', b['text'])).strip()
                         if shown: answer = shown; post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': shown})
                     elif b.get('type') == 'tool_use' and time.time() - last_tool_post > 8:   # ход работы, не чаще раза в 8 с
                         post({'id': msg['id'], 'desk': desk, 'role': 'tool', 'text': short_tool(b)}); last_tool_post = time.time()
@@ -137,26 +190,34 @@ def run_job(msg, post):
         err = 'Claude Code на Маке не вошёл в аккаунт — набери в Терминале: claude, затем /login' if 'login' in r.lower() else r
     post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': ('⚠️ ' + err) if err else '✅ Готово.', 'final': True})
     if not err: stat(desk, time.time() - t0, msg['text']); event(f'{nm}: готово — {msg["text"][:70]}', 'done', desk=desk)
-    if not err and desk == 'voice' and not handoffs:                    # озвучка закончила, но этап не закрыт — сказать прямо
-        for d in sorted(glob.glob(os.path.join(DRAFTS, '*', 'office.json'))):
-            if _load(d, {}).get('desk') == 'voice' and not glob.glob(os.path.join(os.path.dirname(d), 'golosa*.wav')):
-                f = os.path.basename(os.path.dirname(d))
-                post({'desk': desk, 'role': 'bot', 'text': f'⚠️ Этап не закрыт: в stickmen/drafts/{f}/ нет golosa.wav, поэтому Аниматор не получил работу. '
-                                                          'Напиши мне «собери golosa.wav и передай Аниматору».'})
+    if dept == 'studio':
+        try: advance(post)
+        except Exception as ex: print('advance:', ex, flush=True)
+    for f, kind, what in renderq[-1:]:                                 # где рендерить — решает владелец
+        ask(post, {'desk': desk, 'role': 'bot', 'text': f'🖥 Где рендерить {kind.strip()} «{f}»?\n{what.strip()}', 'ask': what.strip(), 'from': desk, 'film': f,
+                   'options': MACHINES, 'render': kind.strip()})
+        notify(f'🖥 {nm} спрашивает, где рендерить {kind.strip()} «{f}»: Mac, ПК или ноутбук.')
+        event(f'{nm} спрашивает, где рендерить «{f}»', 'ask', desk=desk)
     for to, f, task in handoffs[-1:]:                                  # следующий сотрудник спрашивает «начинать?»
         if f and not stage_ready(desk, f):
             post({'desk': desk, 'role': 'bot', 'text': f'⏸ Дальше не передаю: этап «{nm}» для {f} ещё не закончен (нет голосов).'}); continue
-        post({'desk': to, 'role': 'bot', 'text': f'📨 {nm} передал работу{f" ({f})" if f else ""}:\n{task}\n\nНачинать?', 'ask': task, 'from': desk, 'film': f})
+        if f and pipeline.status(os.path.join(DRAFTS, f)).get('asked') == to: continue      # офис уже спросил сам
+        ask(post, {'desk': to, 'role': 'bot', 'text': f'📨 {nm} передал работу{f" ({f})" if f else ""}:\n{task}\n\nНачинать?', 'ask': task, 'from': desk, 'film': f})
+        if f and os.path.isdir(os.path.join(DRAFTS, f)): pipeline.save_status(os.path.join(DRAFTS, f), asked=to)
+        notify(f'📨 {nm} передал работу → {name(to)}: {task[:200]}\nНачинать?')
         event(f'{nm} → {name(to)}: {task[:60]}', 'handoff', desk=desk, to=to)
     mark(desk, 'idle')
     return answer or err
 
 
 def loop(get, post):
+    last = 0
     while True:
         try:
             for m in get('/api/inbox') or []:
                 run_job(m, post)
+            if time.time() - last > 30:                                     # файлы могли появиться и без офиса (обычный чат)
+                last = time.time(); advance(post)
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'worker:', e, flush=True)
         time.sleep(4)

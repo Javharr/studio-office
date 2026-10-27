@@ -1,0 +1,80 @@
+"""Конвейер ролика: этап считается по ГОТОВЫМ ФАЙЛАМ (а не по тому, что написал сотрудник), отсюда — кто ходит следующим.
+  сценарий.md → голоса (golosa.wav) → сцена и кадры-превью (preview_sheet.png) → твой OK → рендер и сборка → final/*.mp4
+drafts/<ролик>/office.json: desk — кому ролик отдан, approved — кадры одобрены, asked — о чём уже спросили (чтобы не повторять)."""
+import glob, json, os, re
+
+from staff import VIDEOS as V
+B = os.path.join(V, 'stickmen', '_build'); DRAFTS = os.path.join(V, 'stickmen', 'drafts'); FINAL = os.path.join(V, 'stickmen', 'final')
+
+
+def status(d):
+    try: return json.load(open(os.path.join(d, 'office.json'), encoding='utf-8'))
+    except Exception: return {}
+
+
+def save_status(d, **kw):
+    st = status(d); st.update(kw); json.dump(st, open(os.path.join(d, 'office.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
+def voice_dir(key):
+    """_build/voice_* с репликами этого ролика (по общим словам в названии)."""
+    common = {'babushka', 'mama', 'papa', 'sdelal', 'gosti'}            # слишком общие слова в названиях
+    words = {w for w in key.lower().split('_') if len(w) >= 5 and w not in common}; best = None
+    for vd in glob.glob(os.path.join(B, 'voice_*')):
+        n = len(words & {w for w in os.path.basename(vd)[6:].lower().split('_') if len(w) >= 5})
+        if n and (not best or n > best[0]): best = (n, vd)
+    return best[1] if best else None
+
+
+def title_of(d):
+    key = re.sub(r'^\d+_', '', os.path.basename(d))
+    try:
+        m = re.search(r'«([^»]+)»', open(os.path.join(d, 'сценарий.md'), encoding='utf-8').readline())
+        if m: return m.group(1)
+    except Exception: pass
+    return key.replace('_', ' ')
+
+
+def final_dir(d):
+    key = re.sub(r'^\d+_', '', os.path.basename(d))
+    for f in glob.glob(os.path.join(FINAL, '*')):
+        if os.path.isdir(f) and re.sub(r'^\d+_', '', os.path.basename(f)) == key: return f
+    return None
+
+
+def state(d):
+    """этап ролика: stage, stage_i (0–5), owner — кто ходит сейчас (desk / 'you' / ''), next — что ему сделать."""
+    st = status(d); fin = final_dir(d); key = re.sub(r'^\d+_', '', os.path.basename(d))
+    golosa = glob.glob(os.path.join(d, 'golosa*.wav')); sheet = os.path.exists(os.path.join(d, 'preview_sheet.png'))
+    out = {'taken': bool(st.get('desk')), 'approved': bool(st.get('approved'))}
+    if fin and glob.glob(os.path.join(fin, '*.mp4')):
+        out.update(stage='готово', stage_i=5, owner='', next='')
+    elif st.get('approved'):
+        who = st.get('desk') if st.get('desk') in ('animator', 'editor') else 'animator'
+        out.update(stage='рендер и сборка', stage_i=4, owner=who, next='Рендер и сборка')
+    elif sheet:
+        out.update(stage='кадры ждут OK', stage_i=3, owner='you', next='Посмотреть кадры-превью', needs_ok=True)
+    elif golosa:
+        out.update(stage='сцена', stage_i=3, owner='animator', next='Делать сцену и кадры-превью')
+    else:
+        vd = voice_dir(key) if st.get('desk') else None                 # реплики ищем только у роликов, отданных в работу
+        lines = len(glob.glob(os.path.join(vd, 'line*.wav'))) if vd else 0
+        if st.get('desk') == 'voice' or lines:
+            out.update(stage='озвучка', stage_i=2, owner='voice', next='Собрать golosa.wav' if lines else 'Сделать голоса')
+            if lines: out.update(voice_dir=os.path.basename(vd), voice_lines=lines)
+        elif os.path.exists(os.path.join(d, 'сценарий.md')):
+            out.update(stage='сценарий', stage_i=1, owner='', next='')
+        else:
+            out.update(stage='идея', stage_i=0, owner='', next='')
+    out['needs_ok'] = out.get('needs_ok', False)
+    return out
+
+
+def films_in_work():
+    """ролики, отданные в работу (есть office.json) и ещё не готовые."""
+    out = []
+    for d in sorted(glob.glob(os.path.join(DRAFTS, '*'))):
+        if os.path.isdir(d) and os.path.exists(os.path.join(d, 'office.json')):
+            s = state(d)
+            if s['stage_i'] < 5: out.append((d, s))
+    return out
