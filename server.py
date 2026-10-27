@@ -494,9 +494,12 @@ def snapshot():
         import sys; sys.path.insert(0, os.path.join(HERE, 'integrations')); import remind; rem = remind.upcoming()[:8]
     except Exception: rem = []
     cv = _j('canvas_cache.json', {})
+    jobs = live_jobs(fl); desks = staff_state(fl)
+    for k, j in jobs.items():                                           # живой процесс на Маке — «работает», даже если отметка старше 40 мин
+        if k in desks and desks[k]['status'] != 'work': desks[k].update(status='work', task=desks[k]['task'] or ('ролик ' + j['film'] if j.get('film') else 'работает'))
     return {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
-            'desks': staff_state(fl), 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
-            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': live_jobs(fl)}
+            'desks': desks, 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
+            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': jobs}
 
 
 if __name__ == '__main__':
