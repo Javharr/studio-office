@@ -15,3 +15,5 @@ jobs.json
 chat.json
 logs/
 bg.json
+renders.json
+paused.json

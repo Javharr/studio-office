@@ -15,6 +15,7 @@ import renders
 
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
 STATS = os.path.join(HERE, 'stats.json'); EVENTS = os.path.join(HERE, 'events.json'); ASKS = os.path.join(HERE, 'asks.json')
+PAUSED = os.path.join(HERE, 'paused.json')   # задачи, прерванные лимитом Claude: продолжим сами после сброса
 JOBS = os.path.join(HERE, 'jobs.json')   # задачи в работе — если офис упал посреди задачи, после запуска скажем об этом в чате
 LOGS = os.path.join(HERE, 'logs'); BG = os.path.join(HERE, 'bg.json')   # вывод claude по задачам; процессы, за которыми следим
 BG_MAX = 8 * 3600                                                     # ответил, но ждёт фоновую задачу (рендер, сторож) — не дольше 8 ч
@@ -381,6 +382,65 @@ def tail(path, pos, alive):
                 if not done: time.sleep(0.5)
 
 
+LIMIT = re.compile(r"hit your (?:\w+ )?limit|usage limit|limit reached|rate.?limit|resets? |quota|\b429\b|credit balance|overloaded", re.I)
+
+
+def is_limit(text):
+    return bool(text) and bool(LIMIT.search(text)) and 'login' not in text.lower()
+
+
+def limit_reset(text):
+    """когда сбросится лимит (unix-время) — из текста ошибки Claude; не нашли — None."""
+    import calendar
+    m = re.search(r'\|(\d{10})\b', text)                                # «usage limit reached|1793140000»
+    if m: return int(m.group(1))
+    m = re.search(r'resets?\s+(?:at\s+)?(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})\s*UTC', text)
+    if m: return calendar.timegm(time.strptime('%s %s:%s' % m.groups(), '%Y-%m-%d %H:%M'))
+    m = re.search(r'resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b', text, re.I)   # «resets 3pm» / «resets 15:00» — местное время
+    if m and (m.group(3) or m.group(2)):
+        h = int(m.group(1)) % 12 + (12 if (m.group(3) or '').lower() == 'pm' else 0) if m.group(3) else int(m.group(1))
+        lt = time.localtime(); t = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, h, int(m.group(2) or 0), 0, 0, 0, -1))
+        return t + 86400 if t < time.time() - 60 else t
+    return None
+
+
+def pause(e, err, post):
+    """задача упёрлась в лимит Claude → в paused.json; после сброса офис продолжит её в той же сессии (unpause)."""
+    desk = e['desk']; tries = e.get('tries', 0) + 1; reset = limit_reset(err)
+    at = (reset + 120) if reset and reset > time.time() else time.time() + 20 * 60      # время сброса не сказали — пробуем раз в 20 мин
+    if tries > 15:                                                       # ~5 ч без толку — сдаёмся, пусть решает владелец
+        post({'id': None if e.get('answered') else e['id'], 'desk': desk, 'role': 'bot', 'final': not e.get('answered'),
+              'text': '⚠️ Лимит Claude так и не сбросился — задачу не продолжил. Напиши ещё раз, когда лимит появится.'}); mark(desk, 'idle'); return
+    with lock:
+        ps_ = [x for x in _load(PAUSED, []) if x.get('id') != e['id']]
+        ps_.append({'id': e['id'], 'desk': desk, 'task': e.get('full') or e.get('text', ''), 'film': e.get('film', ''), 'sid': e.get('sid'),
+                    'retry_at': at, 'tries': tries, 't': time.time()})
+        json.dump(ps_, open(PAUSED, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    hm = time.strftime('%H:%M', time.localtime(at))
+    post({'id': None if e.get('answered') else e['id'], 'desk': desk, 'role': 'bot', 'final': not e.get('answered'),
+          'text': f'⏸ Кончился лимит Claude — работа на паузе. В {hm} продолжу сам с того места, где остановился.'})
+    mark(desk, 'wait', f'пауза до {hm}: лимит Claude'); event(f'{name(desk)}: пауза до {hm} — лимит Claude', 'info', desk=desk)
+    if time.time() - LIMIT_TOLD[0] > 1800:                               # в Telegram — один раз, а не от каждого сотрудника
+        LIMIT_TOLD[0] = time.time(); notify(f'⏸ Кончился лимит Claude — сотрудники на паузе. Продолжат сами примерно в {hm}. Рендер в очереди идёт дальше.')
+
+
+LIMIT_TOLD = [0]
+
+
+def unpause(post):
+    """лимит должен был сброситься — прерванные задачи продолжаются в своих сессиях."""
+    with lock:
+        ps_ = _load(PAUSED, []); now = time.time()
+        due = [p for p in ps_ if p['retry_at'] <= now]
+        if not due: return
+        json.dump([p for p in ps_ if p['retry_at'] > now], open(PAUSED, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    for i, p in enumerate(sorted(due, key=lambda p: p['t'])):
+        post({'desk': p['desk'], 'role': 'bot', 'film': p.get('film', ''), 'text': '▶ Лимит Claude должен был сброситься — продолжаю с того места, где остановился.'})
+        dispatch({'id': 'rs%d%d' % (now * 1000, i), 'desk': p['desk'], 'film': p.get('film', ''), 'sid': p.get('sid'), 'tries': p['tries'], 'task': p['task'],
+                  'text': 'Лимит Claude сбросился. Продолжи прерванную задачу с того места, где остановился — что уже сделано, не переделывай. '
+                          'Задача была:\n' + p['task']}, post)
+
+
 def follow(e, alive, post, until_answer):
     """вывод claude → чат: ответы и ход работы; после каждого хода — передачи и вопросы о рендере.
     until_answer — вернуться на первом «result» после ответа: ответ владельцу готов, а процесс может ещё ждать фоновую задачу.
@@ -405,6 +465,7 @@ def follow(e, alive, post, until_answer):
             if until_answer:
                 if not (acted or ev.get('is_error')): continue
                 e['answered'] = True; bg(e); return ev, handoffs, renderq
+            if ev.get('is_error') and is_limit(str(ev.get('result') or '')): pause(e, str(ev.get('result')), post); bg(e); continue
             bg(e); after_turn(desk, handoffs, renderq, post); handoffs, renderq = [], []
     return None, handoffs, renderq
 
@@ -443,6 +504,8 @@ def finish(e, final, handoffs, renderq, post):
         with lock:
             s2 = _load(SESS, {}); s2[desk] = e['sid']; json.dump(s2, open(SESS, 'w', encoding='utf-8'), indent=1)
     err = None
+    if final and final.get('is_error') and is_limit(str(final.get('result') or '')):   # кончился лимит Claude — продолжим сами после сброса
+        pause(e, str(final.get('result') or ''), post); jobs(drop=e['id']); return None
     if final is None: err = 'работа прервана (таймаут %d мин или сбой)' % (TIMEOUT_LONG.get(desk, TIMEOUT) // 60)
     elif final.get('is_error'):
         r = str(final.get('result') or final.get('subtype') or 'ошибка')
@@ -477,7 +540,7 @@ def run_job(msg, post):
     if desk not in DESKS: return post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': '⚠️ Нет такого сотрудника.', 'final': True})
     nm, dept, cwd, _, chrome = DESKS[desk]
     os.makedirs(cwd, exist_ok=True); os.makedirs(LOGS, exist_ok=True)
-    sid = _load(SESS, {}).get(desk)
+    sid = msg.get('sid') or _load(SESS, {}).get(desk)                  # продолжение после лимита — та самая сессия
     waiting = [x for x in bg().values() if x['desk'] == desk and x.get('answered') and pid_alive(x['pid'])]
     note = ('\nТвоя прошлая задача («%s») ещё ждёт фоновую работу и продолжит сама, когда та закончится. Не делай её работу второй раз — '
             'ответь на это сообщение (ход фоновой работы смотри в её логе).' % waiting[-1].get('text', '')[:70]) if waiting else ''
@@ -498,7 +561,7 @@ def run_job(msg, post):
     env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept == 'studio' else '')   # vrender: рендер только после «Ок»
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
     e = {'desk': desk, 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
-         'film': film or (desk_film(desk) if dept == 'studio' else '')}
+         'film': film or (desk_film(desk) if dept == 'studio' else ''), 'full': msg.get('task') or msg['text'][:4000], 'tries': msg.get('tries', 0)}
     final, handoffs, renderq, pr = None, [], [], None
     try:
         with open(e['log'], 'wb') as out:                               # в файл, а не в трубу: переживёт перезапуск офиса
@@ -601,7 +664,7 @@ def recover(post):
 
 
 def loop(get, post):
-    last, rlast, code = 0, 0, code_mtime()
+    last, rlast, plast, code = 0, 0, 0, code_mtime()
     recover(post)
     while True:
         try:
@@ -614,6 +677,7 @@ def loop(get, post):
                     dispatch(m, post)
             if time.time() - last > 30:                                     # файлы могли появиться и без офиса (обычный чат)
                 last = time.time(); advance(post)
+            if time.time() - plast > 60: plast = time.time(); unpause(post)   # лимит Claude сбросился — продолжить прерванное
             if time.time() - rlast > 15:                                    # очередь рендера: следить / запускать следующий
                 rlast = time.time()
                 renders.tick({'post': post, 'dispatch': lambda m: dispatch(m, post), 'notify': notify, 'event': event, 'name': name})
