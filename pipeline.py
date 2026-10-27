@@ -74,7 +74,7 @@ def state(d):
             out.update(stage='озвучка', stage_i=2, owner=who, next='Собрать golosa.wav' if lines else 'Сделать голоса')
             if lines: out.update(voice_dir=os.path.basename(vd), voice_lines=lines)
         elif os.path.exists(os.path.join(d, 'сценарий.md')):
-            out.update(stage='сценарий', stage_i=1, owner='', next='')
+            out.update(stage='сценарий — ждёт решения', stage_i=1, owner='', next='')   # написан, ты ещё не взял в работу
         else:
             out.update(stage='идея', stage_i=0, owner='', next='')
     out['needs_ok'] = out.get('needs_ok', False)

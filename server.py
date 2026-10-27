@@ -232,18 +232,22 @@ class H(BaseHTTPRequestHandler):
             return self.send(403, b'forbidden', 'text/plain')
         body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         if u.path == '/api/inbox':                                     # Мак забирает новые сообщения
-            ack = set((json.loads(body or b'{}') or {}).get('ack') or [])   # что Мак уже получил (прошлый ответ дошёл)
-            now = time.time()
+            req = json.loads(body or b'{}') or {}
+            ack = set(req.get('ack') or [])                              # что Мак уже получил (прошлый ответ дошёл)
+            now = time.time(); resend = 'ack' in req                     # старый передатчик не подтверждает — ему не повторяем (иначе задвоит)
             for m in MSGS:
                 if m['id'] in ack and m['state'] == 'taken': m['state'] = 'working'
             # ответ мог потеряться по дороге (обрыв связи) — без подтверждения через 20 с отдаём сообщение ещё раз; Мак отсеет повтор по id
-            new = [m for m in MSGS if m['role'] == 'user' and (m['state'] == 'queued' or (m['state'] == 'taken' and now - m.get('taken_at', 0) > 20))]
+            new = [m for m in MSGS if m['role'] == 'user' and (m['state'] == 'queued' or (resend and m['state'] == 'taken' and now - m.get('taken_at', 0) > 20))]
             for m in new: m['state'] = 'taken'; m['taken_at'] = now
             return self.send(200, json.dumps(new, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/reply':                                     # Мак присылает ход работы / ответ
             d = json.loads(body)
             for m in MSGS:
-                if m['id'] == d.get('id') and d.get('final'): m['state'] = 'done'
+                if m['id'] == d.get('id') and d.get('final'):
+                    m['state'] = 'done'
+                    for o in MSGS:                                     # стол берёт задачи по очереди: более старая незакрытая — потерялась
+                        if o['desk'] == m['desk'] and o['role'] == 'user' and o['state'] in ('taken', 'working') and o['t'] < m['t'] - 1: o['state'] = 'done'
             if d.get('close_ask'):                                         # кадры / черновик одобрены словами — карточка «Ок / Поправить» закрыта
                 for o in MSGS:
                     if (o['desk'] == d.get('desk') and o.get('ask', {}).get('state') == 'open' and o['ask'].get('film') == d['close_ask']

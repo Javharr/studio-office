@@ -395,6 +395,9 @@ def run_job(msg, post):
     return res
 
 
+queues, running = {}, set()                                          # стол → очередь задач; столы, которые сейчас работают
+
+
 def jobs(add=None, drop=None):
     with lock:
         j = _load(JOBS, {})
