@@ -499,8 +499,10 @@ function workHTML(films) {
   if (!act.length) return '';
   return `<div class="pin"><h5>В работе</h5>${act.map(f => { const n = NEXTSTEP[f.stage_i] || NEXTSTEP[2], who = f.desk || n[2];
     const busy = S.desks && S.desks[who] && S.desks[who].status === 'work';
-    return `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">${esc(f.stage)} · ${esc(deskName(who))}${busy ? ' работает' : ' ждёт команду'}</small></span>
-      ${busy ? '' : `<span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="${who}" data-t="${esc(f.title)}" data-what="${esc(n[3])}">${esc(n[3])}</button></span>`}</div>`; }).join('')}</div>`;
+    const lines = f.voice_lines && f.stage_i === 2, what = lines ? 'Собрать и передать Аниматору' : n[3];
+    const note = lines ? `голоса записаны (${f.voice_lines} реплик), этап не закрыт` : `${esc(f.stage)} · ${esc(deskName(who))}${busy ? ' работает' : ' ждёт команду'}`;
+    return `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">${busy ? `${esc(f.stage)} · ${esc(deskName(who))} работает` : note}</small></span>
+      ${busy ? '' : `<span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="${who}" data-t="${esc(f.title)}" data-what="${esc(what)}" data-vdir="${esc(f.voice_dir || '')}">${esc(what)}</button></span>`}</div>`; }).join('')}</div>`;
 }
 function msgHTML(m) {
   if (m.role === 'user') return `<div class="m me"><div class="bub">${esc(m.text)}<span class="tm">${tm(m.t)}</span></div></div>`;
@@ -526,7 +528,9 @@ async function loadChat(force) {
     box.querySelectorAll('[data-ans]').forEach(b => b.onclick = async () => { b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
       await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.ans, yes: !!b.dataset.yes }) }); loadChat(true); });
     box.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '✓ отправлено';
-      send(`${b.dataset.what} для «${b.dataset.t}» (stickmen/drafts/${b.dataset.step}). Делай свой этап по процессу.`, b.dataset.desk, { film: b.dataset.step, kind: 'take' }); });
+      const msg = b.dataset.vdir ? `Голоса для «${b.dataset.t}» уже записаны: stickmen/_build/${b.dataset.vdir}/line*.wav. Проверь их Whisper и акцентом, собери stickmen/drafts/${b.dataset.step}/golosa.wav (реплики подряд, пауза 0,4 с) и передай Аниматору.`
+                                 : `${b.dataset.what} для «${b.dataset.t}» (stickmen/drafts/${b.dataset.step}). Делай свой этап по процессу.`;
+      send(msg, b.dataset.desk, { film: b.dataset.step, kind: 'take' }); });
     box.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { b.disabled = true; send(`Кадры-превью «${b.dataset.t}» — ок, продолжай по процессу.`, 'animator', { film: b.dataset.ok, kind: 'ok' }); });
     box.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { to = 'animator'; lastSig = ''; chips(); loadChat(true); const t = document.getElementById('txt'); t.value = `Поправь кадры «${b.dataset.fix}»: `; t.focus(); grow(); });
     if (near || force) box.scrollTop = box.scrollHeight;

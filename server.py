@@ -124,6 +124,13 @@ def films():
         else: stage, stage_i = 'идея', 0
         item = {'id': base, 'title': title, 'stage': stage, 'stage_i': stage_i, 'updated': os.path.getmtime(d), 'desk': st.get('desk', '')}
         item['needs_ok'] = os.path.exists(sheet) and not done and not st.get('approved') and st.get('desk') != 'editor'
+        if stage_i == 2 and not glob.glob(os.path.join(d, 'golosa*.wav')):    # реплики уже записаны в _build/voice_*, но golosa.wav не собран
+            words = {w for w in key.lower().split('_') if len(w) >= 5}; best = None
+            for vd in glob.glob(os.path.join(B, 'voice_*')):
+                n = len(words & {w for w in os.path.basename(vd)[6:].lower().split('_') if len(w) >= 5})
+                if n and (not best or n > best[0]): best = (n, vd)
+            if best:
+                item['voice_dir'] = os.path.basename(best[1]); item['voice_lines'] = len(glob.glob(os.path.join(best[1], 'line*.wav')))
         if item['needs_ok']: item['stage'] = 'кадры ждут OK'
         if stage_i <= 1 and not st.get('desk'):                       # свободный сценарий — в блок «Сценарии»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
@@ -335,7 +342,8 @@ def staff_state(fl):
                   'avg': round(s.get('secs', 0) / s['done']) if s.get('done') else 0, 'hist': s.get('hist', [])[-6:]}
     for f in sorted(fl, key=lambda f: -f.get('updated', 0)):                 # ролик ждёт сотрудника → «очередь» над его головой
         k = f.get('desk')
-        if k in out and f['stage_i'] < 5 and out[k]['status'] == 'idle' and not out[k]['task']: out[k]['task'] = 'очередь: «%s»' % f['title']
+        if k in out and f['stage_i'] < 5 and out[k]['status'] == 'idle' and not out[k]['task']:
+            out[k]['task'] = ('голоса готовы — собрать golosa.wav' if f.get('voice_lines') else 'очередь: «%s»' % f['title'])
     waits = [f for f in fl if f.get('needs_ok')]
     if waits and out['animator']['status'] != 'work': out['animator'].update(status='wait', task='кадры «%s» ждут OK' % waits[0]['title'])
     dl = [d for d in cv.get('deadlines', []) if d.get('submitted') is False or d.get('overdue')]
