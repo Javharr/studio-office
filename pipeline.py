@@ -4,7 +4,8 @@
 drafts/<ролик>/office.json: desk — кому ролик отдан, script_ok / approved / draft_ok — сценарий / кадры / черновик одобрены,
 asked — о чём уже спросили, shown_preview / shown_draft — какую версию кадров / черновика уже показали (чтобы не повторять).
 Если владелец одобрил словами в чате, сотрудник отмечает сам:
-  python3 ~/projects/office/pipeline.py ok|frames-ok|draft-ok <папка ролика>   (сценарий | кадры-превью | черновик)"""
+  python3 ~/projects/office/pipeline.py ok|frames-ok|draft-ok <папка ролика>   (сценарий | кадры-превью | черновик)
+vrender start … --render из задачи офиса сначала спрашивает `pipeline.py can-render <ролик> <аргументы>`: без записанного «Ок» не рендерит."""
 import glob, json, os, re, sys, time
 
 from staff import TEAMS, VIDEOS as V
@@ -68,8 +69,9 @@ def state(d):
         sc = os.path.join(d, 'сценарий.md'); after = os.path.getmtime(sc) - 3600 if os.path.exists(sc) else 0
         vd = voice_dir(key, after) if st.get('desk') or st.get('script_ok') else None   # реплики ищем только у роликов, отданных в работу
         lines = len(glob.glob(os.path.join(vd, 'line*.wav'))) if vd else 0
-        if st.get('desk') == 'voice' or st.get('script_ok') or lines:
-            out.update(stage='озвучка', stage_i=2, owner='voice', next='Собрать golosa.wav' if lines else 'Сделать голоса')
+        if st.get('desk') in TEAMS['voice'] or st.get('script_ok') or lines:
+            who = st.get('desk') if st.get('desk') in TEAMS['voice'] else 'voice'
+            out.update(stage='озвучка', stage_i=2, owner=who, next='Собрать golosa.wav' if lines else 'Сделать голоса')
             if lines: out.update(voice_dir=os.path.basename(vd), voice_lines=lines)
         elif os.path.exists(os.path.join(d, 'сценарий.md')):
             out.update(stage='сценарий', stage_i=1, owner='', next='')
@@ -77,6 +79,18 @@ def state(d):
             out.update(stage='идея', stage_i=0, owner='', next='')
     out['needs_ok'] = out.get('needs_ok', False)
     return out
+
+
+def can_render(d, args):
+    """можно ли рендерить видео ролика: кадры-превью одобрены; финал (не черновик --res < 100) — ещё и черновик. Нельзя — текст почему."""
+    ps = state(d); f = os.path.basename(d); t = title_of(d)
+    m = re.search(r'--res\s+(\d+)', ' '.join(args)); draft = bool(m and int(m.group(1)) < 100)
+    if not ps['needs_ok'] or (ps['review'] == 'draft' and draft): return None         # черновик после правок — можно
+    what, cmd, under = (('кадры-превью «%s» ещё не одобрены' % t, 'frames-ok', 'кадрами') if ps['review'] == 'preview'
+                        else ('черновое видео «%s» ещё не одобрено' % t, 'draft-ok', 'черновиком'))
+    return (f'⛔ Рендер не запущен: {what} владельцем.\n'
+            f'Если он уже сказал «ок» / «рендер» словами — отметь: python3 ~/projects/office/pipeline.py {cmd} {f} и запусти снова.\n'
+            f'Иначе дождись его «Ок» под {under} в чате.')
 
 
 def films_in_work():
@@ -96,4 +110,8 @@ if __name__ == '__main__':
         d = os.path.join(DRAFTS, os.path.basename(sys.argv[2].rstrip('/')))
         if not os.path.exists(os.path.join(d, 'сценарий.md')): sys.exit('нет такого ролика: ' + d)
         key, what = OKS[sys.argv[1]]; save_status(d, **{key: True, 'since': time.time()}); print('отмечено: «%s» одобрен %s' % (title_of(d), what))
+    elif len(sys.argv) >= 3 and sys.argv[1] == 'can-render':           # vrender start … --render (из задачи офиса)
+        d = os.path.join(DRAFTS, os.path.basename(sys.argv[2].rstrip('/')))
+        why = can_render(d, sys.argv[3:]) if os.path.exists(os.path.join(d, 'office.json')) else None
+        if why: sys.exit(why)
     else: sys.exit('python3 pipeline.py ok|frames-ok|draft-ok <папка ролика в stickmen/drafts>')

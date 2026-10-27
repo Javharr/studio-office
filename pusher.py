@@ -45,10 +45,16 @@ def restore():
     except Exception as e: print('restore:', e, flush=True)
 
 
+ACK, GOT = [], []                                         # id, полученные в прошлый раз (подтверждаем облаку); уже записанные в историю
+
+
 def api_get(path):                                        # для worker: забрать входящие (POST с токеном)
-    res = json.loads(post(path, b'{}', 'application/json') or b'[]')
+    res = json.loads(post(path, json.dumps({'ack': ACK}).encode() if path == '/api/inbox' else b'{}', 'application/json') or b'[]')
     if path == '/api/inbox':
-        for m in res: remember(m)
+        ACK[:] = [m['id'] for m in res]                   # подтвердим со следующим запросом; не дошло — облако пришлёт ещё раз
+        for m in res:
+            if m['id'] not in GOT: remember(m); GOT.append(m['id'])
+        del GOT[:-500]
     return res
 
 

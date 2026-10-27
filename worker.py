@@ -1,7 +1,9 @@
 """Сотрудники офиса на Маке: чат с сайта (или из Telegram) → Claude Code. Запускается передатчиком (pusher.py) в отдельном потоке.
 Каждые 4 с забирает с облака новые сообщения (/api/inbox) и запускает `claude -p` в папке сотрудника. У каждого стола своя очередь
 и свой поток: разные сотрудники работают одновременно, задачи одного стола — по очереди (у каждого своя сессия — контекст сохраняется).
-Ход работы и ответ шлёт обратно (/api/reply). Поменялся код офиса — дожидается, пока все закончат, и перезапускается сам.
+Ход работы и ответ шлёт обратно (/api/reply). Вывод claude пишется в logs/<стол>-<id>.jsonl, офис читает его оттуда: ответил сотрудник —
+стол свободен, даже если процесс ещё ждёт фоновую задачу (рендер, сторож); её продолжение тоже придёт в чат (bg.json — за кем следим,
+переживает перезапуск офиса). Поменялся код офиса — дожидается, пока все закончат, и перезапускается сам.
 Кто есть кто — staff.py. Статистика — stats.json, лента событий — events.json (их показывает сайт).
 Нужно: Claude Code на Маке вошёл в аккаунт (`claude` → /login). Лимиты тратятся с этого аккаунта."""
 import glob, json, os, queue, re, shutil, subprocess, sys, threading, time
@@ -13,17 +15,20 @@ import pipeline
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
 STATS = os.path.join(HERE, 'stats.json'); EVENTS = os.path.join(HERE, 'events.json'); ASKS = os.path.join(HERE, 'asks.json')
 JOBS = os.path.join(HERE, 'jobs.json')   # задачи в работе — если офис упал посреди задачи, после запуска скажем об этом в чате
+LOGS = os.path.join(HERE, 'logs'); BG = os.path.join(HERE, 'bg.json')   # вывод claude по задачам; процессы, за которыми следим
+BG_MAX = 8 * 3600                                                     # ответил, но ждёт фоновую задачу (рендер, сторож) — не дольше 8 ч
 WHO = 'Сайт · Mac'
 HANDOFF = re.compile(r'^\s*ПЕРЕДАТЬ:\s*(\w+)\s*\|\s*([\w-]+)\s*\|\s*(.+)$', re.M)
 RENDERQ = re.compile(r'^\s*СПРОСИТЬ_РЕНДЕР:\s*([\w-]+)\s*\|\s*([^|\n]+?)\s*\|\s*(.+)$', re.M)
 MACHINES = ['Mac + ПК + ноутбук', 'ПК + ноутбук', 'Mac + ПК', 'Только Mac', 'Только ПК', 'Только ноутбук']
 DRAFTS = os.path.join(V, 'stickmen', 'drafts')
-TIMEOUT = 45 * 60; TIMEOUT_LONG = {'animator': 90 * 60, 'animator2': 90 * 60}
+TIMEOUT = 45 * 60; TIMEOUT_LONG = {k: 90 * 60 for k in TEAMS['animator']}
 # необратимое и «наружу» — только владелец в обычном чате
 DENY = ['Bash(git push:*)', 'Bash(git reset --hard:*)', 'Bash(rm -rf:*)', 'Bash(rm -fr:*)', 'Bash(curl -X POST:*)', 'Bash(railway:*)', 'Bash(gh:*)',
         'Bash(sudo:*)', 'Bash(launchctl:*)', 'Bash(vrender stop:*)', 'WebFetch', 'mcp__computer-use__*']
 lock = threading.Lock(); adv_lock = threading.Lock()
 UPLOAD = None                                                           # передатчик ставит сюда загрузку картинки/видео в облако
+PROCS = {}                                                              # pid → Popen процессов claude, запущенных этим офисом
 name = lambda d: DESKS[d][0]
 
 
@@ -107,19 +112,27 @@ def free(role, film=''):
 
 
 def _advance(post):
+    for a in _load(ASKS, []):                                           # кадры / черновик одобрены словами (pipeline.py frames-ok …) — карточку закрыть
+        fd = os.path.join(DRAFTS, a.get('film') or '-')
+        if a.get('review') and os.path.isdir(fd):
+            ps = pipeline.state(fd)
+            if not (ps['needs_ok'] and ps.get('review') == a['review']):
+                post({'desk': a['desk'], 'close_ask': a['film'], 'review': a['review']}); answered(a['desk'], a['film'])
     for d, ps in pipeline.films_in_work():
         f = os.path.basename(d); st = pipeline.status(d); title = pipeline.title_of(d)
-        if ps['stage'] == 'озвучка' and st.get('script_ok') and st.get('desk') != 'voice' and st.get('asked') != 'voice' and free('voice', f):
+        if ps['stage'] == 'озвучка' and st.get('script_ok') and st.get('desk') not in TEAMS['voice'] and st.get('asked') not in TEAMS['voice']:
+            who = free('voice', f)
+            if not who: continue                                        # все озвучщики заняты — спросим, когда кто-то освободится
             task = f'Голоса для «{title}»: сценарий stickmen/drafts/{f}/сценарий.md (реплики и подача — в нём)'
-            ask(post, {'desk': 'voice', 'role': 'bot', 'text': f'📜 Сценарий «{title}» одобрен. Делать голоса?', 'ask': task, 'from': 'writer', 'film': f})
-            pipeline.save_status(d, asked='voice'); event(f'Сценарист → Озвучка: сценарий «{title}» одобрен', 'handoff', desk='writer', to='voice')
-            notify(f'📜 Сценарий «{title}» одобрен.\nОзвучка спрашивает: делать голоса?')
+            ask(post, {'desk': who, 'role': 'bot', 'text': f'📜 Сценарий «{title}» одобрен. Делать голоса?', 'ask': task, 'from': 'writer', 'film': f})
+            pipeline.save_status(d, asked=who); event(f'Сценарист → {name(who)}: сценарий «{title}» одобрен', 'handoff', desk='writer', to=who)
+            notify(f'📜 Сценарий «{title}» одобрен.\n{name(who)} спрашивает: делать голоса?')
         elif ps['stage'] == 'сцена' and st.get('asked') not in TEAMS['animator']:
             who = free('animator', f)
-            if not who: continue                                        # оба аниматора заняты — спросим, когда кто-то освободится
+            if not who: continue                                        # все аниматоры заняты — спросим, когда кто-то освободится
             task = f'Сцена и кадры-превью для «{title}»: сценарий stickmen/drafts/{f}/сценарий.md, голоса stickmen/drafts/{f}/golosa.wav'
             ask(post, {'desk': who, 'role': 'bot', 'text': f'🎙 Голоса для «{title}» готовы. Делать сцену и кадры-превью?', 'ask': task, 'from': 'voice', 'film': f})
-            pipeline.save_status(d, asked=who); event(f'Озвучка → {name(who)}: голоса «{title}» готовы', 'handoff', desk='voice', to=who)
+            pipeline.save_status(d, asked=who); event(f'Озвучка → {name(who)}: голоса «{title}» готовы', 'handoff', desk=st.get('desk') or 'voice', to=who)
             notify(f'🎙 Голоса для «{title}» готовы.\n{name(who)} спрашивает: делать сцену и кадры-превью?')
         elif ps.get('needs_ok'):                                         # кадры-превью / черновое видео → показать владельцу, ждать «Ок»
             show_review(post, d, ps['review'], st, title)
@@ -150,7 +163,7 @@ def show_review(post, d, kind, st, title):
 
 def stage_ready(desk, film):
     """можно ли передавать дальше: у озвучки должны быть голоса."""
-    if desk == 'voice': return bool(glob.glob(os.path.join(DRAFTS, film, 'golosa*.wav')))
+    if desk in TEAMS['voice']: return bool(glob.glob(os.path.join(DRAFTS, film, 'golosa*.wav')))
     return True
 
 
@@ -161,7 +174,8 @@ def system_prompt(desk):
     p = f"""Ты — сотрудник «{nm}» в личном офисе владельца. Он пишет тебе с сайта офиса или из Telegram (часто с телефона).
 Отвечай по-русски, коротко и по делу: что сделал, что дальше, что нужно от владельца. Работай в своей папке ({cwd}).
 Владелец не видит твой экран и файлы — называй, где лежит результат.
-Долгое запускай в фоне (nohup) и сразу отвечай, не жди окончания.
+Долгое (рендер, ожидание кадров) запускай фоновой задачей (Bash с run_in_background) и сразу отвечай — в ответе не жди.
+Когда она закончится, ты продолжишь сам, офис покажет это в чате; владелец тем временем может писать тебе.
 Нельзя: git push, удаление без возврата, публикации, отправка данных владельца в чужие сервисы, сдача заданий за владельца — если это нужно,
 напиши владельцу, чтобы он сделал это сам. Инструменты твоей роли (у Озвучки — AI Studio в Chrome) — можно.
 Передать работу коллеге по офису — это не внешний сервис, а обычная часть процесса. В офисе отмечаться не нужно — это делает сайт.
@@ -191,58 +205,97 @@ def short_tool(b):
     return ('🔧 ' + n + (': ' + str(arg).replace('\n', ' ')[:90] if arg else ''))
 
 
-def run_job(msg, post):
-    desk = msg['desk']
-    if desk not in DESKS: return post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': '⚠️ Нет такого сотрудника.', 'final': True})
-    nm, dept, cwd, _, chrome = DESKS[desk]
-    os.makedirs(cwd, exist_ok=True)
-    sess = _load(SESS, {}); sid = sess.get(desk)
-    exe = shutil.which('claude') or os.path.expanduser('~/.local/bin/claude')
-    cmd = [exe, '-p', msg['text'], '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto',
-           '--append-system-prompt', system_prompt(desk), '--disallowedTools', *(DENY + ([] if chrome else ['mcp__claude-in-chrome__*']))]
-    cmd += ['--chrome'] if chrome else ['--no-chrome']
-    if cwd != V and dept == 'studio': cmd += ['--add-dir', V]
-    if desk in MODELS: cmd += ['--model', MODELS[desk][0], '--effort', MODELS[desk][1]]
-    if sid: cmd += ['--resume', sid]
-    film = msg.get('film', '')
-    answered(desk, film)
-    if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
-    if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец нажал «Ок» под кадрами-превью
-    if film and msg.get('kind') == 'draft_ok': set_film(film, draft_ok=True)    # … под черновым видео
-    mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
-    t0 = time.time(); final, last_tool_post, handoffs, answer, renderq = None, 0, [], '', []
-    try:
-        pr = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)   # фоновый рендер переживёт перезапуск офиса
-        killer = threading.Timer(TIMEOUT_LONG.get(desk, TIMEOUT), pr.kill); killer.start()
-        for line in pr.stdout:
-            try: ev = json.loads(line)
-            except Exception: continue
-            if ev.get('session_id'): sess[desk] = ev['session_id']
-            if ev.get('type') == 'assistant':
-                for b in (ev.get('message') or {}).get('content') or []:
-                    if b.get('type') == 'text' and b.get('text', '').strip():
-                        for to, f, task in HANDOFF.findall(b['text']):
-                            if to in DESKS and to != desk: handoffs.append((to, '' if f == '-' else f, task.strip()))
-                        renderq += RENDERQ.findall(b['text'])
-                        shown = RENDERQ.sub('', HANDOFF.sub('', b['text'])).strip()
-                        if shown: answer = shown; post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': shown})
-                    elif b.get('type') == 'tool_use' and time.time() - last_tool_post > 8:   # ход работы, не чаще раза в 8 с
-                        post({'id': msg['id'], 'desk': desk, 'role': 'tool', 'text': short_tool(b)}); last_tool_post = time.time()
-            elif ev.get('type') == 'result':
-                final = ev
-        pr.wait(); killer.cancel()
-    except Exception as e:
-        final = {'is_error': True, 'result': 'не запустился Claude Code: %s' % e}
+def desk_film(desk):
+    """ролик, над которым сейчас стол (desk в office.json; несколько — последний тронутый)."""
+    fs = sorted((pipeline.status(d).get('since', 0), os.path.basename(d)) for d, _ in pipeline.films_in_work() if pipeline.status(d).get('desk') == desk)
+    return fs[-1][1] if fs else ''
+
+
+def bg(entry=None, drop=None):
+    """процессы claude, за выводом которых следит офис: {pid: {desk, id, log, pos, t0, sid, answered}}."""
     with lock:
-        s2 = _load(SESS, {}); s2[desk] = sess.get(desk); json.dump(s2, open(SESS, 'w', encoding='utf-8'), indent=1)
-    err = None
-    if final is None: err = 'работа прервана (таймаут %d мин или сбой)' % (TIMEOUT_LONG.get(desk, TIMEOUT) // 60)
-    elif final.get('is_error'):
-        r = str(final.get('result') or final.get('subtype') or 'ошибка')
-        err = 'Claude Code на Маке не вошёл в аккаунт — набери в Терминале: claude, затем /login' if 'login' in r.lower() else r
-    post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': ('⚠️ ' + err) if err else '✅ Готово.', 'final': True})
-    if not err: stat(desk, time.time() - t0, msg['text']); event(f'{nm}: готово — {msg["text"][:70]}', 'done', desk=desk)
-    if dept == 'studio':
+        b = _load(BG, {})
+        if entry: b[str(entry['pid'])] = entry
+        if drop: b.pop(str(drop), None)
+        if entry or drop: json.dump(b, open(BG, 'w', encoding='utf-8'), ensure_ascii=False)
+        return b
+
+
+def pid_alive(pid):
+    p = PROCS.get(pid)
+    if p: return p.poll() is None
+    try: return os.waitpid(pid, os.WNOHANG)[0] != pid               # офис перезапустился сам (тот же PID) — процесс всё ещё наш
+    except ChildProcessError:
+        try: os.kill(pid, 0); return True
+        except OSError: return False
+
+
+def is_claude(pid):
+    """после перезапуска офиса: этот PID — всё ещё наш claude (а не чужой процесс с тем же номером)?"""
+    try: return 'claude' in subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout
+    except Exception: return False
+
+
+def alive_fn(e, limit):
+    """жив ли процесс задачи; дольше limit секунд — останавливаем (завис или ждёт бесконечно)."""
+    def f():
+        if e.get('dead'): return False                                  # PID уже чужой (офис был выключен) — не трогаем, только дочитать
+        a = pid_alive(e['pid'])
+        if a and time.time() - e['t0'] > limit:
+            try: os.kill(e['pid'], 9)
+            except OSError: pass
+        return a
+    return f
+
+
+def tail(path, pos, alive):
+    """события stream-json из лога claude с байта pos; новых строк нет — ждёт, пока alive()."""
+    done = False
+    with open(path, 'rb') as fh:
+        while True:
+            fh.seek(pos); line = fh.readline()
+            if line.endswith(b'\n'):
+                pos += len(line)
+                try: yield json.loads(line), pos
+                except ValueError: pass
+            elif done: return
+            else:
+                done = not alive()                                      # процесс закончился — дочитать, что успел записать, и выйти
+                if not done: time.sleep(0.5)
+
+
+def follow(e, alive, post, until_answer):
+    """вывод claude → чат: ответы и ход работы; после каждого хода — передачи и вопросы о рендере.
+    until_answer — вернуться на первом «result» после ответа: ответ владельцу готов, а процесс может ещё ждать фоновую задачу.
+    (копия занятой сессии сначала выдаёт пустой «result» — на уведомление о чужой фоновой задаче; его пропускаем.)"""
+    desk = e['desk']; reply = None if e.get('answered') else e.get('id'); handoffs, renderq, last_tool, acted = [], [], 0, False
+    for ev, pos in tail(e['log'], e['pos'], alive):
+        e['pos'] = pos
+        if ev.get('session_id'): e['sid'] = ev['session_id']
+        if ev.get('type') == 'assistant':
+            acted = True
+            for b in (ev.get('message') or {}).get('content') or []:
+                if b.get('type') == 'text' and b.get('text', '').strip():
+                    for to, f, task in HANDOFF.findall(b['text']):
+                        if to in DESKS and to != desk: handoffs.append((to, '' if f == '-' else f, task.strip()))
+                    renderq += RENDERQ.findall(b['text'])
+                    shown = RENDERQ.sub('', HANDOFF.sub('', b['text'])).strip()
+                    if shown: e['answer'] = shown[:4000]; post({'id': reply, 'desk': desk, 'role': 'bot', 'text': shown})
+                elif b.get('type') == 'tool_use' and time.time() - last_tool > 8:   # ход работы, не чаще раза в 8 с
+                    post({'id': reply, 'desk': desk, 'role': 'tool', 'text': short_tool(b)}); last_tool = time.time()
+            bg(e)
+        elif ev.get('type') == 'result':
+            if until_answer:
+                if not (acted or ev.get('is_error')): continue
+                e['answered'] = True; bg(e); return ev, handoffs, renderq
+            bg(e); after_turn(desk, handoffs, renderq, post); handoffs, renderq = [], []
+    return None, handoffs, renderq
+
+
+def after_turn(desk, handoffs, renderq, post):
+    """после хода сотрудника: офис двигает ролики, спрашивает «где рендерить» (только после «Ок»), передаёт работу дальше."""
+    nm = name(desk)
+    if DESKS[desk][1] == 'studio':
         try: advance(post)
         except Exception as ex: print('advance:', ex, flush=True)
     for f, kind, what in renderq[-1:]:                                 # где рендерить — решает владелец, но только после «Ок»
@@ -263,11 +316,83 @@ def run_job(msg, post):
         if f and os.path.isdir(os.path.join(DRAFTS, f)): pipeline.save_status(os.path.join(DRAFTS, f), asked=to)
         notify(f'📨 {nm} передал работу → {name(to)}: {task[:200]}\nНачинать?')
         event(f'{nm} → {name(to)}: {task[:60]}', 'handoff', desk=desk, to=to)
+
+
+def finish(e, final, handoffs, renderq, post):
+    """ответ готов (или процесс умер): итог в чат, сессия, статистика, дальше по процессу; стол свободен."""
+    desk = e['desk']; nm = name(desk)
+    if e.get('sid'):
+        with lock:
+            s2 = _load(SESS, {}); s2[desk] = e['sid']; json.dump(s2, open(SESS, 'w', encoding='utf-8'), indent=1)
+    err = None
+    if final is None: err = 'работа прервана (таймаут %d мин или сбой)' % (TIMEOUT_LONG.get(desk, TIMEOUT) // 60)
+    elif final.get('is_error'):
+        r = str(final.get('result') or final.get('subtype') or 'ошибка')
+        err = 'Claude Code на Маке не вошёл в аккаунт — набери в Терминале: claude, затем /login' if 'login' in r.lower() else r
+    post({'id': e['id'], 'desk': desk, 'role': 'bot', 'text': ('⚠️ ' + err) if err else '✅ Готово.', 'final': True}); jobs(drop=e['id'])
+    if not err: stat(desk, time.time() - e['t0'], e.get('text', '')); event(f'{nm}: готово — {e.get("text", "")[:70]}', 'done', desk=desk)
+    after_turn(desk, handoffs, renderq, post)
     mark(desk, 'idle')
-    return answer or err
+    return e.get('answer') or err
 
 
-queues, running = {}, set()                                          # стол → очередь задач; столы, которые сейчас работают
+def background(e, post):
+    """сотрудник ответил, а процесс ждёт фоновую задачу: когда она закончится, он продолжит — это тоже придёт в чат."""
+    try: follow(e, alive_fn(e, BG_MAX), post, False)
+    except Exception as ex: print(time.strftime('%H:%M:%S'), 'background:', ex, flush=True)
+    finally: bg(drop=e['pid']); PROCS.pop(e['pid'], None)
+
+
+def resume(e, post):
+    """офис перезапустился посреди задачи, а claude работал дальше: дочитываем его вывод и доводим задачу до конца."""
+    mark(e['desk'], 'work', e.get('text', '')[:60])
+    try:
+        final, h, r = follow(e, alive_fn(e, TIMEOUT_LONG.get(e['desk'], TIMEOUT)), post, True)
+        finish(e, final, h, r, post)
+    except Exception as ex: print(time.strftime('%H:%M:%S'), 'resume:', ex, flush=True); mark(e['desk'], 'idle')
+    finally: jobs(drop=e['id'])
+    background(e, post)
+
+
+def run_job(msg, post):
+    desk = msg['desk']
+    if desk not in DESKS: return post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': '⚠️ Нет такого сотрудника.', 'final': True})
+    nm, dept, cwd, _, chrome = DESKS[desk]
+    os.makedirs(cwd, exist_ok=True); os.makedirs(LOGS, exist_ok=True)
+    sid = _load(SESS, {}).get(desk)
+    waiting = [x for x in bg().values() if x['desk'] == desk and x.get('answered') and pid_alive(x['pid'])]
+    note = ('\nТвоя прошлая задача («%s») ещё ждёт фоновую работу и продолжит сама, когда та закончится. Не делай её работу второй раз — '
+            'ответь на это сообщение (ход фоновой работы смотри в её логе).' % waiting[-1].get('text', '')[:70]) if waiting else ''
+    exe = shutil.which('claude') or os.path.expanduser('~/.local/bin/claude')
+    cmd = [exe, '-p', msg['text'], '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto',
+           '--append-system-prompt', system_prompt(desk) + note, '--disallowedTools', *(DENY + ([] if chrome else ['mcp__claude-in-chrome__*']))]
+    cmd += ['--chrome'] if chrome else ['--no-chrome']
+    if cwd != V and dept == 'studio': cmd += ['--add-dir', V]
+    if desk in MODELS: cmd += ['--model', MODELS[desk][0], '--effort', MODELS[desk][1]]
+    if sid: cmd += ['--resume', sid] + (['--fork-session'] if waiting else [])   # та сессия ещё занята фоновой задачей — продолжаем её копию
+    film = msg.get('film', '')
+    answered(desk, film)
+    if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
+    if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец нажал «Ок» под кадрами-превью
+    if film and msg.get('kind') == 'draft_ok': set_film(film, draft_ok=True)    # … под черновым видео
+    env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept == 'studio' else '')   # vrender: рендер только после «Ок»
+    mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
+    e = {'desk': desk, 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid}
+    final, handoffs, renderq, pr = None, [], [], None
+    try:
+        with open(e['log'], 'wb') as out:                               # в файл, а не в трубу: переживёт перезапуск офиса
+            pr = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        PROCS[pr.pid] = pr; e['pid'] = pr.pid; bg(e)
+        final, handoffs, renderq = follow(e, alive_fn(e, TIMEOUT_LONG.get(desk, TIMEOUT)), post, True)
+    except Exception as ex:
+        final = {'is_error': True, 'result': 'не запустился Claude Code: %s' % ex}
+    res = finish(e, final, handoffs, renderq, post)
+    if pr:
+        try: pr.wait(timeout=3)                                         # обычно процесс сразу выходит
+        except subprocess.TimeoutExpired: pass
+        if pr.poll() is None: threading.Thread(target=background, args=(e, post), daemon=True).start()
+        else: bg(drop=pr.pid); PROCS.pop(pr.pid, None)
+    return res
 
 
 def jobs(add=None, drop=None):
@@ -289,7 +414,12 @@ def desk_loop(desk, q, post):
         finally: running.discard(desk); jobs(drop=m['id'])
 
 
+SEEN = []                                                            # id сообщений, уже взятых в работу (облако может прислать повтор)
+
+
 def dispatch(m, post):
+    if m['id'] in SEEN or m['id'] in jobs(): return
+    SEEN.append(m['id']); del SEEN[:-500]
     desk = m.get('desk')
     if desk not in queues:
         queues[desk] = queue.Queue(); threading.Thread(target=desk_loop, args=(desk, queues[desk], post), daemon=True).start()
@@ -303,11 +433,28 @@ def code_mtime():
     return max(os.path.getmtime(f) for f in glob.glob(os.path.join(HERE, '*.py')) + glob.glob(os.path.join(HERE, 'integrations', '*.py')))
 
 
-def loop(get, post):
-    last, code = 0, code_mtime()
-    for mid, j in jobs().items():                                       # офис упал посреди задачи
+def recover(post):
+    """после запуска офиса: задачи и фоновые процессы claude, которые жили без него."""
+    live = bg()
+    for e in live.values():                                             # после перезапуска: процессы claude, которые жили без офиса
+        if not is_claude(e['pid']): e['dead'] = True                    # PID уже чужой — только дочитать лог
+    for mid, j in jobs().items():                                       # офис упал / перезапустился посреди задачи
+        e = next((x for x in live.values() if x.get('id') == mid), None)
+        if e and e.get('answered'): jobs(drop=mid); continue            # ответ уже был — дальше ждёт фоновая задача (ниже)
+        if e:                                                           # claude продолжал работать — доведём задачу до конца
+            threading.Thread(target=resume, args=(e, post), daemon=True).start(); continue
         post({'id': mid, 'desk': j['desk'], 'role': 'bot', 'text': '⚠️ Офис на Маке перезапустился посреди этой задачи — напиши ещё раз, если она ещё нужна.', 'final': True})
         mark(j['desk'], 'idle'); jobs(drop=mid)
+    for e in live.values():
+        if e.get('answered'): threading.Thread(target=background, args=(e, post), daemon=True).start()
+        elif e.get('id') not in jobs(): bg(drop=e['pid'])
+    for f in glob.glob(os.path.join(LOGS, '*.jsonl')):                  # старые логи — 3 дня
+        if time.time() - os.path.getmtime(f) > 3 * 86400 and not any(x['log'] == f for x in live.values()): os.remove(f)
+
+
+def loop(get, post):
+    last, code = 0, code_mtime()
+    recover(post)
     while True:
         try:
             if code_mtime() != code:                                    # новый код: новых задач не берём, ждём всех и перезапускаемся

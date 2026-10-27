@@ -25,7 +25,7 @@ FAILS = {}                           # ip → (число неудач, врем
 BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты)
 MSGS = []                             # облако: чат с сотрудниками  {id, desk, role: user|bot|tool, text, t, state: queued|taken|done}
 RESTORED = [False]                    # переписку с Мака возвращаем один раз за запуск облака
-from staff import DESKS as STAFF, DEPTS as STAFF_DEPTS, dept_desks
+from staff import DESKS as STAFF, DEPTS as STAFF_DEPTS, TEAMS, dept_desks
 CHAT_DESKS = tuple(STAFF)
 PUSHED = {'state': None, 'at': 0}
 BOOT = '%x' % int(time.time() * 1000)     # меняется при каждом перезапуске облака → Мак заново присылает открытые вопросы
@@ -93,7 +93,7 @@ def poll_render():
         time.sleep(45)
 
 
-DESK_STAGE = {'writer': ('сценарий', 1), 'voice': ('озвучка', 2), 'animator': ('анимация', 3), 'animator2': ('анимация', 3), 'editor': ('монтаж', 4), 'editor2': ('монтаж', 4)}
+DESK_STAGE = {'writer': ('сценарий', 1), **{k: st for r, st in (('voice', ('озвучка', 2)), ('animator', ('анимация', 3)), ('editor', ('монтаж', 4))) for k in TEAMS[r]}}
 
 
 def film_status(d):
@@ -232,13 +232,23 @@ class H(BaseHTTPRequestHandler):
             return self.send(403, b'forbidden', 'text/plain')
         body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         if u.path == '/api/inbox':                                     # Мак забирает новые сообщения
-            new = [m for m in MSGS if m['role'] == 'user' and m['state'] == 'queued']
-            for m in new: m['state'] = 'taken'
+            ack = set((json.loads(body or b'{}') or {}).get('ack') or [])   # что Мак уже получил (прошлый ответ дошёл)
+            now = time.time()
+            for m in MSGS:
+                if m['id'] in ack and m['state'] == 'taken': m['state'] = 'working'
+            # ответ мог потеряться по дороге (обрыв связи) — без подтверждения через 20 с отдаём сообщение ещё раз; Мак отсеет повтор по id
+            new = [m for m in MSGS if m['role'] == 'user' and (m['state'] == 'queued' or (m['state'] == 'taken' and now - m.get('taken_at', 0) > 20))]
+            for m in new: m['state'] = 'taken'; m['taken_at'] = now
             return self.send(200, json.dumps(new, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/reply':                                     # Мак присылает ход работы / ответ
             d = json.loads(body)
             for m in MSGS:
                 if m['id'] == d.get('id') and d.get('final'): m['state'] = 'done'
+            if d.get('close_ask'):                                         # кадры / черновик одобрены словами — карточка «Ок / Поправить» закрыта
+                for o in MSGS:
+                    if (o['desk'] == d.get('desk') and o.get('ask', {}).get('state') == 'open' and o['ask'].get('film') == d['close_ask']
+                            and o['ask'].get('review') == d.get('review')): o['ask']['state'] = 'ok'
+                return self.send(200, b'ok', 'text/plain')
             if d.get('ask') and any(o['desk'] == d.get('desk') and o.get('ask', {}).get('state') == 'open' and o['text'] == str(d.get('text', ''))[:8000] and o.get('media') == d.get('media') for o in MSGS):
                 return self.send(200, b'ok', 'text/plain')                 # тот же вопрос уже висит
             if d.get('text'):

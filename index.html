@@ -173,6 +173,48 @@
 
 </style>
 <style>
+  /* чат удобнее: на телефоне — во весь экран (карта — отдельной вкладкой), сотрудники в одну строку, длинное сворачивается */
+  span.mob, .seg .mob { display: none; }
+  @media (max-width: 979px) {
+    span.mob { display: inline; } span.dsk { display: none; } .seg .mob { display: inline-block; }
+    .seg button { padding: 5px 10px; } .brand { font-size: 0; gap: 0; } .bar { gap: 8px; }
+    .office:not(.mapmode) .stage { display: none; } .office.mapmode .chat { display: none; }
+    .office:not(.mapmode) .chat { height: calc(100dvh - 54px - env(safe-area-inset-top, 0px)); border-top: 0; }
+    .msgs { overscroll-behavior: contain; }
+  }
+  .msgs { overflow-x: hidden; } .bub code { overflow-wrap: anywhere; word-break: break-word; }
+  .strip { gap: 6px; padding: 8px 10px; }
+  .th { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 5px; border-radius: 999px; min-width: 0; border: 1px solid var(--line); flex: none; }
+  .th.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .th img { width: 26px; height: 26px; border-radius: 50%; }
+  .th span { font-size: 13.5px; font-weight: 600; }
+  .th .badge { position: static; margin-left: -2px; }
+  .thead { padding: 8px 14px; } .thead small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70vw; }
+  .to { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .to::-webkit-scrollbar { display: none; }
+  .chipto { flex: none; font-size: 13.5px; padding: 4px 11px 4px 4px; gap: 6px; }
+  .chipto.all { padding: 6px 13px; }
+  .chipto .av { position: relative; display: inline-flex; } .chipto img { width: 22px; height: 22px; }
+  .chipto .st { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--surface); }
+  .chipto .st.work { background: var(--ok); animation: pulse 1.6s ease-in-out infinite; } .chipto .st.ask { background: var(--warn); }
+  .chipto.new { font-weight: 700; } .chipto.new::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .chipto .st.work { animation: none; } }
+  .m .bub { font-size: 15px; line-height: 1.42; overflow-wrap: anywhere; }
+  .fold > div { max-height: var(--h); overflow: hidden; -webkit-mask: linear-gradient(#000 70%, transparent); mask: linear-gradient(#000 70%, transparent); }
+  .fold.open > div { max-height: none; -webkit-mask: none; mask: none; }
+  .more { all: unset; cursor: pointer; display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--accent); }
+  .m.me .more { color: inherit; opacity: .75; }
+  .mdt { overflow-x: auto; margin: 6px 0; }
+  .mdt table { min-width: 0; width: auto; font-size: 13px; border-collapse: collapse; }
+  .mdt th, .mdt td { padding: 4px 9px 4px 0; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: left; font-size: 13px; }
+  .mdt th { color: var(--dim); font-weight: 600; } .mdt tr:hover td { background: none; }
+  .typing { padding: 0 14px; min-height: 0; }
+  .typing > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+  .typing > div b { color: var(--ink); font-weight: 600; }
+  .typing > div span { flex-basis: 100%; padding-left: 13px; font: 12px var(--mono); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .typing .dot.work { animation: pulse 1.6s ease-in-out infinite; }
+  .acts button { padding: 9px 14px; font-size: 14px; border-radius: 10px; }
   .bar a.out { font-size: 12.5px; color: var(--faint); text-decoration: none; margin-left: 4px; }
   .bar a.out:hover { color: var(--ink); }
   .m.tool { align-self: flex-start; font-size: 12px; color: var(--faint); padding-left: 36px; max-width: 100%; }
@@ -215,7 +257,7 @@
 <header class="bar">
   <div class="brand"><i></i>Мой офис</div>
   <div class="status" id="status"></div>
-  <nav class="seg" aria-label="Вид"><button data-view="office" class="on">Офис</button><button data-view="films">Ролики</button><button data-view="stats">Статистика</button></nav>
+  <nav class="seg" aria-label="Вид"><button data-view="office" class="on"><span class="dsk">Офис</span><span class="mob">Чаты</span></button><button data-view="map" class="mob">Карта</button><button data-view="films">Ролики</button><button data-view="stats"><span class="dsk">Статистика</span><span class="mob">Цифры</span></button></nav>
   <a class="out" href="/logout" id="out" hidden>выйти</a>
 </header>
 
@@ -246,9 +288,12 @@ const DEPTS = [
   { id: 'lobby', name: 'Ресепшен', lead: 'secretary', room: [8, 8, 160, 120], label: [88, 22], door: { x: 168, y: 92, side: 'r' },
     agents: [{ id: 'secretary', name: 'Секретарь', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346' }] },
   { id: 'studio', name: 'Студия', lead: 'studio', room: [240, 8, 136, 240], label: [300, 20], door: { x: 240, y: 198, side: 'l' },
-    agents: [{ id: 'writer', name: 'Сценарист', seat: [274, 58], hair: '#6b3f22', shirt: '#ff7a45' }, { id: 'voice', name: 'Озвучка', seat: [342, 58], hair: '#2b2b2b', shirt: '#8a5cf6' },
-             { id: 'animator', name: 'Аниматор', seat: [274, 114], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', seat: [342, 114], hair: '#2b2b2b', shirt: '#e0457b' },
-             { id: 'editor', name: 'Монтажёр', seat: [274, 170], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', seat: [342, 170], hair: '#7a4a2a', shirt: '#d9a521' }] },
+    // три колонки столов; новый сотрудник (id из TEAMS в staff.py) — ещё одна строка здесь, стол и стул нарисуются сами
+    agents: [{ id: 'writer', name: 'Сценарист', seat: [262, 58], hair: '#6b3f22', shirt: '#ff7a45' },
+             { id: 'voice', name: 'Озвучка', seat: [308, 58], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [354, 58], hair: '#d9a066', shirt: '#5b6cf6' },
+             { id: 'animator', name: 'Аниматор', seat: [262, 114], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [308, 114], hair: '#2b2b2b', shirt: '#e0457b' },
+             { id: 'animator3', name: 'Аниматор 3', map: 'Аним. 3', seat: [354, 114], hair: '#9b5a2b', shirt: '#7cb342' },
+             { id: 'editor', name: 'Монтажёр', seat: [262, 170], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [308, 170], hair: '#7a4a2a', shirt: '#d9a521' }] },
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
     agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' }, { id: 'mail', name: 'Почтальон', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c' },
              { id: 'tutor', name: 'Репетитор', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a' }] },
@@ -328,8 +373,8 @@ function drawBuffer() {
   chair(88, 76, '#3a3030'); sofa(28, 90, 30, 16, '#4a4a55', '#33333c'); sofa(116, 90, 30, 16, '#4a4a55', '#33333c'); desk(68, 98, 40, 10);
   plant(18, 18, 1); plant(150, 114); lamp(102, 52);
   // студия: три ряда столов с мониторами, экран на стене, серверные стойки
-  [[256, 36], [324, 36], [256, 92], [324, 92], [256, 148], [324, 148]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 4, y + 1, 1); monitor(x + 23, y + 2); keyboard(x + 12, y + 10); });
-  [[274, 58], [342, 58], [274, 114], [342, 114], [274, 170], [342, 170]].forEach(([x, y]) => chair(x, y + 6));
+  DEPTS.find(d => d.id === 'studio').agents.forEach(({ seat: [sx, sy] }) => { const x = sx - 17, y = sy - 22;
+    desk(x, y, 34, 14); monitor(x + 2, y + 1, 1); monitor(x + 21, y + 2); keyboard(x + 11, y + 10); chair(sx, sy + 6); });
   r(b, 250, 12, 60, 14, '#1d2030'); r(b, 252, 14, 56, 10, '#244a6b'); for (let i = 0; i < 6; i++) r(b, 255 + i * 9, 18, 6, 2, '#5ee38f');
   DEVICES.forEach(dv => { rack(dv.x - 7, dv.y); rack(dv.x - 7 + 15, dv.y); }); plant(366, 20); plant(366, 186);
   r(b, 314, 12, 22, 10, '#3a3f55'); r(b, 316, 14, 18, 6, '#ffcf4a');
@@ -435,10 +480,11 @@ function place(a, p) { const w = document.getElementById('who-' + a.id), t = doc
 function people() {
   const map = document.getElementById('map'); map.querySelectorAll('.who, .think').forEach(e => e.remove());
   Object.values(AG).forEach(a => {
-    const w = document.createElement('div'); w.className = 'who'; w.id = 'who-' + a.id; w.textContent = a.name;
+    const w = document.createElement('div'); w.className = 'who'; w.id = 'who-' + a.id; w.textContent = a.map || a.name;
     const t = document.createElement('div'); t.id = 'th-' + a.id; const walking = !!a.walking;
     const zzz = !walking && a.st === 'idle' && !a.think;
     t.className = 'think' + (walking ? ' walk' : a.st === 'wait' ? ' wait' : zzz ? ' zz' : ''); t.textContent = walking ? a.walking : zzz ? 'z z z' : a.think;
+    if (a.dept.id === 'studio') t.style.maxWidth = '13%';                // в Студии три колонки — мысли уже
     map.appendChild(w); map.appendChild(t); if (!(walk && walk.from === a.id)) place(a, a.seat);
   });
   devLabels();
@@ -473,7 +519,19 @@ const deskAv = id => AG[id] ? avatar(AG[id]) : groupAvatar(DEPTS.find(d => d.lea
 const deskName = id => AG[id] ? AG[id].name : LEADNAME[id] || id;
 
 // ================= chat =================
-const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/^\s*[-•]\s+/gm, '• ').replace(/\n/g, '<br>');
+const inl = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+function md(t) {                                                    // ответы сотрудников: жирный, код, списки, заголовки, таблицы
+  const L = String(t ?? '').split('\n'), out = [], row = x => x.trim().replace(/^\||\|$/g, '').split('|').map(c => inl(c.trim()));
+  for (let i = 0; i < L.length; i++) {
+    if (/^\s*\|.*\|\s*$/.test(L[i]) && /^\s*\|?\s*:?-{2,}/.test(L[i + 1] || '')) {
+      let h = `<div class="mdt"><table><tr>${row(L[i]).map(c => `<th>${c}</th>`).join('')}</tr>`; i += 2;
+      for (; i < L.length && /^\s*\|/.test(L[i]); i++) h += `<tr>${row(L[i]).map(c => `<td>${c}</td>`).join('')}</tr>`;
+      out.push(h + '</table></div>'); i--; continue;
+    }
+    out.push(inl(L[i]).replace(/^\s*[-•*]\s+/, '• ').replace(/^#{1,4}\s+(.+)/, '<b>$1</b>'));
+  }
+  return out.join('<br>').replace(/<\/div><br>/g, '</div>');
+}
 const tm = t => { try { return new Date(t * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
 function pinHTML() {
   if (!S) return '';
@@ -494,13 +552,15 @@ function pinHTML() {
 }
 // «В работе»: ролики на этапах (этап — по готовым файлам), кто ходит и кнопка следующего шага.
 // Показывается в общем чате Студии и в личном чате того, чей сейчас ход.
-const ANIMS = ['animator', 'animator2'], animOf = f => ANIMS.includes(f.desk) ? f.desk : 'animator';   // кто из аниматоров ведёт ролик
+const TEAM = { voice: ['voice', 'voice2'], animator: ['animator', 'animator2', 'animator3'] };   // как TEAMS в staff.py
+const freeOf = role => TEAM[role].find(k => !(S && S.desks && S.desks[k] && S.desks[k].status === 'work')) || TEAM[role][0];   // свободный озвучщик / аниматор
+const ANIMS = TEAM.animator, animOf = f => ANIMS.includes(f.desk) ? f.desk : 'animator';   // кто из аниматоров ведёт ролик
 // новые сценарии (ещё не в работе) — в чате Сценариста: прочитал и одобрил одной кнопкой → Озвучка
 function newHTML(films) {
   const fresh = to === 'writer' ? films.filter(f => f.stage_i === 1 && !f.taken).slice(0, 4) : [];
   if (!fresh.length) return '';
   return `<div class="pin"><h5>Новые сценарии</h5>${fresh.map(f => `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">stickmen/drafts/${esc(f.id)}</small></span>
-    <span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="voice" data-t="${esc(f.title)}" data-what="Сделать голоса" data-vdir="">Берём → Озвучка</button></span></div>`).join('')}</div>`;
+    <span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="${freeOf('voice')}" data-t="${esc(f.title)}" data-what="Сделать голоса" data-vdir="">Берём → Озвучка</button></span></div>`).join('')}</div>`;
 }
 function workHTML(films) {
   const act = films.filter(f => f.stage_i >= 1 && f.stage_i < 5 && (f.taken || f.stage_i >= 2) && !f.needs_ok && (to === 'all' || f.owner === to));
@@ -512,8 +572,11 @@ function workHTML(films) {
     return `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">${esc(f.stage)} · ${note}</small></span>
       ${btn ? `<span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="${who}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">${esc(f.next)}</button></span>` : ''}</div>`; }).join('')}</div>`;
 }
+const OPEN = new Set();                                             // какие длинные сообщения развёрнуты
+const fold = (m, html, lim) => (m.text || '').length > lim || (m.text || '').split('\n').length > (lim > 400 ? 14 : 4)
+  ? `<div class="fold ${OPEN.has(m.id) ? 'open' : ''}" style="--h:${lim > 400 ? 17 : 5}em"><div>${html}</div><button type="button" class="more" data-fold="${m.id}">${OPEN.has(m.id) ? 'Свернуть' : 'Показать полностью'}</button></div>` : html;
 function msgHTML(m) {
-  if (m.role === 'user') return `<div class="m me"><div class="bub">${esc(m.text)}<span class="tm">${tm(m.t)}</span></div></div>`;
+  if (m.role === 'user') return `<div class="m me"><div class="bub">${fold(m, md(m.text), 260)}<span class="tm">${tm(m.t)}</span></div></div>`;
   if (m.role === 'tool') return `<div class="m tool"><span>${esc(m.text)}</span></div>`;
   const mach = () => { const ms = (S && S.render && S.render.machines) || []; return ms.length ? `<div style="font-size:12.5px;color:var(--dim);margin-top:6px">Сейчас: ${ms.map(x => `${x.name} — ${x.online === false ? 'не в сети' : x.running ? 'рендерит' : 'свободен'}`).join(' · ')}</div>` : ''; };
   const media = !m.media ? '' : m.media.includes('.mp4') ? `<video class="sheet" src="${m.media}" controls playsinline preload="metadata"></video>`
@@ -527,7 +590,7 @@ function msgHTML(m) {
   const ask = m.ask ? (m.ask.state === 'open' ? `<div class="acts"><button type="button" class="p" data-ans="${m.id}" data-yes="1">Да, начинай</button><button type="button" data-ans="${m.id}">Позже</button></div>`
                                                : `<div style="font-size:12px;color:var(--faint);margin-top:4px">${m.ask.state === 'yes' ? '→ начал' : m.ask.state === 'no' ? '→ отложено' : ''}</div>`) : '';
   if (m.final && m.text === '✅ Готово.') return `<div class="sys">${esc(deskName(m.desk))}: готово</div>`;
-  return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${md(m.text)}<span class="tm">${tm(m.t)}</span>${ask}</div></div>`;
+  return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${fold(m, md(m.text), m.ask ? 260 : 700)}<span class="tm">${tm(m.t)}</span>${ask}</div></div>`;
 }
 let lastSig = '';
 async function loadChat(force) {
@@ -535,13 +598,15 @@ async function loadChat(force) {
   try {
     const r = await (await fetch(to === 'all' ? '/api/chat?dept=' + thread : '/api/chat?desk=' + to)).json(); MS = r.msgs;
     const sig = thread + to + MS.length + (MS.length ? MS[MS.length - 1].id + MS[MS.length - 1].state + JSON.stringify(MS[MS.length - 1].ask || '') : '') + (S ? S.pushed_at : '');
-    document.getElementById('typing').textContent = r.busy ? 'работает…' : '';
+    live(r.busy);
     const key = to === 'all' ? thread : to; seen[key] = Math.max(seen[key] || 0, ...MS.filter(m => m.role === 'bot').map(m => m.t), 0);
     if (to === 'all') DEPTS.find(d => d.id === thread).agents.forEach(a => seen[a.id] = Math.max(seen[a.id] || 0, seen[key])); LS.set('office_seen2', seen);
     if (!force && sig === lastSig) return; lastSig = sig;
     const box = document.getElementById('msgs'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    const visible = MS.filter((m, i) => m.role !== 'tool' || (i === MS.length - 1 || MS[i + 1].role === 'tool' ? MS.slice(i + 1).every(x => x.role === 'tool') : false));
+    const visible = MS.filter(m => m.role !== 'tool');
     box.innerHTML = pinHTML() + (visible.map(msgHTML).join('') || `<div class="note">Напиши задачу — сотрудник выполнит её на Маке.</div>`);
+    box.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => { const f = b.parentNode, id = b.dataset.fold;
+      OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id); f.classList.toggle('open'); b.textContent = OPEN.has(id) ? 'Свернуть' : 'Показать полностью'; });
     box.querySelectorAll('[data-ans]').forEach(b => b.onclick = async () => { b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
       await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.ans, yes: !!b.dataset.yes, choice: b.dataset.choice || '' }) });
       if (b.dataset.choice === 'fix') { to = b.dataset.desk; lastSig = ''; chips(); const t = document.getElementById('txt'); t.value = `Поправь ${b.dataset.what} «${b.dataset.t}»: `; t.focus(); grow(); }
@@ -553,16 +618,35 @@ async function loadChat(force) {
     if (near || force) box.scrollTop = box.scrollHeight;
   } catch (e) {}
 }
+// кто сейчас работает в открытом чате: имя, сколько минут, последний шаг — вместо «работает…»
+function live(busy) {
+  const el = document.getElementById('typing'), ids = to === 'all' ? DEPTS.find(d => d.id === thread).agents.map(a => a.id).concat(DEPTS.find(d => d.id === thread).lead || []) : [to];
+  const rows = ids.filter(id => MS.some(m => m.desk === id && m.role === 'user' && m.state !== 'done')).map(id => {
+    const start = MS.find(m => m.desk === id && m.role === 'user' && m.state !== 'done'), tools = MS.filter(m => m.desk === id && m.role === 'tool' && m.t >= start.t);
+    const min = Math.max(0, Math.round((Date.now() / 1000 - start.t) / 60)), step = tools.length ? tools[tools.length - 1].text.replace(/^🔧\s*/, '') : (start.state === 'queued' ? 'ещё не взял — Мак заберёт за пару секунд' : 'думает');
+    return `<div><i class="dot work"></i><b>${esc(deskName(id))}</b> работает · ${min ? min + ' мин' : 'только начал'}<span>${esc(step)}</span></div>`; });
+  el.innerHTML = rows.join('') || (busy ? '<div><i class="dot work"></i>работает…</div>' : '');
+}
+const QUICK = {                                                       // быстрые ответы — свои у каждого
+  writer: ['Дай 3 идеи для ролика', 'Напиши сценарий: ', 'Ок, сценарий одобряю'], voice: ['Как дела с голосами?', 'Сколько реплик осталось?'],
+  animator: ['Сколько осталось?', 'Что сейчас делаешь?', 'Покажи кадры-превью'], editor: ['Как сборка?', 'Покажи коллаж', 'Что осталось?'],
+};
+const quickOf = id => QUICK[Object.keys(TEAM).concat('writer', 'editor').find(r => id === r || (TEAM[r] || []).includes(id) || id.startsWith(r))] || null;
 function chips() {
   const d = DEPTS.find(x => x.id === thread), t = THREADS.find(x => x.id === thread);
   document.getElementById('thead').innerHTML = `<div><b>${t.title}</b><small>${d.agents.map(a => a.name).join(', ')}</small></div>`;
   const unseen = id => { const c = (S && S.chat && S.chat[id]) || {}; return c.asks || ((c.last_t || 0) > (seen[id] || 0) && to !== id); };
-  document.getElementById('to').innerHTML = d.agents.length > 1 ? `<button type="button" class="chipto all ${to === 'all' ? 'on' : ''}" data-to="all">Весь отдел</button>` +
-    d.agents.map(a => `<button type="button" class="chipto ${to === a.id ? 'on' : ''}" data-to="${a.id}"><img src="${avatar(a)}" alt="">${a.name}${unseen(a.id) ? '<i class="udot"></i>' : ''}</button>`).join('') : '';
+  const st = id => { const c = (S && S.chat && S.chat[id]) || {}, dk = (S && S.desks && S.desks[id]) || {};
+    return c.asks ? 'ask' : c.busy || dk.status === 'work' ? 'work' : ''; };          // ждёт твоего ответа / работает
+  document.getElementById('to').innerHTML = d.agents.length > 1 ? `<button type="button" class="chipto all ${to === 'all' ? 'on' : ''}" data-to="all">Все</button>` +
+    d.agents.map(a => `<button type="button" class="chipto ${to === a.id ? 'on' : ''} ${unseen(a.id) && to !== a.id ? 'new' : ''}" data-to="${a.id}"><span class="av"><img src="${avatar(a)}" alt="">${st(a.id) ? `<i class="st ${st(a.id)}"></i>` : ''}</span>${a.name}</button>`).join('') : '';
+  const on = document.querySelector('.chipto.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   document.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { to = b.dataset.to; lastSig = ''; chips(); loadChat(true); });
-  document.getElementById('thead').innerHTML = to !== 'all' && AG[to] ? `<div style="display:flex;gap:10px;align-items:center"><img src="${avatar(AG[to])}" alt="" style="width:34px;height:34px;border-radius:50%;image-rendering:pixelated">
-      <div><b>${AG[to].name}</b><small>${esc(((S && S.desks && S.desks[to]) || {}).task || 'личный чат')}</small></div></div>` : document.getElementById('thead').innerHTML;
-  document.getElementById('quick').innerHTML = t.quick.map(q => `<button type="button">${q}</button>`).join('');
+  const th = document.getElementById('thead');                         // «Все» — шапка не нужна (отдел выделен выше); личный чат — кто и чем занят
+  th.hidden = to === 'all' && d.agents.length > 1;
+  th.innerHTML = to !== 'all' && AG[to] ? `<div style="display:flex;gap:10px;align-items:center;min-width:0"><img src="${avatar(AG[to])}" alt="" style="width:30px;height:30px;border-radius:50%;image-rendering:pixelated">
+      <div style="min-width:0"><b>${AG[to].name}</b><small>${esc(((S && S.desks && S.desks[to]) || {}).task || 'свободен')}</small></div></div>` : th.innerHTML;
+  document.getElementById('quick').innerHTML = ((to !== 'all' && quickOf(to)) || t.quick).map(q => `<button type="button">${q}</button>`).join('');
   document.querySelectorAll('#quick button').forEach(b => b.onclick = () => { const x = document.getElementById('txt'); x.value = b.textContent; x.focus(); grow(); });
   document.getElementById('txt').placeholder = thread === 'lobby' ? 'Напиши Секретарю…' : to !== 'all' && AG[to] ? `Сообщение для: ${AG[to].name}…` : `Задача для всего отдела «${t.title}»…`;
   document.getElementById('composer').hidden = !CLOUD;
@@ -577,7 +661,7 @@ function strip() {
   document.querySelectorAll('[data-th]').forEach(b => b.onclick = () => openThread(b.dataset.th));
 }
 function openThread(id, person) { thread = id; to = person || 'all'; LS.set('office_thread', id); lastSig = ''; chips(); strip(); people(); loadChat(true);
-  if (innerWidth < 980) document.querySelector('.chat').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); }
+  if (view === 'map') setView('office'); }                          // на телефоне тап по карте открывает чат
 async function send(text, desk, extra) {
   text = text.trim(); if (!text || !CLOUD) return;
   const d = DEPTS.find(x => x.id === thread); desk = desk || (to !== 'all' ? to : d.lead);
@@ -655,12 +739,14 @@ function renderFilms() {
   const open = [...v.querySelectorAll('details[open] summary')].map(s => s.textContent);
   v.innerHTML = filmsHTML(); v.querySelectorAll('details summary').forEach(s => { if (open.includes(s.textContent)) s.parentNode.open = true; });
   v.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '✓ взято';
-    fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ desk: 'voice', text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' }) }); });
+    fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ desk: freeOf('voice'), text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' }) }); });
   v.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { setView('office'); openThread('studio', 'writer'); const t = document.getElementById('txt'); t.value = `Поправь сценарий stickmen/drafts/${b.dataset.edit}/сценарий.md: `; t.focus(); grow(); });
 }
 function bindGo() { document.querySelectorAll('[data-go]').forEach(r => r.onclick = () => { setView('office'); openThread(r.dataset.go); }); }
 function setView(v) { view = v; document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === v));
-  document.getElementById('officeView').hidden = v !== 'office'; document.getElementById('filmsView').hidden = v !== 'films'; document.getElementById('statsView').hidden = v !== 'stats';
+  const ov = document.getElementById('officeView'); ov.hidden = v !== 'office' && v !== 'map'; ov.classList.toggle('mapmode', v === 'map');   // телефон: чаты и карта — разные вкладки
+  if (v === 'map') people(); if (v === 'office') { lastSig = ''; loadChat(true); }
+  document.getElementById('filmsView').hidden = v !== 'films'; document.getElementById('statsView').hidden = v !== 'stats';
   if (S) { if (v === 'films') renderFilms(); if (v === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); } } }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
 async function load() {
