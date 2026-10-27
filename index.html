@@ -225,25 +225,60 @@
   .pin { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--bg); }
   .pin h5 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); font-weight: 600; }
   .note { color: var(--dim); font-size: 13px; padding: 10px 14px; }
-  .films { display: grid; gap: 10px; }
-  .film { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
-  .film b { font-weight: 600; }
-  .film .stg { display: flex; gap: 3px; margin-top: 6px; grid-column: 1 / -1; }
-  .film .stg i { flex: 1; height: 4px; border-radius: 2px; background: var(--sunk); }
-  .film .stg i.on { background: var(--accent); }
-  .film .chip { font-size: 12px; color: var(--dim); align-self: start; white-space: nowrap; }
-  .film .chip.ok { color: var(--ok); } .film .chip.wait { color: var(--warn); }
-  .film a { color: var(--accent); font-size: 13px; }
-  .film .fl { grid-column: 1 / -1; font-size: 13.5px; color: var(--dim); }
-  .film .fl b { color: var(--ink); font-weight: 600; }
-  .film .fin { display: grid; gap: 8px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
-  .film .fin small { display: block; font: 12px var(--mono); color: var(--faint); overflow-wrap: anywhere; margin-top: 2px; }
-  .film .fin pre.desc { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.45 var(--sans, inherit); color: var(--ink); user-select: text; }
-  .film .fin button { all: unset; cursor: pointer; justify-self: start; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 10px; background: var(--accent); color: #fff; }
-  .film video.fv { width: 100%; max-width: 360px; border-radius: 10px; background: #000; }
-  details.sc { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
-  details.sc summary { cursor: pointer; font-weight: 600; }
-  details.sc pre { white-space: pre-wrap; font: 13px/1.5 var(--sans); color: var(--dim); max-height: 45vh; overflow: auto; }
+  /* «Ролики» — рабочее место: ждёт тебя (с кнопками) → в работе → готово */
+  .fhead p { margin: 0; color: var(--dim); } .fhead p b.hot { color: var(--warn); font-weight: 600; }
+  .farm { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12.5px; color: var(--dim); }
+  .farm span { display: inline-flex; align-items: center; gap: 6px; }
+  .fsec { margin-top: 24px; }
+  .fsec > h3 { margin: 0 0 10px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+  .fsec > h3 em { font-style: normal; letter-spacing: 0; font-size: 11.5px; color: #fff; background: var(--warn); border-radius: 9px; padding: 0 7px; line-height: 18px; }
+  .fcol { display: grid; gap: 12px; }
+  .fgrid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; }
+  .fgrid.w2 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+  .fc { min-width: 0; display: grid; gap: 12px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+  .fc.act { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 8%, transparent); }
+  .fc header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .fc h4 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.2px; line-height: 1.3; }
+  .fc small { display: block; margin-top: 2px; font-size: 12px; color: var(--faint); }
+  .pill { flex: none; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--sunk); color: var(--dim); white-space: nowrap; }
+  .pill.wait { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+  .pill.work { background: color-mix(in srgb, var(--ok) 13%, transparent); color: var(--ok); }
+  .steps { display: flex; gap: 4px; }
+  .steps span { flex: 1; min-width: 0; padding-top: 6px; border-top: 3px solid var(--sunk); font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .steps span.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--sunk)); color: var(--dim); }
+  .steps span.cur { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+  @media (max-width: 420px) { .steps { gap: 3px; } .steps span { font-size: 10px; } }
+  .ask { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); min-width: 0; }
+  .by { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); }
+  .by img { width: 22px; height: 22px; border-radius: 50%; flex: none; } .by b { color: var(--ink); font-weight: 600; }
+  .ask.rev { grid-template-areas: "by" "say" "m" "acts" "box"; }
+  .ask.rev > .by { grid-area: by; } .ask.rev > .say { grid-area: say; } .ask.rev > .mw { grid-area: m; } .ask.rev > .acts { grid-area: acts; } .ask.rev > .fbox { grid-area: box; }
+  @media (min-width: 760px) { .ask.rev { grid-template-columns: minmax(0, 460px) minmax(0, 1fr); grid-template-areas: "m by" "m say" "m acts" "m box"; grid-template-rows: auto auto auto 1fr; column-gap: 16px; align-items: start; } }
+  .say { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
+  .say .mdt { display: block; overflow-x: auto; }
+  .fmedia { display: block; width: 100%; max-width: 560px; height: auto; border-radius: 10px; background: #000; }
+  video.fmedia { max-width: 340px; max-height: 72vh; }
+  .fc .acts { margin-top: 0; } .fc .acts button { padding: 10px 16px; font-size: 14.5px; border-radius: 10px; }
+  .fbox { display: grid; gap: 8px; }
+  .fbox textarea { font: 14px/1.45 var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; resize: vertical; min-height: 64px; }
+  .fbox textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .now2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13.5px; color: var(--dim); }
+  .now2 b { color: var(--ink); font-weight: 600; }
+  .now2 small { flex-basis: 100%; margin: 0; font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .last { display: grid; gap: 6px; padding-left: 10px; border-left: 3px solid var(--line); min-width: 0; }
+  .outs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .chipbtn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 999px; background: var(--sunk); color: var(--ink); text-decoration: none; }
+  .chipbtn.p { background: var(--accent); color: #fff; } .chipbtn:focus-visible { outline: 2px solid var(--accent); }
+  .meta { font-size: 12.5px; color: var(--faint); overflow-wrap: anywhere; } .meta code { font: 11.5px var(--mono); }
+  .sent { font-size: 14px; font-weight: 600; color: var(--ok); }
+  .empty { padding: 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--dim); font-size: 14px; }
+  .fc.done { grid-template-columns: 72px minmax(0, 1fr); gap: 10px 12px; }
+  .fc.done > .tw { grid-row: 1 / span 5; } .fc.done > :not(.tw) { grid-column: 2; }
+  .thumb { display: block; width: 72px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 8px; background: var(--sunk); }
+  .desc2 { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13.5px/1.45 var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; user-select: text; }
+  details.sc summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  details.sc pre { white-space: pre-wrap; font: 13px/1.5 var(--sans); color: var(--dim); max-height: 45vh; overflow: auto; margin: 8px 0 0; }
+  .seg button[data-n]:not([data-n=""])::after { content: attr(data-n); margin-left: 5px; font-size: 11px; font-weight: 700; color: #fff; background: var(--warn); border-radius: 8px; padding: 0 5px; }
   .machines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .mach { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
   .mach b { display: flex; gap: 6px; align-items: center; } .mach span { color: var(--dim); font-size: 13px; }
@@ -549,7 +584,7 @@ function pinHTML() {
     if (!dl.length && !rem.length && !waits.length) return '';
     return `<div class="pin"><h5>Сегодня и дальше</h5>${dl.map(d => `<div class="row"><span class="mono ${d.overdue ? 'hot' : ''}">${new Date(d.due).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>${esc(d.title)}<br><small style="color:var(--dim)">${esc((d.course || '').split(' FA ')[0])} · ${d.overdue ? 'просрочено' : 'не сдано'}</small></span></div>`).join('')}
       ${rem.map(r => `<div class="row"><span class="mono">${new Date(r.at * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>⏰ ${esc(r.text)}</span></div>`).join('')}
-      ${waits.map(f => `<div class="row"><span class="mono">сейчас</span><span>${f.review === 'draft' ? 'Черновик' : 'Кадры'} «${esc(f.title)}» ждут OK — в чате ${esc(deskName(animOf(f)))}</span></div>`).join('')}</div>`;
+      ${waits.map(f => `<div class="row"><span class="mono">сейчас</span><span>${f.review === 'draft' ? 'Черновик' : 'Кадры'} «${esc(f.title)}» ждут OK — страница «Ролики»</span></div>`).join('')}</div>`;
   }
   if (thread === 'studio') return newHTML(films) + workHTML(films);
   if (thread === 'study') { const c = S.canvas || {}, dl = (c.deadlines || []).filter(d => d.overdue || d.submitted === false).slice(0, 4);
@@ -685,30 +720,82 @@ document.getElementById('composer').addEventListener('submit', e => { e.preventD
 const STAGES = ['идея', 'сценарий', 'озвучка', 'анимация', 'монтаж', 'готово'];
 const when = t => { if (!t) return ''; const d = new Date(t * 1000), now = new Date(), hm = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === now.toDateString() ? 'сегодня в ' + hm : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ' в ' + hm; };
-const PLAY = new Set();                                               // какие видео на странице «Ролики» открыты
-// карточка ролика: этап, кто ведёт и что дальше, финал (смотреть, длительность, где лежит), кадры-превью, черновик, коллаж
-function filmCard(f) {
-  const lc = x => x ? x[0].toLowerCase() + x.slice(1) : '';
-  const who = f.stage_i < 5 && f.owner ? (f.owner === 'you' ? '<b>Ждёт тебя</b>: ' + esc(lc(f.next)) : `Ведёт: <b>${esc(deskName(f.owner))}</b>${f.next ? ' — ' + esc(lc(f.next)) : ''}`) : '';
-  const vid = (src, id) => PLAY.has(id) ? `<video class="fv" src="${src}" controls playsinline preload="metadata"></video>` : `<button type="button" class="p" data-play="${id}">▶ Смотреть</button>`;
-  return `<div class="film"><div><b>${esc(f.title)}</b><div style="font-size:12.5px;color:var(--faint)">${esc(f.id)}${f.since && f.stage_i < 5 ? ' · обновлено ' + when(f.since) : ''}</div></div>
-    <span class="chip ${f.stage_i === 5 ? 'ok' : f.needs_ok ? 'wait' : ''}">${esc(f.stage)}</span>
-    <div class="stg">${STAGES.map((s, i) => `<i class="${i <= f.stage_i ? 'on' : ''}" title="${s}"></i>`).join('')}</div>
-    ${who ? `<div class="fl">${who}</div>` : ''}
-    ${f.video ? `<div class="fl fin"><div>🎬 <b>Финал</b>${f.video_dur ? ' · ' + Math.round(f.video_dur) + ' с' : ''}${f.video_mb ? ' · ' + f.video_mb + ' МБ' : ''} · собран ${when(f.video_t)}
-      <small>${esc(f.video_path)}</small></div>${f.video_up ? vid(f.video, f.id) : '<small>на сайте не показываю — старый или больше 40 МБ, файл на Маке</small>'}</div>` : ''}
-    ${f.desc ? `<div class="fl fin"><div>📝 <b>Название и описание</b></div><pre class="desc">${esc(f.desc)}</pre><button type="button" data-copy="${esc(f.id)}">Копировать</button></div>` : f.video ? '<div class="fl">📝 Описания пока нет — его пишет Монтажёр</div>' : ''}
-    ${f.draft && !f.video ? `<div class="fl fin"><div>🎞 <b>Черновое видео</b> · ${when(f.draft_t)}</div>${f.draft_up ? vid(f.draft, f.id + '-d') : ''}</div>` : ''}
-    ${f.sheet || f.collage ? `<div class="fl">${f.sheet ? `<a href="${f.sheet}" target="_blank" rel="noopener">кадры-превью</a>` : ''}${f.collage ? ` · <a href="${f.collage}" target="_blank" rel="noopener">коллаж</a>` : ''}</div>` : ''}</div>`;
+// «Ролики» — рабочее место владельца: что ждёт его решения (кадры, черновик, где рендерить, начинать?) — с кнопками прямо здесь,
+// что в работе (кто и что делает, последний ответ, написать сотруднику) и готовые (смотреть, описание, коллаж). Ответы уходят в те же чаты.
+const PLAY = new Set(), FIX = new Set(), DRAFT = {}, SENT = {};       // открытые видео; открытые поля «Поправить / Написать»; набранный текст; что отправлено
+const sameFilm = (a, id) => !!a && (a === id || a.replace(/\/+$/, '').split('/').pop() === id);
+const asksOf = f => ((S && S.asks) || []).filter(a => sameFilm(a.film, f.id));
+const busyOf = f => [f.desk, f.owner].find(k => k && S && S.work && S.work[k] && sameFilm(S.work[k].film, f.id)) || '';   // кто сейчас занят именно этим роликом (в т. ч. правит)
+const needsYou = f => asksOf(f).length > 0 || (f.stage_i < 5 && !busyOf(f) && (f.needs_ok || f.owner === 'you' || (f.script && !f.taken)));
+const talkTo = f => AG[f.owner] ? f.owner : AG[f.desk] ? f.desk : 'studio';
+const lc = x => x ? x[0].toLowerCase() + x.slice(1) : '';
+const ago = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 1 ? 'только начал' : m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин'; };
+const steps = f => `<div class="steps" aria-label="Этап: ${esc(f.stage)}">${STAGES.map((s, i) => `<span class="${f.stage_i === 5 || i < f.stage_i ? 'on' : i === f.stage_i ? 'cur' : ''}">${s}</span>`).join('')}</div>`;
+const media = (src, auto) => !src ? '' : src.includes('.mp4') ? `<video class="fmedia" src="${src}" controls playsinline preload="metadata"${auto ? ' autoplay' : ''}></video>`
+  : `<a href="${src}" target="_blank" rel="noopener"><img class="fmedia" src="${src}" alt="Кадры-превью" loading="lazy"></a>`;
+const who = (desk, t) => `<div class="by"><img src="${deskAv(desk)}" alt=""><b>${esc(deskName(desk))}</b>${t ? ' · ' + when(t) : ''}</div>`;
+const head = (f, pill) => `<header><div><h4>${esc(f.title)}</h4><small>${esc(f.id)}${f.since && f.stage_i < 5 ? ' · ' + when(f.since) : ''}</small></div>${pill}</header>`;
+const farm = () => `<div class="farm">${((S && S.render && S.render.machines) || [{ name: 'Mac' }, { name: 'ПК' }, { name: 'Ноутбук' }]).map(m =>
+  `<span><i class="dot ${m.running ? 'work' : m.online === false ? 'wait' : ''}"></i>${esc(m.name)} — ${m.online === false ? 'не в сети' : m.running ? 'рендерит' + (m.frames ? ' · ' + m.frames + ' кадр.' : '') : 'свободен'}</span>`).join('')}</div>`;
+// поле «Поправить» / «Написать»: текст уйдёт сотруднику сообщением (ans — вопрос, который закрыть как «на исправление»)
+const box = (key, desk, film, prefix, hint, ans) => `<form class="fbox" data-key="${key}" data-desk="${desk}" data-film="${ans ? esc(film) : ''}" data-prefix="${esc(prefix)}" data-a="${ans || ''}">
+  <textarea rows="3" placeholder="${esc(hint)}">${esc(DRAFT[key] || '')}</textarea><div class="acts"><button type="submit" class="p">Отправить</button><button type="button" data-close="${key}">Отмена</button></div></form>`;
+const fixBtn = (key, label) => FIX.has(key) ? '' : `<button type="button" data-fixo="${key}">${label}</button>`;
+function askHTML(a, f) {
+  const say = `<div class="say">${fold({ id: 'a' + a.id, text: a.text }, md(a.text), 320)}</div>`, key = 'f' + a.id;
+  if (a.review) { const dr = a.review === 'draft';
+    return `<div class="ask rev">${who(a.desk, a.t)}${say}<div class="mw">${media(a.media || (dr ? (f.draft_up ? f.draft : '') : f.sheet))}</div>
+      <div class="acts"><button type="button" class="p" data-ans="${a.id}" data-choice="ok">✓ Ок, дальше</button>${fixBtn(key, '✎ Поправить')}</div>
+      ${FIX.has(key) ? box(key, a.desk, f.id, `Поправь ${dr ? 'черновик' : 'кадры'} «${a.task}»: `, dr ? 'Что поправить в черновике?' : 'Что поправить в кадрах?', a.id) : ''}</div>`; }
+  if (a.options && a.options.length) return `<div class="ask">${who(a.desk, a.t)}${say}${farm()}
+    <div class="acts">${a.options.map((o, i) => `<button type="button" class="${i ? '' : 'p'}" data-ans="${a.id}" data-choice="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`;
+  return `<div class="ask">${who(a.desk, a.t)}${say}<div class="acts"><button type="button" class="p" data-ans="${a.id}" data-yes="1">Да, начинай</button><button type="button" data-ans="${a.id}">Позже</button></div></div>`;
 }
+// что уже есть у ролика: финал, черновик, кадры, коллаж, описание
+function outs(f) {
+  const o = [];
+  if (f.video && f.video_up && !PLAY.has(f.id)) o.push(`<button type="button" class="chipbtn p" data-play="${f.id}">▶ Финал${f.video_dur ? ' · ' + Math.round(f.video_dur) + ' с' : ''}</button>`);
+  if (f.draft && !f.video && f.draft_up && !PLAY.has(f.id + '-d')) o.push(`<button type="button" class="chipbtn" data-play="${f.id}-d">▶ Черновик</button>`);
+  if (f.sheet) o.push(`<a class="chipbtn" href="${f.sheet}" target="_blank" rel="noopener">Кадры-превью</a>`);
+  if (f.collage) o.push(`<a class="chipbtn" href="${f.collage}" target="_blank" rel="noopener">Коллаж</a>`);
+  if (f.desc) o.push(`<button type="button" class="chipbtn" data-copy="${esc(f.id)}">Копировать описание</button>`);
+  const play = (PLAY.has(f.id) && f.video ? media(f.video, 1) : '') + (PLAY.has(f.id + '-d') && f.draft ? media(f.draft, 1) : '');
+  const meta = f.video ? `<div class="meta">Финал${f.video_dur && !f.video_up ? ' · ' + Math.round(f.video_dur) + ' с' : ''}${f.video_mb ? ' · ' + f.video_mb + ' МБ' : ''} · ${when(f.video_t)} · <code>${esc(f.video_path)}</code>${f.video_up ? '' : ' · на сайт не загружен (старый или больше 40 МБ)'}</div>` : '';
+  return play + (o.length ? `<div class="outs">${o.join('')}</div>` : '') + meta;
+}
+const talk = f => { const k = 'w' + f.id, d = talkTo(f);
+  return FIX.has(k) ? box(k, d, f.id, `По ролику «${f.title}» (stickmen/drafts/${f.id}): `, `Сообщение для: ${deskName(d)}`) : `<div class="acts"><button type="button" data-fixo="${k}">✉ Написать — ${esc(deskName(d))}</button></div>`; };
+const sentHTML = f => SENT[f.id] ? `<div class="sent">✓ ${esc(SENT[f.id].text)}</div>` : '';
+function actCard(f) {
+  let body = asksOf(f).map(a => askHTML(a, f)).join('');
+  if (!body && f.script && !f.taken) body = `<div class="ask"><details class="sc" data-k="${esc(f.id)}"><summary>Читать сценарий</summary><pre>${esc(f.script)}</pre></details>
+    <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${fixBtn('s' + f.id, '✎ Поправить')}</div>
+    ${FIX.has('s' + f.id) ? box('s' + f.id, 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
+  if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
+    body = `<div class="ask rev">${who(desk)}<div class="say">${dr ? 'Черновое видео ждёт' : 'Кадры-превью ждут'} твоего решения.</div><div class="mw">${media(dr ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
+    <div class="acts"><button type="button" class="p" data-okf="${esc(f.id)}" data-desk="${desk}" data-dr="${dr ? 1 : ''}" data-t="${esc(f.title)}">✓ Ок, дальше</button>${fixBtn('k' + f.id, '✎ Поправить')}</div>
+    ${FIX.has('k' + f.id) ? box('k' + f.id, desk, f.id, `Поправь ${dr ? 'черновик' : 'кадры'} «${f.title}»: `, 'Что поправить?') : ''}</div>`; }
+  if (!body) body = `<div class="say">${esc(f.next || f.stage)}</div>${talk(f)}`;
+  return `<article class="fc act" data-f="${esc(f.id)}">${head(f, '<span class="pill wait">ждёт тебя</span>')}${steps(f)}${SENT[f.id] ? sentHTML(f) : body}${outs(f)}</article>`;
+}
+function workCard(f) {
+  const w = (S && S.work) || {}, d = busyOf(f), last = ((S && S.last) || {})[f.id], own = AG[f.owner] ? f.owner : '';
+  const idle = own && !w[own] && !(S.desks && S.desks[own] && S.desks[own].status === 'work');
+  const now = d ? `<div class="now2"><i class="dot work"></i><b>${esc(deskName(d))}</b> работает · ${ago(w[d].since)}${w[d].step ? `<small>${esc(w[d].step.replace(/^🔧\s*/, ''))}</small>` : ''}</div>`
+    : own ? `<div class="now2">Ход за <b>${esc(deskName(own))}</b> — ${esc(lc(f.next))}${idle && f.stage_i < 4 ? ` <button type="button" class="chipbtn p" data-step="${esc(f.id)}" data-desk="${own}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">▶ ${esc(f.next)}</button>` : ''}</div>` : '';
+  const lastH = last ? `<div class="last">${who(last.desk, last.t)}<div class="say">${fold({ id: 'l' + f.id, text: last.text }, md(last.text), 280)}</div></div>` : '';
+  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d ? 'work' : ''}">${d ? 'в работе' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${now}${lastH}${outs(f)}${talk(f)}</article>`;
+}
+const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
+  <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}</article>`;
 function filmsHTML() {
-  const films = (S && S.films) || [], scripts = films.filter(f => f.script), r = S && S.render;
-  return `<h1>Ролики</h1><p>Сценарии, этапы и рендер.</p>
-    ${scripts.length ? `<div class="block"><h3>Сценарии <span>берёшь — уходит в озвучку</span></h3><div class="films">${scripts.map(f => `<details class="sc"><summary>${esc(f.title)}</summary><pre>${esc(f.script)}</pre>
-      ${CLOUD ? `<div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button><button type="button" data-edit="${esc(f.id)}">Поправить</button></div>` : ''}</details>`).join('')}</div></div>` : ''}
-    <div class="block"><h3>Все ролики <span>${films.length}</span></h3><div class="films">${films.map(filmCard).join('')}</div></div>
-    <div class="block"><h3>Рендер-ферма <span>${r && r.dir ? esc(r.dir.replace('frames_', '')) : ''}</span></h3><div class="machines">${((r && r.machines) || [{ name: 'Mac' }, { name: 'ПК' }, { name: 'Ноутбук' }]).map(m =>
-      `<div class="mach"><b><i class="dot ${m.running ? 'work' : m.online === false ? 'wait' : ''}"></i>${m.name}</b><span>${m.online === false ? 'не в сети' : m.running ? 'рендерит · ' + m.frames + ' кадр.' : 'свободен'}</span></div>`).join('')}</div></div>`;
+  const films = (S && S.films) || [], now = Date.now() / 1000;
+  Object.keys(SENT).forEach(k => { if (now - SENT[k].t > 90) delete SENT[k]; });
+  const you = films.filter(needsYou), done = films.filter(f => !needsYou(f) && f.stage_i === 5), work = films.filter(f => !needsYou(f) && f.stage_i < 5);
+  return `<div class="fhead"><h1>Ролики</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length} готово</p>${farm()}</div>
+    <section class="fsec"><h3>Ждёт тебя ${you.length ? `<em>${you.length}</em>` : ''}</h3>${you.length ? `<div class="fcol">${you.map(actCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
+    ${work.length ? `<section class="fsec"><h3>В работе</h3><div class="fgrid w2">${work.map(workCard).join('')}</div></section>` : ''}
+    ${done.length ? `<section class="fsec"><h3>Готово</h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}`;
 }
 function statsHTML() {
   const D = (S && S.desks) || {}, days = (S && S.days) || {}, keys = ['work', 'study', 'studio', 'lobby'];
@@ -753,24 +840,63 @@ function apply() {
   const off = document.getElementById('offline'); off.hidden = !(CLOUD && Date.now() / 1000 - S.pushed_at > 180);
   off.textContent = S.pushed_at ? 'Мак не в сети — данные от ' + tm(S.pushed_at) + '. Задачи выполнятся, когда Мак проснётся.' : 'Ждём связь с Маком…';
   document.getElementById('out').hidden = !CLOUD;
+  const fb = document.querySelector('[data-view="films"]'); if (fb) fb.dataset.n = (S.films || []).filter(needsYou).length || '';
   if (view === 'films') renderFilms(); if (view === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); }
   people(); strip();
 }
+let lastFilms = '';
 function renderFilms() {
-  const v = document.getElementById('filmsView'); if (v.contains(document.activeElement) && document.activeElement !== document.body) return;
-  const open = [...v.querySelectorAll('details[open] summary')].map(s => s.textContent);
+  const v = document.getElementById('filmsView'), ae = document.activeElement;
+  if (v.contains(ae) && /^(TEXTAREA|INPUT)$/.test(ae.tagName)) return;          // печатаешь — не перерисовываем
   if ([...v.querySelectorAll('video')].some(x => !x.paused)) return;   // смотришь видео — не перерисовываем
-  v.innerHTML = filmsHTML(); v.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { PLAY.add(b.dataset.play); renderFilms(); const x = v.querySelector('video.fv'); });
-  v.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
-    const f = ((S && S.films) || []).find(x => x.id === b.dataset.copy), ok = () => { b.textContent = 'Скопировано ✓'; setTimeout(() => b.textContent = 'Копировать', 1800); };
+  const open = [...v.querySelectorAll('details[open]')].map(d => d.dataset.k), html = filmsHTML();
+  if (html === lastFilms) return; lastFilms = html;                   // ничего не поменялось — не трогаем (картинки не мигают)
+  v.innerHTML = html;
+  v.querySelectorAll('details[data-k]').forEach(d => { if (open.includes(d.dataset.k)) d.open = true; });
+  const q = (sel, fn) => v.querySelectorAll(sel).forEach(b => b.onclick = e => fn(b, e));
+  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const redo = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); renderFilms(); };
+  const sent = (el, text) => { const c = el.closest('[data-f]'); if (c) SENT[c.dataset.f] = { t: Date.now() / 1000, text }; redo(); setTimeout(load, 1500); };
+  const dropAsk = id => { if (S && S.asks) S.asks = S.asks.filter(x => x.id !== id); };
+  q('[data-play]', b => { PLAY.add(b.dataset.play); redo(); });
+  q('[data-fold]', b => { const id = b.dataset.fold; OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id); redo(); });
+  q('[data-copy]', b => {
+    const f = ((S && S.films) || []).find(x => x.id === b.dataset.copy), ok = () => { b.textContent = 'Скопировано ✓'; setTimeout(() => b.textContent = 'Копировать описание', 1800); };
     if (!f) return;
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(f.desc).then(ok, () => {});
     else { const t = document.createElement('textarea'); t.value = f.desc; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); ok(); }
   });
-  v.querySelectorAll('details summary').forEach(s => { if (open.includes(s.textContent)) s.parentNode.open = true; });
-  v.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '✓ взято';
-    fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ desk: freeOf('voice'), text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' }) }); });
-  v.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { setView('office'); openThread('studio', 'writer'); const t = document.getElementById('txt'); t.value = `Поправь сценарий stickmen/drafts/${b.dataset.edit}/сценарий.md: `; t.focus(); grow(); });
+  q('[data-ans]', async b => {
+    const a = ((S && S.asks) || []).find(x => x.id === b.dataset.ans) || {}, nm = deskName(a.desk || ''), ch = b.dataset.choice || '';
+    b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
+    await post('/api/answer', { id: b.dataset.ans, yes: !!b.dataset.yes, choice: ch });
+    dropAsk(b.dataset.ans);
+    sent(b, ch === 'ok' ? `Одобрено — ${nm} продолжает` : ch ? `${ch} — ${nm} запускает` : b.dataset.yes ? `${nm} начинает` : 'Отложено');
+  });
+  q('[data-fixo]', b => { const k = b.dataset.fixo; FIX.add(k); redo(); const t = v.querySelector(`form[data-key="${k}"] textarea`); if (t) t.focus(); });
+  q('[data-close]', b => { FIX.delete(b.dataset.close); redo(); });
+  v.querySelectorAll('form.fbox').forEach(fm => {
+    const t = fm.querySelector('textarea'), k = fm.dataset.key;
+    t.oninput = () => DRAFT[k] = t.value;
+    t.onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) fm.requestSubmit(); };
+    fm.onsubmit = async e => { e.preventDefault(); const txt = t.value.trim(); if (!txt) { t.focus(); return; }
+      fm.querySelectorAll('button').forEach(x => x.disabled = true);
+      if (fm.dataset.a) { await post('/api/answer', { id: fm.dataset.a, choice: 'fix' }); dropAsk(fm.dataset.a); }
+      await post('/api/chat', Object.assign({ desk: fm.dataset.desk, text: fm.dataset.prefix + txt }, fm.dataset.film ? { film: fm.dataset.film } : {}));
+      FIX.delete(k); delete DRAFT[k]; t.blur(); sent(fm, `Отправлено — ${deskName(fm.dataset.desk)}`); };
+  });
+  q('[data-okf]', async b => { b.disabled = true; const dr = !!b.dataset.dr, t = b.dataset.t;
+    await post('/api/chat', { desk: b.dataset.desk, film: b.dataset.okf, kind: dr ? 'draft_ok' : 'ok',
+      text: dr ? `Черновик «${t}» — ок. Дальше финальный рендер (спроси, где рендерить).` : `Кадры-превью «${t}» — ок. Дальше по процессу: черновое видео (спроси, где рендерить).` });
+    sent(b, `Одобрено — ${deskName(b.dataset.desk)} продолжает`); });
+  q('[data-take]', async b => { b.disabled = true; const d = freeOf('voice');
+    await post('/api/chat', { desk: d, text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' });
+    sent(b, `Взято в работу — ${deskName(d)} начинает`); });
+  q('[data-step]', async b => { b.disabled = true;
+    const msg = b.dataset.vdir ? `Голоса для «${b.dataset.t}» уже записаны: stickmen/_build/${b.dataset.vdir}/line*.wav. Проверь их Whisper и акцентом, собери stickmen/drafts/${b.dataset.step}/golosa.wav (реплики подряд, пауза 0,4 с) и передай Аниматору.`
+                               : `${b.dataset.what} для «${b.dataset.t}» (stickmen/drafts/${b.dataset.step}). Делай свой этап по процессу.`;
+    await post('/api/chat', { desk: b.dataset.desk, text: msg, film: b.dataset.step, kind: 'take' });
+    sent(b, `Отправлено — ${deskName(b.dataset.desk)}`); });
 }
 function bindGo() { document.querySelectorAll('[data-go]').forEach(r => r.onclick = () => { setView('office'); openThread(r.dataset.go); }); }
 function setView(v) { view = v; document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === v));

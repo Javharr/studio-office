@@ -330,6 +330,23 @@ class H(BaseHTTPRequestHandler):
                            'asks': sum(1 for m in ms if m.get('ask', {}).get('state') == 'open'),
                            'busy': any(m['role'] == 'user' and m['state'] != 'done' for m in ms)}
             st['chat'] = chat
+            # страница «Ролики»: открытые вопросы по ролику (одобрить / поправить / где рендерить / начинать?), последний ответ, кто сейчас работает
+            asks, last, work, cur = [], {}, {}, {}
+            for m in MSGS:
+                if m['role'] == 'user':
+                    if m.get('film'): cur[m['desk']] = m['film']
+                    if m['state'] != 'done' and m['desk'] not in work: work[m['desk']] = {'since': m['t'], 'step': '', 'film': m.get('film') or cur.get(m['desk'], '')}
+                    continue
+                if m['role'] == 'tool':
+                    if m['desk'] in work and m['t'] >= work[m['desk']]['since']: work[m['desk']]['step'] = m['text'][:160]
+                    continue
+                a = m.get('ask')
+                if a and a.get('state') == 'open' and a.get('film'):
+                    asks.append({'id': m['id'], 'desk': m['desk'], 'film': a['film'], 'task': a['task'], 'review': a.get('review', ''), 'options': a.get('options', []),
+                                 'text': m['text'][:1500], 'media': m.get('media', ''), 't': m['t']})
+                elif not a and m['text'] != '✅ Готово.' and cur.get(m['desk']):
+                    last[cur[m['desk']]] = {'desk': m['desk'], 'text': m['text'][:1500], 't': m['t'], 'media': m.get('media', '')}
+            st['asks'], st['last'], st['work'] = asks, last, work
             dks = {k: dict(v) for k, v in (st.get('desks') or {}).items()}
             for k, v in dks.items():                                      # вопрос «начинать?» / работа над сообщением → статус сотрудника
                 c = chat.get(k) or {}
