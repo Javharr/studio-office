@@ -333,6 +333,9 @@ def staff_state(fl):
         s = stats.get(k, {}); st = m[0]['status'] if m else 'idle'; task = m[0].get('task', '') if m else ''
         out[k] = {'name': nm, 'dept': dept, 'status': st, 'task': task, 'done': s.get('done', 0),
                   'avg': round(s.get('secs', 0) / s['done']) if s.get('done') else 0, 'hist': s.get('hist', [])[-6:]}
+    for f in sorted(fl, key=lambda f: -f.get('updated', 0)):                 # ролик ждёт сотрудника → «очередь» над его головой
+        k = f.get('desk')
+        if k in out and f['stage_i'] < 5 and out[k]['status'] == 'idle' and not out[k]['task']: out[k]['task'] = 'очередь: «%s»' % f['title']
     waits = [f for f in fl if f.get('needs_ok')]
     if waits and out['animator']['status'] != 'work': out['animator'].update(status='wait', task='кадры «%s» ждут OK' % waits[0]['title'])
     dl = [d for d in cv.get('deadlines', []) if d.get('submitted') is False or d.get('overdue')]

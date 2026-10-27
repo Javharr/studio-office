@@ -194,6 +194,13 @@
   .mach b { display: flex; gap: 6px; align-items: center; } .mach span { color: var(--dim); font-size: 13px; }
   .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 20; background: var(--ink); color: var(--bg);
            padding: 10px 14px; border-radius: 12px; font-size: 14px; box-shadow: 0 8px 30px rgba(0, 0, 0, .3); max-width: min(92vw, 520px); cursor: pointer; }
+  .dev { all: unset; cursor: pointer; position: absolute; transform: translate(-50%, -100%); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; z-index: 1;
+         font: 600 clamp(8px, 2vw, 11px)/1.25 var(--sans); color: #fff; background: rgba(18, 19, 28, .85); padding: 2px 6px; border-radius: 6px; }
+  .dev i { width: 6px; height: 6px; border-radius: 50%; background: #8a8fa6; }
+  .dev.run i { background: #3ccf7b; } .dev.off i { background: #ff5b62; }
+  .dev small { font-weight: 500; color: #c9c9d3; margin-left: 2px; }
+  @media (max-width: 560px) { .dev small { display: none; } }
+  .dev:focus-visible { outline: 2px solid var(--accent); }
   .offline { background: var(--warn); color: #fff; text-align: center; font-size: 13px; padding: 4px; }
 </style>
 </head>
@@ -234,7 +241,7 @@ const DEPTS = [
     agents: [{ id: 'secretary', name: 'Секретарь', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346' }] },
   { id: 'studio', name: 'Студия', lead: 'studio', room: [240, 8, 136, 192], label: [300, 20], door: { x: 240, y: 158, side: 'l' },
     agents: [{ id: 'writer', name: 'Сценарист', seat: [274, 62], hair: '#6b3f22', shirt: '#ff7a45' }, { id: 'voice', name: 'Озвучка', seat: [342, 62], hair: '#2b2b2b', shirt: '#8a5cf6' },
-             { id: 'animator', name: 'Аниматор', seat: [274, 134], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'editor', name: 'Монтажёр', seat: [342, 134], hair: '#c9772d', shirt: '#22b8a5' }] },
+             { id: 'animator', name: 'Аниматор', seat: [274, 122], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'editor', name: 'Монтажёр', seat: [342, 122], hair: '#c9772d', shirt: '#22b8a5' }] },
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
     agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' }, { id: 'mail', name: 'Почтальон', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c' },
              { id: 'tutor', name: 'Репетитор', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a' }] },
@@ -279,6 +286,8 @@ function shelf(x, y, w) { r(b, x, y, w, 9, '#6b4528'); for (let i = 0; i < w - 4
 function pic(x, y, w, h, c) { r(b, x, y, w, h, '#c9a24a'); r(b, x + 1.5, y + 1.5, w - 3, h - 3, c); }
 function sofa(x, y, w, h, c, d) { shadow(x, y, w, h); r(b, x, y, w, h, d); r(b, x + 3, y + 3, w - 6, h - 6, c); }
 function lamp(x, y) { b.globalAlpha = .18; r(b, x - 8, y - 8, 16, 16, '#ffe9a6'); b.globalAlpha = 1; r(b, x - 2, y - 2, 4, 4, '#ffd76a'); }
+// рендер-ферма: Mac, ПК, ноутбук — по две стойки на машину, внизу Студии
+const DEVICES = [{ id: 'mac', name: 'Mac', x: 258, y: 164 }, { id: 'win', name: 'ПК', x: 304, y: 164 }, { id: 'lap', name: 'Ноутбук', x: 350, y: 164 }];
 function rack(x, y) { shadow(x, y, 14, 30); r(b, x, y, 14, 30, '#202432'); for (let i = 0; i < 5; i++) r(b, x + 2, y + 3 + i * 5.5, 10, 3, '#2d3345'); }
 function cooler(x, y) { r(b, x, y, 8, 10, '#dfe6ee'); r(b, x + 1, y - 6, 6, 7, '#7cc7ff'); }
 function walls() {
@@ -312,10 +321,10 @@ function drawBuffer() {
   chair(88, 76, '#3a3030'); sofa(28, 90, 30, 16, '#4a4a55', '#33333c'); sofa(116, 90, 30, 16, '#4a4a55', '#33333c'); desk(68, 98, 40, 10);
   plant(18, 18, 1); plant(150, 114); lamp(102, 52);
   // студия: два ряда столов с мониторами, экран на стене, серверные стойки
-  [[256, 40], [324, 40], [256, 112], [324, 112]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 4, y + 1, 1); monitor(x + 23, y + 2); keyboard(x + 12, y + 10); });
-  [[274, 62], [342, 62], [274, 134], [342, 134]].forEach(([x, y]) => chair(x, y + 6));
+  [[256, 40], [324, 40], [256, 100], [324, 100]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 4, y + 1, 1); monitor(x + 23, y + 2); keyboard(x + 12, y + 10); });
+  [[274, 62], [342, 62], [274, 122], [342, 122]].forEach(([x, y]) => chair(x, y + 6));
   r(b, 250, 12, 60, 14, '#1d2030'); r(b, 252, 14, 56, 10, '#244a6b'); for (let i = 0; i < 6; i++) r(b, 255 + i * 9, 18, 6, 2, '#5ee38f');
-  rack(258, 160); rack(276, 160); rack(294, 160); plant(366, 20); plant(364, 186, 1); plant(318, 188);
+  DEVICES.forEach(dv => { rack(dv.x - 7, dv.y); rack(dv.x - 7 + 15, dv.y); }); plant(366, 20); plant(366, 150, 1);
   r(b, 314, 12, 22, 10, '#3a3f55'); r(b, 316, 14, 18, 6, '#ffcf4a');
   // учёба: книжные полки, стол для занятий, ковёр, кресло
   shelf(14, 132, 58); shelf(80, 132, 40); rug(26, 170, 96, 60, '#5b7fa6', '#7096c0', '#f2d27a');
@@ -383,6 +392,7 @@ function frame(ts) {
     walk.path.forEach((q, i) => i ? g.lineTo(q[0] * S2, q[1] * S2) : g.moveTo(q[0] * S2, q[1] * S2)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
     person(p[0], p[1], a, ts, walk.phase !== 'give', walk.target === 'coffee' ? walk.phase === 'back' : walk.phase !== 'back'); place(a, p);
   }
+  devLeds(ts);
   const d = DEPTS.find(x => x.id === thread);
   if (d && view === 'office') { const [x, y, w, h] = d.room; g.strokeStyle = '#ffcf4a'; g.lineWidth = 3; g.strokeRect(x * S2 + 1.5, y * S2 + 1.5, w * S2 - 3, h * S2 - 3); }
   requestAnimationFrame(frame);
@@ -392,6 +402,25 @@ setInterval(() => {                                       // idle people sometim
   const idle = Object.values(AG).filter(a => a.st === 'idle' && a.dept.id !== 'lobby');
   if (idle.length && Math.random() < .35) queueWalk(idle[Math.floor(Math.random() * idle.length)].id, 'coffee', 'иду за кофе ☕');
 }, 25000);
+
+function devState(id) { const m = ((S && S.render && S.render.machines) || []).find(x => x.id === id); return m ? (m.online === false ? 'off' : m.running ? 'run' : 'idle') : 'idle'; }
+function devLeds(ts) {
+  DEVICES.forEach((dv, k) => { const st = devState(dv.id);
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 5; i++) {
+      const on = st === 'run' ? ((Math.floor(ts / 160) + i * 3 + j * 5 + k) % 4 !== 0) : st === 'off' ? i === 0 : i === 0 && Math.floor(ts / 900) % 2 === 0;
+      r(g, dv.x - 5 + j * 15, dv.y + 4 + i * 5.5, 2, 1.6, st === 'off' ? '#ff5b62' : on ? '#5ee38f' : '#2d3345');
+      if (st === 'run') r(g, dv.x - 1 + j * 15, dv.y + 4 + i * 5.5, 4, 1.6, on ? '#3ccf7b' : '#2d3345'); } });
+}
+function devLabels() {
+  const map = document.getElementById('map'); map.querySelectorAll('.dev').forEach(e => e.remove());
+  const r0 = S && S.render;
+  DEVICES.forEach(dv => { const st = devState(dv.id), m = ((r0 && r0.machines) || []).find(x => x.id === dv.id);
+    const e = document.createElement('button'); e.className = 'dev ' + st;
+    e.style.left = ((dv.x + 7.5) / 384 * 100) + '%'; e.style.top = ((dv.y - 1) / 384 * 100) + '%';
+    e.innerHTML = `<i></i>${dv.name}`;
+    e.title = dv.name + ': ' + (st === 'run' ? 'рендерит' + (m && m.frames ? ', ' + m.frames + ' кадр.' : '') : st === 'off' ? 'не в сети' : 'свободен') + ' — открыть рендер-ферму';
+    e.setAttribute('aria-label', e.title); e.onclick = () => setView('films'); map.appendChild(e); });
+}
 
 // ================= names + thoughts over the map =================
 function place(a, p) { const w = document.getElementById('who-' + a.id), t = document.getElementById('th-' + a.id); if (!w) return;
@@ -404,6 +433,7 @@ function people() {
     t.className = 'think' + (walking ? ' walk' : a.st === 'wait' ? ' wait' : ''); t.textContent = walking ? a.walking : (a.st !== 'idle' || a.think ? a.think : '');
     map.appendChild(w); map.appendChild(t); if (!(walk && walk.from === a.id)) place(a, a.seat);
   });
+  devLabels();
   map.querySelectorAll('.tag').forEach(e => e.remove());
   DEPTS.forEach(d => { const e = document.createElement('button'); e.className = 'tag' + (d.id === thread ? ' on' : '');
     e.style.left = (d.label[0] / 384 * 100) + '%'; e.style.top = (d.label[1] / 384 * 100) + '%';
@@ -448,13 +478,23 @@ function pinHTML() {
       ${rem.map(r => `<div class="row"><span class="mono">${new Date(r.at * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>⏰ ${esc(r.text)}</span></div>`).join('')}
       ${waits.map(f => `<div class="row"><span class="mono">сейчас</span><span>Кадры «${esc(f.title)}» ждут OK</span></div>`).join('')}</div>`;
   }
-  if (thread === 'studio') return films.filter(f => f.needs_ok).map(f => `<div class="pin"><h5>Кадры-превью ждут тебя</h5><b>${esc(f.title)}</b>
+  if (thread === 'studio') return workHTML(films) + films.filter(f => f.needs_ok).map(f => `<div class="pin"><h5>Кадры-превью ждут тебя</h5><b>${esc(f.title)}</b>
       ${f.sheet ? `<a href="${f.sheet}" target="_blank" rel="noopener"><img class="sheet" src="${f.sheet}" alt="Кадры-превью ${esc(f.title)}" loading="lazy"></a>` : ''}
       <div class="acts"><button type="button" class="p" data-ok="${esc(f.id)}" data-t="${esc(f.title)}">Ок, продолжай</button><button type="button" data-fix="${esc(f.title)}">Поправить</button></div></div>`).join('');
   if (thread === 'study') { const c = S.canvas || {}, dl = (c.deadlines || []).filter(d => d.overdue || d.submitted === false).slice(0, 4);
     if (!dl.length && !c.unread) return '';
     return `<div class="pin"><h5>Canvas</h5>${dl.map(d => `<div class="row"><span class="mono ${d.overdue ? 'hot' : ''}">${new Date(d.due).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>${esc(d.title)}<br><small style="color:var(--dim)">${esc((d.course || '').split(' FA ')[0])}</small></span></div>`).join('')}${c.unread ? `<div class="row"><span class="mono">✉️</span><span>Непрочитанных сообщений: ${c.unread}</span></div>` : ''}</div>`; }
   return '';
+}
+// «В работе»: ролики на этапах с кнопкой следующего шага
+const NEXTSTEP = { 1: ['writer', 'сценарий готов → голоса', 'voice', 'Сделать голоса'], 2: ['voice', 'голоса', 'voice', 'Сделать голоса'], 3: ['animator', 'сцена и кадры-превью', 'animator', 'Делать сцену'], 4: ['editor', 'сборка', 'editor', 'Собрать ролик'] };
+function workHTML(films) {
+  const act = films.filter(f => f.stage_i >= 1 && f.stage_i < 5 && (f.desk || f.stage_i >= 2) && !f.needs_ok).slice(0, 4);
+  if (!act.length) return '';
+  return `<div class="pin"><h5>В работе</h5>${act.map(f => { const n = NEXTSTEP[f.stage_i] || NEXTSTEP[2], who = f.desk || n[2];
+    const busy = S.desks && S.desks[who] && S.desks[who].status === 'work';
+    return `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">${esc(f.stage)} · ${esc(deskName(who))}${busy ? ' работает' : ' ждёт команду'}</small></span>
+      ${busy ? '' : `<span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="${who}" data-t="${esc(f.title)}" data-what="${esc(n[3])}">${esc(n[3])}</button></span>`}</div>`; }).join('')}</div>`;
 }
 function msgHTML(m) {
   if (m.role === 'user') return `<div class="m me"><div class="bub">${esc(m.text)}<span class="tm">${tm(m.t)}</span></div></div>`;
@@ -478,6 +518,8 @@ async function loadChat(force) {
     box.innerHTML = pinHTML() + (visible.map(msgHTML).join('') || `<div class="note">Напиши задачу — сотрудник выполнит её на Маке.</div>`);
     box.querySelectorAll('[data-ans]').forEach(b => b.onclick = async () => { b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
       await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.ans, yes: !!b.dataset.yes }) }); loadChat(true); });
+    box.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '✓ отправлено';
+      send(`${b.dataset.what} для «${b.dataset.t}» (stickmen/drafts/${b.dataset.step}). Делай свой этап по процессу.`, b.dataset.desk, { film: b.dataset.step, kind: 'take' }); });
     box.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { b.disabled = true; send(`Кадры-превью «${b.dataset.t}» — ок, продолжай по процессу.`, 'animator', { film: b.dataset.ok, kind: 'ok' }); });
     box.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { to = 'animator'; chips(); const t = document.getElementById('txt'); t.value = `Поправь кадры «${b.dataset.fix}»: `; t.focus(); grow(); });
     if (near || force) box.scrollTop = box.scrollHeight;
