@@ -179,7 +179,7 @@ def run_job(msg, post):
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
     t0 = time.time(); final, last_tool_post, handoffs, answer, renderq = None, 0, [], '', []
     try:
-        pr = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        pr = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)   # фоновый рендер переживёт перезапуск офиса
         killer = threading.Timer(TIMEOUT_LONG.get(desk, TIMEOUT), pr.kill); killer.start()
         for line in pr.stdout:
             try: ev = json.loads(line)
