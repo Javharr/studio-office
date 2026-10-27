@@ -497,7 +497,8 @@ def run_job(msg, post):
     if fx and dept == 'studio': owner_fix(film or desk_film(desk), fx.group(1))
     env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept == 'studio' else '')   # vrender: рендер только после «Ок»
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
-    e = {'desk': desk, 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid}
+    e = {'desk': desk, 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
+         'film': film or (desk_film(desk) if dept == 'studio' else '')}
     final, handoffs, renderq, pr = None, [], [], None
     try:
         with open(e['log'], 'wb') as out:                               # в файл, а не в трубу: переживёт перезапуск офиса

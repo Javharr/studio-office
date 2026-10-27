@@ -374,6 +374,10 @@ class H(BaseHTTPRequestHandler):
                                  'text': m['text'][:1500], 'media': m.get('media', ''), 't': m['t']})
                 elif not a and m['text'] != '✅ Готово.' and cur.get(m['desk']):
                     last[cur[m['desk']]] = {'desk': m['desk'], 'text': m['text'][:1500], 't': m['t'], 'media': m.get('media', '')}
+            for k, j in (st.get('jobs') or {}).items():                  # Мак знает точно, кто работает (переписка могла прийти после перезапуска «сделанной»)
+                if k not in work or not work[k].get('film'): work[k] = {'since': j.get('since') or 0, 'step': j.get('step', ''), 'film': j.get('film', '')}
+                elif j.get('step'): work[k]['step'] = j['step']
+                if k in chat: chat[k]['busy'] = True
             st['asks'], st['last'], st['work'] = asks, last, work
             dks = {k: dict(v) for k, v in (st.get('desks') or {}).items()}
             for k, v in dks.items():                                      # вопрос «начинать?» / работа над сообщением → статус сотрудника
@@ -449,6 +453,32 @@ def staff_state(fl):
     return out
 
 
+def live_jobs(fl):
+    """кто на Маке сейчас работает (claude ещё не ответил или доделывает фоновое): стол → с какого времени, ролик, последний шаг.
+    Сайт берёт это отсюда, а не только из переписки — переписка после перезапуска сайта приходит вся «сделанной»."""
+    out = {}
+    for e in _j('bg.json', {}).values():
+        try: os.kill(int(e.get('pid', 0)), 0)
+        except Exception: continue
+        film = e.get('film') or next((f['id'] for f in sorted(fl, key=lambda f: -(f.get('since') or 0)) if f.get('desk') == e['desk'] and f['stage_i'] < 5), '')
+        step = ''
+        try:
+            with open(e['log'], 'rb') as fh:
+                fh.seek(0, 2); fh.seek(max(0, fh.tell() - 400000)); tail = fh.read().decode('utf-8', 'replace').splitlines()
+            for line in reversed(tail):
+                if '"tool_use"' not in line: continue
+                try: ev = json.loads(line)
+                except Exception: continue
+                b = next((x for x in reversed(ev.get('message', {}).get('content') or []) if x.get('type') == 'tool_use'), None)
+                if b:
+                    i = b.get('input') or {}; arg = i.get('action_summary') or i.get('description') or i.get('command') or i.get('file_path') or ''
+                    step = (b.get('name', '').replace('mcp__claude-in-chrome__', 'Chrome: ') + (': ' + str(arg).replace('\n', ' ')[:110] if arg else '')); break
+        except Exception: pass
+        if e['desk'] not in out or e.get('t0', 0) > out[e['desk']]['since']:
+            out[e['desk']] = {'since': e.get('t0', 0), 'film': film, 'step': step, 'bg': bool(e.get('answered'))}
+    return out
+
+
 def snapshot():
     """локальное состояние целиком (для страницы и для pusher.py)."""
     with lock:
@@ -466,7 +496,7 @@ def snapshot():
     cv = _j('canvas_cache.json', {})
     return {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
             'desks': staff_state(fl), 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
-            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv}
+            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': live_jobs(fl)}
 
 
 if __name__ == '__main__':
