@@ -137,6 +137,12 @@ def run_job(msg, post):
         err = 'Claude Code на Маке не вошёл в аккаунт — набери в Терминале: claude, затем /login' if 'login' in r.lower() else r
     post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': ('⚠️ ' + err) if err else '✅ Готово.', 'final': True})
     if not err: stat(desk, time.time() - t0, msg['text']); event(f'{nm}: готово — {msg["text"][:70]}', 'done', desk=desk)
+    if not err and desk == 'voice' and not handoffs:                    # озвучка закончила, но этап не закрыт — сказать прямо
+        for d in sorted(glob.glob(os.path.join(DRAFTS, '*', 'office.json'))):
+            if _load(d, {}).get('desk') == 'voice' and not glob.glob(os.path.join(os.path.dirname(d), 'golosa*.wav')):
+                f = os.path.basename(os.path.dirname(d))
+                post({'desk': desk, 'role': 'bot', 'text': f'⚠️ Этап не закрыт: в stickmen/drafts/{f}/ нет golosa.wav, поэтому Аниматор не получил работу. '
+                                                          'Напиши мне «собери golosa.wav и передай Аниматору».'})
     for to, f, task in handoffs[-1:]:                                  # следующий сотрудник спрашивает «начинать?»
         if f and not stage_ready(desk, f):
             post({'desk': desk, 'role': 'bot', 'text': f'⏸ Дальше не передаю: этап «{nm}» для {f} ещё не закончен (нет голосов).'}); continue
