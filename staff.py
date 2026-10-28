@@ -75,7 +75,7 @@ VOICE = ('Голоса — в Google AI Studio через расширение C
 # место на карте — в index.html (DEPTS → studio). Остальное (правила, модель, этапы) офис возьмёт по роли.
 TEAMS = {'voice': ('voice', 'voice2'), 'animator': ('animator', 'animator2', 'animator3'), 'editor': ('editor', 'editor2', 'editor3'),
          'reviewer': ('reviewer', 'reviewer2', 'reviewer3')}
-ROLE = {'voice': ('Озвучка', VOICE, True, ('opus', 'medium')), 'animator': ('Аниматор', ANIM, False, ('opus', 'xhigh')),
+ROLE = {'voice': ('Озвучка', VOICE, True, ('opus', 'medium')), 'animator': ('Аниматор', ANIM, False, ('opus', 'high')),
         'editor': ('Монтажёр', EDIT, False, ('opus', 'medium')), 'reviewer': ('Ревьюер', REVIEW, False, ('opus', 'high'))}      # роль → (имя, правила, нужен ли браузер, (модель, усилие))
 
 

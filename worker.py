@@ -470,6 +470,8 @@ def follow(e, alive, post, until_answer):
         if ev.get('session_id'): e['sid'] = ev['session_id']
         if ev.get('type') == 'assistant':
             acted = True
+            u = (ev.get('message') or {}).get('usage') or {}             # длина истории сессии — сколько читает каждый шаг
+            if u: e['ctx'] = u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0) + u.get('cache_creation_input_tokens', 0)
             for b in (ev.get('message') or {}).get('content') or []:
                 if b.get('type') == 'text' and b.get('text', '').strip():
                     for to, f, task in HANDOFF.findall(b['text']):
@@ -522,6 +524,8 @@ def finish(e, final, handoffs, renderq, post):
     if e.get('sid'):
         with lock:
             s2 = _load(SESS, {}); s2[desk] = e['sid']; json.dump(s2, open(SESS, 'w', encoding='utf-8'), indent=1)
+            m2 = _load(SMETA, {}); m2[desk] = {'sid': e['sid'], 'film': e.get('film', ''), 'ctx': e.get('ctx') or (m2.get(desk) or {}).get('ctx', 0)}
+            json.dump(m2, open(SMETA, 'w', encoding='utf-8'), indent=1)
     err = None
     if final and final.get('is_error') and is_limit(str(final.get('result') or '')):   # кончился лимит Claude — продолжим сами после сброса
         pause(e, str(final.get('result') or ''), post); jobs(drop=e['id']); return None
@@ -554,22 +558,46 @@ def resume(e, post):
     background(e, post)
 
 
+CTX_MAX = 200_000                                                    # длиннее — следующая задача в новой сессии (каждый шаг читает всю историю: 1M токенов на шаг съедал лимиты)
+CHAT = os.path.join(HERE, 'chat.json')                               # копия переписки (её пишет pusher.py)
+SMETA = os.path.join(HERE, 'session_meta.json')                     # стол → {sid, film, ctx}
+
+
+def brief(desk, film):
+    """новая сессия: прошлую переписку сотрудник не видит — коротко, что было, и где лежит контекст ролика."""
+    try: ms = _load(CHAT, {}); ms = ms if isinstance(ms, list) else ms.get('msgs', [])
+    except Exception: ms = []
+    last = [m['text'] for m in ms if m.get('desk') == desk and m.get('role') == 'bot' and not m.get('ask') and m.get('text') != '✅ Готово.'
+            and m.get('film', film) == film and not m.get('text', '').startswith(('▶ Лимит', '🔁', '🎙', '🎬'))][-4:]
+    t = '\n\nЭто новая сессия Claude: прошлую переписку ты не видишь (длинная история съедала лимиты).'
+    if film: t += f' Всё о ролике — в файлах stickmen/drafts/{film}/ (сценарий.md, office.json, review.md, render.json, stills/) и в _docs проекта.'
+    if last: t += ' Твои последние ответы владельцу:\n' + '\n---\n'.join(x[:500] for x in last)[:2200]
+    return t
+
+
 def run_job(msg, post):
     desk = msg['desk']
     if desk not in DESKS: return post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': '⚠️ Нет такого сотрудника.', 'final': True})
     nm, dept, cwd, _, chrome = DESKS[desk]
     os.makedirs(cwd, exist_ok=True); os.makedirs(LOGS, exist_ok=True)
-    sid = msg.get('sid') or _load(SESS, {}).get(desk)                  # продолжение после лимита — та самая сессия
+    sid, fresh = msg.get('sid'), ''                                     # продолжение после лимита — та самая сессия
+    if not sid:
+        sid = _load(SESS, {}).get(desk); meta = _load(SMETA, {}).get(desk) or {}; cur = msg.get('film') or (desk_film(desk) if dept == 'studio' else '')
+        if sid and meta.get('sid') != sid: fresh = 'сессия без учёта длины'                # старая бесконечная сессия (до 2026-10-28)
+        elif sid and dept == 'studio' and cur and meta.get('film') and meta['film'] != cur: fresh = 'другой ролик'
+        elif sid and meta.get('ctx', 0) > CTX_MAX: fresh = 'длинная история (%dk)' % (meta['ctx'] // 1000)
+        if fresh: sid = None; print(time.strftime('%H:%M:%S'), desk, 'новая сессия:', fresh, flush=True)
     waiting = [x for x in bg().values() if x['desk'] == desk and x.get('answered') and pid_alive(x['pid'])]
     note = ('\nТвоя прошлая задача («%s») ещё ждёт фоновую работу и продолжит сама, когда та закончится. Не делай её работу второй раз — '
             'ответь на это сообщение (ход фоновой работы смотри в её логе).' % waiting[-1].get('text', '')[:70]) if waiting else ''
+    if fresh: note += brief(desk, msg.get('film') or (desk_film(desk) if dept == 'studio' else ''))
     exe = shutil.which('claude') or os.path.expanduser('~/.local/bin/claude')
     cmd = [exe, '-p', msg['text'], '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto',
            '--append-system-prompt', system_prompt(desk) + note, '--disallowedTools', *(DENY + ([] if chrome else ['mcp__claude-in-chrome__*']))]
     cmd += ['--chrome'] if chrome else ['--no-chrome']
     if cwd != V and dept == 'studio': cmd += ['--add-dir', V]
     if desk in MODELS: cmd += ['--model', MODELS[desk][0], '--effort', MODELS[desk][1]]
-    if sid: cmd += ['--resume', sid] + (['--fork-session'] if waiting else [])   # та сессия ещё занята фоновой задачей — продолжаем её копию
+    if sid: cmd += ['--resume', sid] + (['--fork-session'] if waiting and not fresh else [])   # та сессия ещё занята фоновой задачей — продолжаем её копию
     film = msg.get('film', '')
     answered(desk, film)
     if film and msg.get('kind') == 'take': set_film(film, desk=desk)            # ролик перешёл к этому столу
