@@ -101,12 +101,16 @@ def main():
                     if f.get(k) and time.time() - t < 3 * 86400 and (f.get(k + '_mb') or 0) <= 40: upload(f[k]); f[k + '_up'] = True
                 for k in ('sheet', 'collage'):
                     if f.get(k): upload(f[k])
+            for it in st.get('improve', {}).get('items', []):            # Мастерская: картинки «было / стало»
+                if it.get('img'): upload(it['img'])
             boot = (post('/api/push', json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json') or b'').decode()
             if boot and boot != 'ok' and boot != BOOT[0]:                 # облако перезапустилось (или передатчик): картинки, переписку, открытые вопросы
                 sent.clear(); BOOT[0] = boot
                 for f in st['films']:
                     for k in ('sheet', 'collage'):
                         if f.get(k): upload(f[k])
+                for it in st.get('improve', {}).get('items', []):
+                    if it.get('img'): upload(it['img'])
                 restore(); worker.repost(api_reply)
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'push failed:', e, flush=True)

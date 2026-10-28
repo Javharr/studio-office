@@ -236,6 +236,8 @@ class H(BaseHTTPRequestHandler):
                 rq = {'add': {'film': film, 'kind': kind, 'devs': str(a.get('devs') or 'mac,pc,lap')[:40]}}
                 if d.get('approve') in ('preview', 'draft'): rq['approve'] = d['approve']
                 text = f'Рендер: {"финал" if kind == "final" else "черновик"} «{film}» ({" + ".join(DEVN.get(x, x) for x in rq["add"]["devs"].split(","))}) — в очередь.'
+            elif d.get('imp'):                                            # Мастерская: «Принять» улучшение 3D-дизайнера
+                rq = {'imp': re.sub(r'[^\w.-]', '', str(d['imp']))[:80]}; text = 'Мастерская: принять — ' + str(d.get('title') or rq['imp'])[:80]
             elif d.get('pub'):                                            # «Выпустил на YouTube» → ролик уходит в архив (и обратно)
                 film = re.sub(r'[^\w-]', '', str(d['pub']))[:80]; rq = {'pub': film, 'on': bool(d.get('on', True))}
                 text = ('YouTube: выпущен — ' if rq['on'] else 'YouTube: вернуть из архива — ') + str(d.get('title') or film)[:80]
@@ -303,7 +305,7 @@ class H(BaseHTTPRequestHandler):
                         if o['desk'] == m['desk'] and o['role'] == 'user' and o['state'] in ('taken', 'working') and o['t'] < m['t'] - 1: o['state'] = 'done'
             if d.get('close_ask'):                                         # кадры / черновик одобрены словами — карточка «Ок / Поправить» закрыта
                 for o in MSGS:
-                    if (o['desk'] == d.get('desk') and o.get('ask', {}).get('state') == 'open' and o['ask'].get('film') == d['close_ask']
+                    if (o['desk'] == d.get('desk') and o.get('ask', {}).get('state') == 'open' and (o['ask'].get('film') == d['close_ask'] or d['close_ask'] == '*' and not o['ask'].get('film'))
                             and o['ask'].get('review') == d.get('review')): o['ask']['state'] = 'ok'
                 return self.send(200, b'ok', 'text/plain')
             if d.get('ask') and any(o['desk'] == d.get('desk') and o.get('ask', {}).get('state') == 'open' and o['text'] == str(d.get('text', ''))[:8000] and o.get('media') == d.get('media') for o in MSGS):
@@ -491,6 +493,23 @@ def live_jobs(fl):
     return out
 
 
+def improves():
+    """Мастерская 3D-дизайнера: улучшения _shared/_improve/<папка>/ (note.md + before_after.png), статус (.ok — принято), список на потом."""
+    base = os.path.join(V, '_shared', '_improve'); out = []
+    for nf in sorted(glob.glob(os.path.join(base, '*', 'note.md')), key=os.path.getmtime, reverse=True)[:30]:
+        fd = os.path.dirname(nf); slug = os.path.basename(fd)
+        try: body = open(nf, encoding='utf-8').read()
+        except OSError: continue
+        pic = next((os.path.join(fd, n) for n in ('before_after.png', 'preview.png') if os.path.exists(os.path.join(fd, n))), None) or next(iter(sorted(glob.glob(os.path.join(fd, '*.png')))), None)
+        ok = os.path.join(fd, '.ok')
+        out.append({'id': slug, 'title': (body.strip().splitlines() or [slug])[0].lstrip('# ').strip(), 'note': body[:6000], 't': os.path.getmtime(nf),
+                    'img': '/file?p=%s&v=%d' % (os.path.relpath(pic, V), os.path.getmtime(pic)) if pic else '',
+                    'ok': os.path.getmtime(ok) if os.path.exists(ok) else 0, 'path': os.path.relpath(fd, V)})
+    try: todo = open(os.path.join(base, 'todo.md'), encoding='utf-8').read()[:8000]
+    except OSError: todo = ''
+    return {'items': out, 'todo': todo}
+
+
 def snapshot():
     """локальное состояние целиком (для страницы и для pusher.py)."""
     with lock:
@@ -511,7 +530,7 @@ def snapshot():
         if k in desks and desks[k]['status'] != 'work': desks[k].update(status='work', task=desks[k]['task'] or ('ролик ' + j['film'] if j.get('film') else 'работает'))
     return {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
             'desks': desks, 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
-            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': jobs}
+            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': jobs, 'improve': improves()}
 
 
 if __name__ == '__main__':
