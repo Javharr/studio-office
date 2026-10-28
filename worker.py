@@ -160,13 +160,18 @@ def _advance(post):
         if mp4 and ps['stage_i'] == 4:                                  # финал собран → показать видео; Монтажёру — проверка и описание
             show_final(post, d, mp4, st, title)
             st = pipeline.status(d)
-            if st.get('desk') not in TEAMS['editor'] and st.get('asked') not in TEAMS['editor']:
-                who = free('editor', f)
+            if st.get('desk') not in TEAMS['editor']:                     # финал собран → Монтажёр начинает сам, без вопроса (с 2026-10-28)
+                who = st.get('asked') if st.get('asked') in TEAMS['editor'] and idle(st['asked']) else free('editor', f)
                 if who:
-                    task = (f'Финал «{title}» собран: {os.path.relpath(mp4, V)}. Сделай по процессу: проверка Whisper, коллаж, описание '
-                            f'и строка в stickmen/final/README.md (папка {os.path.basename(os.path.dirname(mp4))}).')
-                    ask(post, {'desk': who, 'role': 'bot', 'text': f'🎬 Финал «{title}» собран. Сделать проверку, коллаж и описание?', 'ask': task, 'from': st.get('desk') or 'animator', 'film': f})
-                    pipeline.save_status(d, asked=who); event(f'{name(st.get("desk") or "animator")} → {name(who)}: финал «{title}» собран', 'handoff', desk=st.get('desk') or 'animator', to=who)
+                    if st.get('asked') in TEAMS['editor']:                # старая карточка «Сделать проверку…?» — убрать
+                        post({'desk': st['asked'], 'close_ask': f, 'review': None}); answered(st['asked'], f)
+                    src = st.get('desk') or 'animator'
+                    pipeline.save_status(d, asked=who, desk=who)
+                    post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🎬 Финал «{title}» собран — делаю проверку, коллаж и описание.'})
+                    dispatch({'id': 'ed%d' % (time.time() * 1000), 'desk': who, 'film': f, 'kind': 'take',
+                              'text': f'Финал «{title}» собран: {os.path.relpath(mp4, V)}. Сделай по процессу: проверка Whisper, коллаж, описание '
+                                      f'и строка в stickmen/final/README.md (папка {os.path.basename(os.path.dirname(mp4))}).'}, post)
+                    event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
     for d in glob.glob(os.path.join(DRAFTS, '*')):                      # Монтажёр дописал строку в README → ролик готов полностью
         st = pipeline.status(d) if os.path.isdir(d) else {}
         if st.get('shown_final') and not st.get('told_done') and pipeline.state(d)['stage_i'] == 5:
