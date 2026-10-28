@@ -146,6 +146,18 @@ def in_progress(j, txt, got):
     LIVE[j['id']] = (time.time(), n); return n
 
 
+def pull(dev, out, frames):
+    """с ПК / ноутбука — только эти кадры (а не всю папку: Wi‑Fi ноутбука медленный)."""
+    host, root = ('laprender', 'C:') if dev == 'lap' else ('winrender', 'D:')
+    sys.path.insert(0, os.path.join(V, '_shared', '_tools')); import vstill
+    try: there = set(vstill.ps(host, "Get-ChildItem '%s\\Videos\\stickmen\\_build\\%s' -Filter *.png -Name -ErrorAction SilentlyContinue" % (root, out), 120).split())
+    except Exception: return
+    want = [n for n in ('%04d.png' % f for f in frames) if n in there]
+    for i in range(0, len(want), 80):
+        subprocess.run('ssh -o BatchMode=yes %s "tar cf - -C %s/Videos/stickmen/_build/%s %s" | tar xf - -C "%s"' % (host, root, out, ' '.join(want[i:i + 80]), os.path.join(B, out)),
+                       shell=True, capture_output=True, timeout=1800)
+
+
 def missing(rc, out):
     """кадры, которых нет или они битые (пустой / недописанный PNG)."""
     bad = []
@@ -202,8 +214,10 @@ def run(jid, ctx):
             if j['state'] == 'fetching':
                 STEP.add(jid)
                 for d, vh in (('pc', 'win'), ('lap', 'lap')):
-                    if d in j['devs'] and missing(rc, out):                # vqueue уже забирает куски по ходу — полный fetch только если чего-то нет
-                        subprocess.run([VR, 'fetch', out], env=dict(os.environ, VHOST=vh), capture_output=True, timeout=1800)
+                    bad = missing(rc, out)
+                    if d in j['devs'] and bad:                              # vqueue уже забирает куски по ходу — здесь только недостающие
+                        if rc.get('sub'): subprocess.run([VR, 'fetch', out], env=dict(os.environ, VHOST=vh), capture_output=True, timeout=1800)
+                        else: pull(d, out, bad)
                 for p in glob.glob(os.path.join(B, out, '**', '._*'), recursive=True): os.remove(p)   # AppleDouble из архивов
                 bad = missing(rc, out); STEP.discard(jid)
                 if bad:
@@ -246,7 +260,7 @@ def tick(ctx):
         for j in act:
             if not (THREADS.get(j['id']) and THREADS[j['id']].is_alive()):
                 THREADS[j['id']] = threading.Thread(target=run, args=(j['id'], ctx), daemon=True); THREADS[j['id']].start()
-        if act: return                                                  # по одному ролику за раз
+        if any(j['state'] == 'running' for j in act): return            # рендерит по одному ролику; пока прошлый забирает кадры / собирается — ПК и ноутбук уже берут следующий
         for j in q:
             if j['state'] != 'queued': continue
             if not recipe(j['film']):                                   # нет рецепта — просим Аниматора, следующий ролик идёт
