@@ -627,7 +627,13 @@ def render_cmd(m, post):
     """кнопки сайта про рендер (без Claude): «Ок → черновик / сразу финал» под кадрами, «Ок → финал» под черновиком, машины, убрать из очереди."""
     rq = m['rq']; desk = m.get('desk') or 'studio'
     try:
-        if rq.get('cancel'):
+        if rq.get('pub'):
+            d = os.path.join(DRAFTS, os.path.basename(rq['pub']))
+            if not os.path.isdir(d): raise ValueError('нет ролика ' + rq['pub'])
+            pipeline.save_status(d, published=time.time() if rq.get('on') else 0); t = pipeline.title_of(d)
+            text = f'📺 «{t}» выпущен на YouTube — убрал в архив.' if rq.get('on') else f'↩ «{t}» вернул из архива в «Готово».'
+            if rq.get('on'): event(f'«{t}» выпущен на YouTube', 'done', desk=desk)
+        elif rq.get('cancel'):
             j = renders.cancel(rq['cancel'])
             text = f'🗑 Убрал из очереди рендера: {renders.KIND[j["kind"]]} «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}».' if j else 'Этого задания в очереди уже нет.'
         else:

@@ -119,10 +119,13 @@ def films():
     """ролики по папкам drafts/ и final/ → этап (по готовым файлам, pipeline.py)."""
     import pipeline
     res = []
-    for d in sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)[:12]:
-        base = os.path.basename(d); ps = pipeline.state(d); f = pipeline.final_dir(d)
-        st = pipeline.status(d) or {}
-        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), **ps}
+    for i, d in enumerate(sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)):
+        base = os.path.basename(d); st = pipeline.status(d) or {}
+        if i >= 12:                                                     # старые — только выпущенные на YouTube (для архива)
+            if st.get('published'): res.append({'id': base, 'title': pipeline.title_of(d), 'stage_i': 5, 'published': st['published']})
+            continue
+        ps = pipeline.state(d); f = pipeline.final_dir(d)
+        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), 'published': st.get('published', 0), **ps}
         if ps['stage_i'] <= 1 and not ps['taken']:                     # свободный сценарий — на странице «Ролики»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
@@ -233,6 +236,9 @@ class H(BaseHTTPRequestHandler):
                 rq = {'add': {'film': film, 'kind': kind, 'devs': str(a.get('devs') or 'mac,pc,lap')[:40]}}
                 if d.get('approve') in ('preview', 'draft'): rq['approve'] = d['approve']
                 text = f'Рендер: {"финал" if kind == "final" else "черновик"} «{film}» ({" + ".join(DEVN.get(x, x) for x in rq["add"]["devs"].split(","))}) — в очередь.'
+            elif d.get('pub'):                                            # «Выпустил на YouTube» → ролик уходит в архив (и обратно)
+                film = re.sub(r'[^\w-]', '', str(d['pub']))[:80]; rq = {'pub': film, 'on': bool(d.get('on', True))}
+                text = ('YouTube: выпущен — ' if rq['on'] else 'YouTube: вернуть из архива — ') + str(d.get('title') or film)[:80]
             if not rq: return self.send(400, b'bad request', 'text/plain')
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': 'studio', 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued', 'rq': rq}
             MSGS.append(m); del MSGS[:-600]

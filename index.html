@@ -225,6 +225,12 @@
   .pin { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--bg); }
   .pin h5 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); font-weight: 600; }
   .note { color: var(--dim); font-size: 13px; padding: 10px 14px; }
+  .pubbtn { border: 1px solid #c4302b; background: transparent; color: #ff5a52; border-radius: 999px; padding: 7px 14px; font: 600 13px var(--sans); cursor: pointer; }
+  .pubbtn:hover { background: #c4302b; color: #fff; }
+  details.arch > summary { list-style: none; cursor: pointer; } details.arch > summary::-webkit-details-marker { display: none; }
+  details.arch > summary h3::before { content: '▸ '; } details.arch[open] > summary h3::before { content: '▾ '; }
+  .archl { display: grid; gap: 6px; } .archl .ai { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .archl .yt { color: #ff5a52; } .archl small { display: block; color: var(--mute, #888); font-size: 12px; }
   .golink { color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
   /* «Ролики» — рабочее место: ждёт тебя (с кнопками) → в работе → готово */
   .fhead p { margin: 0; color: var(--dim); } .fhead p b.hot { color: var(--warn); font-weight: 600; }
@@ -820,9 +826,10 @@ function workCard(f) {
   return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${f.rjob ? '' : now}${lastH}${outs(f)}${talk(f)}</article>`;
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
-  <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}</article>`;
+  <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}
+  <div class="acts"><button type="button" class="pubbtn" data-pub="${esc(f.id)}" data-t="${esc(f.title)}">▶ Выпустил на YouTube</button></div></article>`;
 // очередь рендера: по одному ролику, по порядку; ✕ — убрать (идёт — второе нажатие останавливает)
-const STOP = new Set();
+const STOP = new Set(); let ARCH_OPEN = false; const PUBO = {};   // нажал «Выпустил» / «Вернуть» — показываем сразу, пока Мак не прислал новое состояние (до 3 мин)              // архив «выпущено на YouTube» свёрнут, пока не откроешь
 function rqHTML() {
   const rs = ((S && S.renders) || []).filter(j => j.pos || Date.now() / 1000 - (j.t_end || 0) < 6 * 3600);
   if (!rs.length) return '';
@@ -837,12 +844,17 @@ function rqHTML() {
 function filmsHTML() {
   const films = (S && S.films) || [], now = Date.now() / 1000;
   Object.keys(SENT).forEach(k => { if (now - SENT[k].t > 90) delete SENT[k]; });
-  const you = films.filter(needsYou), done = films.filter(f => !needsYou(f) && f.stage_i === 5), work = films.filter(f => !needsYou(f) && f.stage_i < 5);
-  return `<div class="fhead"><h1>Ролики</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length ? `<a href="#done" class="golink" data-godone>${done.length} готово ↓</a>` : '0 готово'}</p>${farm()}</div>
+  const you = films.filter(needsYou), fin = films.filter(f => !needsYou(f) && f.stage_i === 5), work = films.filter(f => !needsYou(f) && f.stage_i < 5);
+  fin.forEach(f => { const o = PUBO[f.id]; if (o && now - o.t < 180) f.published = o.on ? (f.published || o.t) : 0; });
+  const done = fin.filter(f => !f.published), arch = fin.filter(f => f.published).sort((a, b) => b.published - a.published);
+  return `<div class="fhead"><h1>Ролики</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length ? `<a href="#done" class="golink" data-godone>${done.length} готово ↓</a>` : '0 готово'}${arch.length ? ` · <a href="#arch" class="golink" data-goarch>${arch.length} на YouTube</a>` : ''}</p>${farm()}</div>
     ${rqHTML()}
     <section class="fsec"><h3>Ждёт тебя ${you.length ? `<em>${you.length}</em>` : ''}</h3>${you.length ? `<div class="fcol">${you.map(actCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
     ${work.length ? `<section class="fsec"><h3>В работе</h3><div class="fgrid w2">${work.map(workCard).join('')}</div></section>` : ''}
-    ${done.length ? `<section class="fsec" id="done"><h3>Готово — видео, описание, коллаж</h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}`;
+    ${done.length ? `<section class="fsec" id="done"><h3>Готово — видео, описание, коллаж</h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}
+    ${arch.length ? `<details class="fsec arch" id="arch"${ARCH_OPEN ? ' open' : ''}><summary data-arch><h3>Архив — выпущено на YouTube <em>${arch.length}</em></h3></summary><div class="archl">${arch.map(f => `<div class="ai">
+      <span class="yt">▶</span><div><b>${esc(f.title)}</b><small>выпущен ${new Date(f.published * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</small></div>
+      <button type="button" class="chipbtn" data-pub="${esc(f.id)}" data-off="1" data-t="${esc(f.title)}">↩ Вернуть</button></div>`).join('')}</div></details>` : ''}`;
 }
 function statsHTML() {
   const D = (S && S.desks) || {}, days = (S && S.days) || {}, keys = ['work', 'study', 'studio', 'lobby'];
@@ -938,6 +950,11 @@ function renderFilms() {
     await post('/api/render', { add: { film: b.dataset.okf, kind: rk, devs: [...devSel()].join(',') }, approve: b.dataset.dr ? 'draft' : 'preview' });
     sent(b, `Одобрено — ${rk === 'final' ? 'финал' : 'черновик'} в очереди рендера (${devsName([...devSel()])})`); });
   q('[data-dev]', b => { const s = devSel(), k = b.dataset.dev; s.has(k) ? (s.size > 1 && s.delete(k)) : s.add(k); LS.set('office_devs', [...s]); redo(); });
+  q('[data-arch]', (b, e) => { e && e.preventDefault(); ARCH_OPEN = !ARCH_OPEN; redo(); });
+  q('[data-goarch]', () => { ARCH_OPEN = true; redo(); setTimeout(() => { const a = document.getElementById('arch'); a && a.scrollIntoView({ behavior: 'smooth' }); }, 50); });
+  q('[data-pub]', async b => { b.disabled = true; const on = !b.dataset.off, f = ((S && S.films) || []).find(x => x.id === b.dataset.pub);
+    await post('/api/render', { pub: b.dataset.pub, on, title: b.dataset.t });
+    PUBO[b.dataset.pub] = { on, t: Date.now() / 1000 }; if (f) f.published = on ? Date.now() / 1000 : 0; ARCH_OPEN = ARCH_OPEN || !on; redo(); setTimeout(load, 1500); });
   q('[data-rcancel]', async b => { const id = b.dataset.rcancel;
     if (!STOP.has(id)) { STOP.add(id); redo(); setTimeout(() => { STOP.delete(id); redo(); }, 5000); return; }
     STOP.delete(id); b.disabled = true; await post('/api/render', { cancel: id, title: b.dataset.t });
