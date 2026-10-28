@@ -252,6 +252,14 @@ def run(jid, ctx):
         ctx['event'](f'Рендер: {kind} «{title}» — ошибка', 'info', desk=anim)
 
 
+def rendered(j):
+    """vqueue досчитал все куски и только докачивает кадры на Мак — машины свободны для следующего ролика."""
+    try: txt = open(log_of(j), encoding='utf-8', errors='replace').read()
+    except OSError: return False
+    i = txt.rfind('ALL CHUNKS DONE')                                    # после повторного запуска (докрутка недостающих) старая строка не считается
+    return i >= 0 and not re.search(r' start \d|synced', txt[i:])
+
+
 def tick(ctx):
     """раз в ~15 с из worker.loop: идёт задание — следим (после перезапуска офиса — подхватываем); нет — запускаем следующее."""
     with lock:
@@ -260,7 +268,7 @@ def tick(ctx):
         for j in act:
             if not (THREADS.get(j['id']) and THREADS[j['id']].is_alive()):
                 THREADS[j['id']] = threading.Thread(target=run, args=(j['id'], ctx), daemon=True); THREADS[j['id']].start()
-        if any(j['state'] == 'running' for j in act): return            # рендерит по одному ролику; пока прошлый забирает кадры / собирается — ПК и ноутбук уже берут следующий
+        if any(j['state'] == 'running' and not rendered(j) for j in act): return            # рендерит по одному ролику; пока прошлый забирает кадры / собирается — ПК и ноутбук уже берут следующий
         for j in q:
             if j['state'] != 'queued': continue
             if not recipe(j['film']):                                   # нет рецепта — просим Аниматора, следующий ролик идёт
