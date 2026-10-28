@@ -225,6 +225,7 @@
   .pin { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--bg); }
   .pin h5 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); font-weight: 600; }
   .note { color: var(--dim); font-size: 13px; padding: 10px 14px; }
+  .golink { color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
   /* «Ролики» — рабочее место: ждёт тебя (с кнопками) → в работе → готово */
   .fhead p { margin: 0; color: var(--dim); } .fhead p b.hot { color: var(--warn); font-weight: 600; }
   .farm { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12.5px; color: var(--dim); }
@@ -837,11 +838,11 @@ function filmsHTML() {
   const films = (S && S.films) || [], now = Date.now() / 1000;
   Object.keys(SENT).forEach(k => { if (now - SENT[k].t > 90) delete SENT[k]; });
   const you = films.filter(needsYou), done = films.filter(f => !needsYou(f) && f.stage_i === 5), work = films.filter(f => !needsYou(f) && f.stage_i < 5);
-  return `<div class="fhead"><h1>Ролики</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length} готово</p>${farm()}</div>
+  return `<div class="fhead"><h1>Ролики</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length ? `<a href="#done" class="golink" data-godone>${done.length} готово ↓</a>` : '0 готово'}</p>${farm()}</div>
     ${rqHTML()}
     <section class="fsec"><h3>Ждёт тебя ${you.length ? `<em>${you.length}</em>` : ''}</h3>${you.length ? `<div class="fcol">${you.map(actCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
     ${work.length ? `<section class="fsec"><h3>В работе</h3><div class="fgrid w2">${work.map(workCard).join('')}</div></section>` : ''}
-    ${done.length ? `<section class="fsec"><h3>Готово</h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}`;
+    ${done.length ? `<section class="fsec" id="done"><h3>Готово — видео, описание, коллаж</h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}`;
 }
 function statsHTML() {
   const D = (S && S.desks) || {}, days = (S && S.days) || {}, keys = ['work', 'study', 'studio', 'lobby'];
