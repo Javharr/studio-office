@@ -116,7 +116,34 @@ def done_frames(j):
     except OSError: return 0
     got = set()
     for a, b in re.findall(r'finished (\d+) (\d+)', txt): got.update(range(int(a), int(b) + 1))
-    return len(got)
+    return len(got) + in_progress(j, txt, got)
+
+
+LIVE = {}                                                               # задание → (время, кадров в недоделанных кусках)
+
+
+def in_progress(j, txt, got):
+    """кадры недоделанных кусков: на Маке — по файлам, на ПК / ноутбуке — раз в 2 мин спросить (иначе до конца куска счётчик стоит на 0)."""
+    t, n = LIVE.get(j['id'], (0, 0))
+    if time.time() - t < 120: return n
+    rc = recipe(j['film']) or {}; out = out_dir(rc, j['kind']); sub = rc.get('sub') or ''
+    runs = {}
+    for tag, a, b in re.findall(r'(\w+) start (\d+) (\d+)', txt):
+        a, b = int(a), int(b)
+        if a not in got: runs[(a, b)] = tag
+    n = 0
+    try:
+        sys.path.insert(0, os.path.join(V, '_shared', '_tools')); import vstill
+        for (a, b), tag in runs.items():
+            if tag == 'mac':
+                n += sum(1 for f in range(a, b + 1) if os.path.exists(os.path.join(B, out, sub, '%04d.png' % f)))
+                continue
+            host, root = ('laprender', 'C:\\Videos') if tag == 'lap' else ('winrender', 'D:\\Videos')
+            c = vstill.ps(host, "(Get-ChildItem '%s\\stickmen\\_build\\%s' -Filter *.png -ErrorAction SilentlyContinue | Where-Object { [int]$_.BaseName -ge %d -and [int]$_.BaseName -le %d } | Measure-Object).Count"
+                          % (root, out + ('\\' + sub if sub else ''), a, b), 30)
+            n += int(c) if c.isdigit() else 0
+    except Exception: pass
+    LIVE[j['id']] = (time.time(), n); return n
 
 
 def missing(rc, out):

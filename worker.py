@@ -131,6 +131,16 @@ def _advance(post):
             ask(post, {'desk': who, 'role': 'bot', 'text': f'📜 Сценарий «{title}» одобрен. Делать голоса?', 'ask': task, 'from': 'writer', 'film': f})
             pipeline.save_status(d, asked=who); event(f'Сценарист → {name(who)}: сценарий «{title}» одобрен', 'handoff', desk='writer', to=who)
             notify(f'📜 Сценарий «{title}» одобрен.\n{name(who)} спрашивает: делать голоса?')
+        elif (ps['stage'] == 'озвучка' and st.get('desk') in TEAMS['voice'] and time.time() - st.get('since', 0) > 300
+              and st.get('voice_retry', 0) < 2 and idle(st['desk']) and not busy(st['desk'])
+              and not any(a.get('film') == f for a in _load(ASKS, []))):  # Озвучка закончил, а golosa.wav нет (сбой AI Studio и т. п.) — повторить сам
+            who = st['desk']; n = st.get('voice_retry', 0) + 1
+            pipeline.save_status(d, voice_retry=n, since=time.time())
+            post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🔁 Голоса для «{title}» так и не готовы — пробую ещё раз ({n}/2).'})
+            dispatch({'id': 'vr%d' % (time.time() * 1000), 'desk': who, 'film': f, 'kind': 'take',
+                      'text': f'Голоса для «{title}» не готовы: прошлая попытка закончилась без golosa.wav. Сделай голоса заново по сценарию '
+                              f'stickmen/drafts/{f}/сценарий.md. Если AI Studio показывает окна «Welcome» и т. п. — закрой их и продолжай.'}, post)
+            event(f'{name(who)}: голоса «{title}» — повтор {n}/2', 'handoff', desk=who, to=who)
         elif ps['stage'] == 'сцена' and st.get('desk') not in TEAMS['animator']:   # голоса готовы → Аниматор начинает сам, без вопроса
             who = free('animator', f)
             if not who: continue                                        # все аниматоры заняты — начнёт первый освободившийся

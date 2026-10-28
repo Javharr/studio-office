@@ -359,6 +359,11 @@ class H(BaseHTTPRequestHandler):
             st['chat'] = chat
             # страница «Ролики»: открытые вопросы по ролику (одобрить / поправить / где рендерить / начинать?), последний ответ, кто сейчас работает
             asks, last, work, cur = [], {}, {}, {}
+            pats = [(f['id'], re.compile(r'\s+'.join(re.escape(w[:max(len(w) - 2, 2)]) + r'\w*' for w in f['title'].lower().split()), re.I))
+                    for f in st.get('films') or [] if f.get('title')]
+            def film_in(text):                                            # один сотрудник ведёт несколько роликов — ответ относим к ролику, который назван в тексте первым
+                hits = [(mm.start(), fid) for fid, rx in pats for mm in [rx.search(text[:600])] if mm]
+                return min(hits)[1] if hits else ''
             for m in MSGS:
                 if m['role'] == 'user':
                     if m.get('film'): cur[m['desk']] = m['film']
@@ -372,8 +377,8 @@ class H(BaseHTTPRequestHandler):
                 if a and a.get('state') == 'open' and a.get('film'):
                     asks.append({'id': m['id'], 'desk': m['desk'], 'film': a['film'], 'task': a['task'], 'review': a.get('review', ''), 'options': a.get('options', []),
                                  'text': m['text'][:1500], 'media': m.get('media', ''), 't': m['t']})
-                elif not a and m['text'] != '✅ Готово.' and cur.get(m['desk']):
-                    last[cur[m['desk']]] = {'desk': m['desk'], 'text': m['text'][:1500], 't': m['t'], 'media': m.get('media', '')}
+                elif not a and m['text'] != '✅ Готово.' and (m.get('film') or film_in(m['text']) or cur.get(m['desk'])):
+                    last[m.get('film') or film_in(m['text']) or cur[m['desk']]] = {'desk': m['desk'], 'text': m['text'][:1500], 't': m['t'], 'media': m.get('media', '')}
             for k, j in (st.get('jobs') or {}).items():                  # Мак знает точно, кто работает (переписка могла прийти после перезапуска «сделанной»)
                 if k not in work or not work[k].get('film'): work[k] = {'since': j.get('since') or 0, 'step': j.get('step', ''), 'film': j.get('film', '')}
                 elif j.get('step'): work[k]['step'] = j['step']
