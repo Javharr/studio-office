@@ -194,7 +194,7 @@ def designer(post):
     """3D-дизайнер, по шагам — каждый одобряет владелец во вкладке «Мастерская»:
     новые «Повторяется: …» из отчётов Ревьюера → ему задача ПРЕДЛОЖИТЬ (plan.md: ошибка, примеры, причина, что сделать) → «👍 Делай» (.go) → делает →
     «было / стало» (note.md + before_after.png) → «✅ Принять» (.ok) → правило в _docs. Пока владелец не ответил — новых задач не даём (12 ч)."""
-    if 'designer' not in DESKS: return
+    if 'designer' not in DESKS or os.path.exists(os.path.join(HERE, 'designer.off')): return   # выключен (файл designer.off) — новых задач не даём
     ds = _load(DSTATE, {}); now = time.time()
     for k in ('shown', 'seen', 'accepted', 'go', 'no'): ds.setdefault(k, [])
     save = lambda: json.dump(ds, open(DSTATE, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
