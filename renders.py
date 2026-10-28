@@ -202,7 +202,7 @@ def run(jid, ctx):
             if j['state'] == 'fetching':
                 STEP.add(jid)
                 for d, vh in (('pc', 'win'), ('lap', 'lap')):
-                    if d in j['devs']:
+                    if d in j['devs'] and missing(rc, out):                # vqueue уже забирает куски по ходу — полный fetch только если чего-то нет
                         subprocess.run([VR, 'fetch', out], env=dict(os.environ, VHOST=vh), capture_output=True, timeout=1800)
                 for p in glob.glob(os.path.join(B, out, '**', '._*'), recursive=True): os.remove(p)   # AppleDouble из архивов
                 bad = missing(rc, out); STEP.discard(jid)
