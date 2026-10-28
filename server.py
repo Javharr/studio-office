@@ -237,7 +237,8 @@ class H(BaseHTTPRequestHandler):
                 if d.get('approve') in ('preview', 'draft'): rq['approve'] = d['approve']
                 text = f'Рендер: {"финал" if kind == "final" else "черновик"} «{film}» ({" + ".join(DEVN.get(x, x) for x in rq["add"]["devs"].split(","))}) — в очередь.'
             elif d.get('imp'):                                            # Мастерская: «Принять» улучшение 3D-дизайнера
-                rq = {'imp': re.sub(r'[^\w.-]', '', str(d['imp']))[:80]}; text = 'Мастерская: принять — ' + str(d.get('title') or rq['imp'])[:80]
+                rq = {'imp': re.sub(r'[^\w.-]', '', str(d['imp']))[:80], 'act': d.get('act') if d.get('act') in ('go', 'no') else 'ok'}
+                text = {'ok': 'Мастерская: принять — ', 'go': 'Мастерская: делай — ', 'no': 'Мастерская: не надо — '}[rq['act']] + str(d.get('title') or rq['imp'])[:80]
             elif d.get('pub'):                                            # «Выпустил на YouTube» → ролик уходит в архив (и обратно)
                 film = re.sub(r'[^\w-]', '', str(d['pub']))[:80]; rq = {'pub': film, 'on': bool(d.get('on', True))}
                 text = ('YouTube: выпущен — ' if rq['on'] else 'YouTube: вернуть из архива — ') + str(d.get('title') or film)[:80]
@@ -494,15 +495,23 @@ def live_jobs(fl):
 
 
 def improves():
-    """Мастерская 3D-дизайнера: улучшения _shared/_improve/<папка>/ (note.md + before_after.png), статус (.ok — принято), список на потом."""
+    """Мастерская 3D-дизайнера: _shared/_improve/<папка>/ — plan.md (+ example.png) → .go → note.md (+ before_after.png) → .ok (или .no); список на потом."""
     base = os.path.join(V, '_shared', '_improve'); out = []
-    for nf in sorted(glob.glob(os.path.join(base, '*', 'note.md')), key=os.path.getmtime, reverse=True)[:30]:
-        fd = os.path.dirname(nf); slug = os.path.basename(fd)
-        try: body = open(nf, encoding='utf-8').read()
+    def imp_stage(fd):                                                  # как worker.imp_stage
+        f = lambda n: os.path.exists(os.path.join(fd, n))
+        return 'ok' if f('.ok') else 'no' if f('.no') else 'review' if f('note.md') else 'work' if f('.go') else 'plan' if f('plan.md') else ''
+    for fd in sorted([d for d in glob.glob(os.path.join(base, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)[:40]:
+        slug = os.path.basename(fd); st = imp_stage(fd)
+        if not st: continue
+        fn = os.path.join(fd, 'note.md' if os.path.exists(os.path.join(fd, 'note.md')) else 'plan.md')
+        try: body = open(fn, encoding='utf-8').read()
         except OSError: continue
-        pic = next((os.path.join(fd, n) for n in ('before_after.png', 'preview.png') if os.path.exists(os.path.join(fd, n))), None) or next(iter(sorted(glob.glob(os.path.join(fd, '*.png')))), None)
+        try: plan = open(os.path.join(fd, 'plan.md'), encoding='utf-8').read()[:6000] if fn.endswith('note.md') else ''
+        except OSError: plan = ''
+        names = ('example.png', 'plan.png') if st in ('plan', 'work') else ('before_after.png', 'preview.png')
+        pic = next((os.path.join(fd, n) for n in names if os.path.exists(os.path.join(fd, n))), None) or next(iter(sorted(glob.glob(os.path.join(fd, '*.png')))), None)
         ok = os.path.join(fd, '.ok')
-        out.append({'id': slug, 'title': (body.strip().splitlines() or [slug])[0].lstrip('# ').strip(), 'note': body[:6000], 't': os.path.getmtime(nf),
+        out.append({'id': slug, 'stage': st, 'title': (body.strip().splitlines() or [slug])[0].lstrip('# ').strip(), 'note': body[:6000], 'plan': plan, 't': os.path.getmtime(fn),
                     'img': '/file?p=%s&v=%d' % (os.path.relpath(pic, V), os.path.getmtime(pic)) if pic else '',
                     'ok': os.path.getmtime(ok) if os.path.exists(ok) else 0, 'path': os.path.relpath(fd, V)})
     try: todo = open(os.path.join(base, 'todo.md'), encoding='utf-8').read()[:8000]

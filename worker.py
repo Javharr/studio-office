@@ -184,41 +184,68 @@ def _advance(post):
 DSTATE = os.path.join(HERE, 'designer_state.json'); IMPROVE = os.path.join(V, '_shared', '_improve')
 
 
+def imp_stage(fd):
+    """улучшение 3D-дизайнера: plan (предложение ждёт «Делай») → work (делает) → review («было / стало» ждёт «Принять») → ok; no — «Не надо»."""
+    f = lambda n: os.path.exists(os.path.join(fd, n))
+    return 'ok' if f('.ok') else 'no' if f('.no') else 'review' if f('note.md') else 'work' if f('.go') else 'plan' if f('plan.md') else ''
+
+
 def designer(post):
-    """3D-дизайнер: новое улучшение (_shared/_improve/<папка>/note.md) → владельцу «до/после» с кнопкой «Принять»;
-    новые «Повторяется: …» из отчётов Ревьюера → ему задача (по одному улучшению за раз, пока владелец не ответил — новых не даём)."""
+    """3D-дизайнер, по шагам — каждый одобряет владелец во вкладке «Мастерская»:
+    новые «Повторяется: …» из отчётов Ревьюера → ему задача ПРЕДЛОЖИТЬ (plan.md: ошибка, примеры, причина, что сделать) → «👍 Делай» (.go) → делает →
+    «было / стало» (note.md + before_after.png) → «✅ Принять» (.ok) → правило в _docs. Пока владелец не ответил — новых задач не даём (12 ч)."""
     if 'designer' not in DESKS: return
-    ds = _load(DSTATE, {}); ds.setdefault('shown', []); ds.setdefault('seen', []); ds.setdefault('accepted', []); now = time.time()
-    for ok in sorted(glob.glob(os.path.join(IMPROVE, '*', '.ok'))):     # владелец принял (вкладка «Мастерская») → правило в _docs, дальше по todo.md
-        fd = os.path.dirname(ok); slug = os.path.basename(fd)
-        if slug in ds['accepted']: continue
-        try: title = open(os.path.join(fd, 'note.md'), encoding='utf-8').readline().lstrip('# ').strip() or slug
-        except OSError: title = slug
-        ds['accepted'].append(slug); json.dump(ds, open(DSTATE, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        post({'desk': 'designer', 'close_ask': '*', 'review': None}); answered('designer', '')
-        try: open(os.path.join(fd, 'note.md'), 'a', encoding='utf-8').write('\n\nСтатус: принято (%s)\n' % time.strftime('%Y-%m-%d'))
-        except OSError: pass
-        dispatch({'id': 'da%d' % (now * 1000), 'desk': 'designer', 'kind': 'take',
-                  'text': f'Владелец принял улучшение «{title}» ({os.path.relpath(fd, V)}). Допиши правило в _docs (03 — сцены; библиотека — README папок), '
-                          f'чтобы Аниматоры и Ревьюер им пользовались (в note.md «Статус: принято» офис уже дописал). Потом возьми следующее из _shared/_improve/todo.md.'}, post)
-        event(f'Владелец принял улучшение «{title}»', 'done', desk='designer')
-    for nf in sorted(glob.glob(os.path.join(IMPROVE, '*', 'note.md'))):
-        fd = os.path.dirname(nf); slug = os.path.basename(fd)
-        if slug in ds['shown'] or now - os.path.getmtime(nf) < 60: continue          # ещё пишет
-        pics = [os.path.join(fd, n) for n in ('before_after.png', 'preview.png') if os.path.exists(os.path.join(fd, n))] or sorted(glob.glob(os.path.join(fd, '*.png')))
-        try: body = open(nf, encoding='utf-8').read().strip()
-        except OSError: continue
-        title = body.splitlines()[0].lstrip('# ').strip() if body else slug; rel = os.path.relpath(fd, V)
-        url = '/file?p=' + os.path.relpath(pics[0], V) if pics else ''
+    ds = _load(DSTATE, {}); now = time.time()
+    for k in ('shown', 'seen', 'accepted', 'go', 'no'): ds.setdefault(k, [])
+    save = lambda: json.dump(ds, open(DSTATE, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    def title_of(fd, slug):
+        for n in ('note.md', 'plan.md'):
+            try: return open(os.path.join(fd, n), encoding='utf-8').readline().lstrip('# ').strip() or slug
+            except OSError: pass
+        return slug
+    for fd in sorted(d for d in glob.glob(os.path.join(IMPROVE, '*')) if os.path.isdir(d)):     # ответы владельца (метки от кнопок Мастерской)
+        slug = os.path.basename(fd); st = imp_stage(fd); title = title_of(fd, slug); rel = os.path.relpath(fd, V)
+        if st == 'ok' and slug not in ds['accepted']:
+            ds['accepted'].append(slug); save()
+            post({'desk': 'designer', 'close_ask': '*', 'review': None}); answered('designer', '')
+            try: open(os.path.join(fd, 'note.md'), 'a', encoding='utf-8').write('\n\nСтатус: принято (%s)\n' % time.strftime('%Y-%m-%d'))
+            except OSError: pass
+            dispatch({'id': 'da%d' % (now * 1000), 'desk': 'designer', 'kind': 'take',
+                      'text': f'Владелец принял улучшение «{title}» ({rel}). Допиши правило в _docs (03 — сцены; библиотека — README папок), чтобы Аниматоры и Ревьюер '
+                              f'им пользовались («Статус: принято» в note.md офис уже дописал). Потом возьми следующее из _shared/_improve/todo.md и подготовь по нему '
+                              f'ПРЕДЛОЖЕНИЕ (plan.md) — делать начнёшь только после «Делай».'}, post)
+            event(f'Владелец принял улучшение «{title}»', 'done', desk='designer')
+        elif os.path.exists(os.path.join(fd, '.go')) and slug not in ds['go']:
+            ds['go'].append(slug); save()
+            dispatch({'id': 'dg%d' % (now * 1000), 'desk': 'designer', 'kind': 'take',
+                      'text': f'Владелец одобрил предложение «{title}» ({rel}/plan.md) — делай. Готово — положи туда же before_after.png (было | стало) и note.md '
+                              f'(первая строка «# Название»; что сделано, как пользоваться). Старые сцены и идущие рендеры не ломай.'}, post)
+            event(f'Владелец: «{title}» — делай', 'handoff', desk='designer', to='designer')
+        elif st == 'no' and slug not in ds['no']:
+            ds['no'].append(slug); save()
+            dispatch({'id': 'dn%d' % (now * 1000), 'desk': 'designer', 'kind': 'take',
+                      'text': f'Владелец сказал «не надо» на предложение «{title}» ({rel}). Ничего по нему не делай, убери из _shared/_improve/todo.md. '
+                              f'Возьми следующее из todo.md и подготовь по нему ПРЕДЛОЖЕНИЕ (plan.md).'}, post)
+            event(f'Владелец: «{title}» — не надо', 'info', desk='designer')
+    for fd in sorted(d for d in glob.glob(os.path.join(IMPROVE, '*')) if os.path.isdir(d)):     # новое предложение / готовое «было / стало» → владельцу
+        slug = os.path.basename(fd); st = imp_stage(fd)
+        if st not in ('plan', 'review'): continue
+        fn = os.path.join(fd, 'plan.md' if st == 'plan' else 'note.md'); key = '%s:%s:%d' % (st, slug, os.path.getmtime(fn))
+        if key in ds['shown'] or (st == 'review' and slug in ds['shown']) or now - os.path.getmtime(fn) < 60: continue   # уже показали / ещё пишет
+        names = ('example.png', 'plan.png') if st == 'plan' else ('before_after.png', 'preview.png')
+        pics = [os.path.join(fd, n) for n in names if os.path.exists(os.path.join(fd, n))] or sorted(glob.glob(os.path.join(fd, '*.png')))
+        title = title_of(fd, slug); url = '/file?p=' + os.path.relpath(pics[0], V) if pics else ''
         if url and UPLOAD:
             try: UPLOAD(url)
             except Exception as e: print('upload:', e, flush=True)
-        post({'desk': 'designer', 'role': 'bot', 'media': url,
-              'text': f'🧰 Улучшение готово: {title}\n\nПосмотри «было / стало» и прими во вкладке «Мастерская». Папка: {rel}'})
-        notify(f'🧰 3D-дизайнер: «{title}» — посмотри «было / стало» во вкладке «Мастерская» и прими.', pics[0] if pics else None)
-        event(f'3D-дизайнер: улучшение «{title}» ждёт твой OK', 'ask', desk='designer')
-        ds['shown'].append(slug); ds['shown_t'] = now; json.dump(ds, open(DSTATE, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        what = ('💡 Предложение: {t}\n\nЧто за ошибка, откуда берётся и что сделать — во вкладке «Мастерская»: «👍 Делай», «✎ Поправить» или «Не надо».' if st == 'plan'
+                else '🧰 Улучшение готово: {t}\n\nПосмотри «было / стало» и прими во вкладке «Мастерская».').format(t=title)
+        post({'desk': 'designer', 'role': 'bot', 'media': url, 'text': what})
+        notify(what.split('\n')[0] + ' — открой вкладку «Мастерская».', pics[0] if pics else None)
+        event(f'3D-дизайнер: {"предложение" if st == "plan" else "улучшение"} «{title}» ждёт тебя', 'ask', desk='designer')
+        ds['shown'].append(key); ds['shown_t'] = now; save()
         return
+    pending = any(imp_stage(d) in ('plan', 'work', 'review') for d in glob.glob(os.path.join(IMPROVE, '*')) if os.path.isdir(d))
     new = []
     for rv in sorted(glob.glob(os.path.join(DRAFTS, '*', 'review*.md'))):
         try: lines = open(rv, encoding='utf-8').read().splitlines()
@@ -227,13 +254,12 @@ def designer(post):
             ln = ln.strip()
             if ln.startswith('Повторяется') and ln[:200] not in ds['seen'] and ln not in (x[1] for x in new): new.append((os.path.basename(os.path.dirname(rv)), ln))
     if (new and idle('designer') and not busy('designer') and now - ds.get('last', 0) > 1800
-            and not (now - ds.get('shown_t', 0) < 12 * 3600 and any(x not in ds['accepted'] for x in ds['shown'][-1:]))):   # ждёт «Принять» (не ответил — через 12 ч)
-        ds['seen'] += [ln[:200] for _, ln in new]; ds['last'] = now
-        json.dump(ds, open(DSTATE, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            and not (pending and now - ds.get('shown_t', 0) < 12 * 3600)):    # ждёт твоего ответа в Мастерской (не ответил — через 12 ч)
+        ds['seen'] += [ln[:200] for _, ln in new]; ds['last'] = now; save()
         task = ('Ревьюер снова и снова находит одни и те же ошибки:\n' + '\n'.join(f'- {ln} ({f})' for f, ln in new[:30]) +
-                '\n\nСгруппируй их и выбери самую частую / заметную зрителю. Почини её причину в общих инструментах (не в кадрах ролика) и покажи одно улучшение '
-                '(папка _shared/_improve/…: before_after.png + note.md). Остальное запиши списком в _shared/_improve/todo.md — возьмёшь после того, как владелец примет.')
-        post({'desk': 'designer', 'role': 'bot', 'text': f'🔁 Ревьюер нашёл {len(new)} повторяющихся ошибок — разбираю, чтобы их не было в следующих роликах.'})
+                '\n\nСгруппируй их (с тем, что уже в _shared/_improve/todo.md) и выбери самую частую / заметную зрителю. Пока НИЧЕГО не меняй — подготовь ПРЕДЛОЖЕНИЕ '
+                '(папка _shared/_improve/<дата>_<имя>/plan.md + example.png). Остальное — списком в todo.md.')
+        post({'desk': 'designer', 'role': 'bot', 'text': f'🔁 Ревьюер нашёл {len(new)} повторяющихся ошибок — готовлю предложение, что с ними сделать.'})
         dispatch({'id': 'ds%d' % (now * 1000), 'desk': 'designer', 'text': task}, post)
         event(f'Ревьюер → 3D-дизайнер: {len(new)} повторяющихся ошибок', 'handoff', desk='reviewer', to='designer')
 
@@ -713,11 +739,12 @@ def render_cmd(m, post):
     """кнопки сайта про рендер (без Claude): «Ок → черновик / сразу финал» под кадрами, «Ок → финал» под черновиком, машины, убрать из очереди."""
     rq = m['rq']; desk = m.get('desk') or 'studio'
     try:
-        if rq.get('imp'):                                               # Мастерская: принять улучшение → метка .ok; designer() отдаст ему «допиши правило»
-            fd = os.path.join(IMPROVE, os.path.basename(rq['imp']))
-            if not os.path.isfile(os.path.join(fd, 'note.md')): raise ValueError('нет улучшения ' + rq['imp'])
-            open(os.path.join(fd, '.ok'), 'w').close(); desk = 'designer'
-            text = '✅ Принял улучшение — 3D-дизайнер допишет правило в _docs, чтобы им пользовались.'
+        if rq.get('imp'):                                               # Мастерская: кнопка → метка в папке улучшения; designer() отдаст ему следующий шаг
+            fd = os.path.join(IMPROVE, os.path.basename(rq['imp'])); act = rq.get('act') if rq.get('act') in ('go', 'no') else 'ok'
+            if not os.path.isdir(fd): raise ValueError('нет улучшения ' + rq['imp'])
+            open(os.path.join(fd, '.' + act), 'w').close(); desk = 'designer'
+            text = {'ok': '✅ Принял улучшение — 3D-дизайнер допишет правило в _docs, чтобы им пользовались.',
+                    'go': '👍 Предложение одобрено — 3D-дизайнер делает.', 'no': '✕ Предложение отклонено — 3D-дизайнер возьмёт следующее.'}[act]
         elif rq.get('pub'):
             d = os.path.join(DRAFTS, os.path.basename(rq['pub']))
             if not os.path.isdir(d): raise ValueError('нет ролика ' + rq['pub'])
