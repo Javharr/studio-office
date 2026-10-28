@@ -17,3 +17,5 @@ logs/
 bg.json
 renders.json
 paused.json
+session_meta.json
+designer_state.json

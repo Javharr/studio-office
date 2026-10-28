@@ -346,26 +346,28 @@
 <div class="statsview" id="statsView" hidden></div>
 <script>
 // ================= the office =================
-// Карта 384×384: холл в центре, вокруг комнаты отделов. Сотрудники — настоящие (Claude Code на Маке), id как в staff.py.
+// Карта 384×384: холл в центре (узкий — Студии нужно место), вокруг комнаты отделов. Сотрудники — настоящие (Claude Code на Маке), id как в staff.py.
 const DEPTS = [
   { id: 'lobby', name: 'Ресепшен', lead: 'secretary', room: [8, 8, 160, 120], label: [88, 22], door: { x: 168, y: 92, side: 'r' },
     agents: [{ id: 'secretary', name: 'Секретарь', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346' }] },
-  { id: 'studio', name: 'Студия', lead: 'studio', room: [240, 8, 136, 240], label: [300, 20], door: { x: 240, y: 198, side: 'l' },
+  { id: 'studio', name: 'Студия', lead: 'studio', room: [216, 8, 160, 288], label: [296, 20], door: { x: 216, y: 198, side: 'l' },
     // три колонки столов; новый сотрудник (id из TEAMS в staff.py) — ещё одна строка здесь, стол и стул нарисуются сами
-    agents: [{ id: 'writer', name: 'Сценарист', seat: [262, 50], hair: '#6b3f22', shirt: '#ff7a45' },
-             { id: 'voice', name: 'Озвучка', seat: [308, 50], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [354, 50], hair: '#d9a066', shirt: '#5b6cf6' },
-             { id: 'animator', name: 'Аниматор', seat: [262, 96], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [308, 96], hair: '#2b2b2b', shirt: '#e0457b' },
-             { id: 'animator3', name: 'Аниматор 3', map: 'Аним. 3', seat: [354, 96], hair: '#9b5a2b', shirt: '#7cb342' },
-             { id: 'editor', name: 'Монтажёр', seat: [262, 142], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [308, 142], hair: '#7a4a2a', shirt: '#d9a521' },
-             { id: 'editor3', name: 'Монтажёр 3', map: 'Монт. 3', seat: [354, 142], hair: '#2b2b2b', shirt: '#4fb38a' },
-             { id: 'reviewer', name: 'Ревьюер', seat: [262, 188], hair: '#3d2b1f', shirt: '#f2c94c' }, { id: 'reviewer2', name: 'Ревьюер 2', map: 'Ревь. 2', seat: [308, 188], hair: '#a0522d', shirt: '#e0b030' },
-             { id: 'reviewer3', name: 'Ревьюер 3', map: 'Ревь. 3', seat: [354, 188], hair: '#1f1f1f', shirt: '#c9a227' }] },
+    agents: [{ id: 'writer', name: 'Сценарист', seat: [246, 52], hair: '#6b3f22', shirt: '#ff7a45' },
+             { id: 'voice', name: 'Озвучка', seat: [296, 52], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [346, 52], hair: '#d9a066', shirt: '#5b6cf6' },
+             { id: 'animator', name: 'Аниматор', seat: [246, 108], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [296, 108], hair: '#2b2b2b', shirt: '#e0457b' },
+             { id: 'animator3', name: 'Аниматор 3', map: 'Аним. 3', seat: [346, 108], hair: '#9b5a2b', shirt: '#7cb342' },
+             { id: 'editor', name: 'Монтажёр', seat: [246, 164], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [296, 164], hair: '#7a4a2a', shirt: '#d9a521' },
+             { id: 'editor3', name: 'Монтажёр 3', map: 'Монт. 3', seat: [346, 164], hair: '#2b2b2b', shirt: '#4fb38a' },
+             { id: 'reviewer', name: 'Ревьюер', seat: [246, 220], hair: '#3d2b1f', shirt: '#f2c94c' }, { id: 'reviewer2', name: 'Ревьюер 2', map: 'Ревь. 2', seat: [296, 220], hair: '#a0522d', shirt: '#e0b030' },
+             { id: 'reviewer3', name: 'Ревьюер 3', map: 'Ревь. 3', seat: [346, 220], hair: '#1f1f1f', shirt: '#c9a227' },
+             { id: 'designer', name: '3D-дизайнер', map: '3D-диз.', seat: [76, 330], hair: '#4a2c1a', shirt: '#ff5a8a' }] },   // сидит в «Мастерской 3D», чат — в Студии
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
     agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' }, { id: 'mail', name: 'Почтальон', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c' },
              { id: 'tutor', name: 'Репетитор', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a' }] },
-  { id: 'work', name: 'Работа', lead: 'work', room: [240, 248, 136, 128], label: [308, 344], door: { x: 240, y: 304, side: 'l' },
-    agents: [{ id: 'qa', name: 'Тестировщик', seat: [274, 292], hair: '#1f1f1f', shirt: '#3b6fd8' }, { id: 'docs', name: 'Писатель', seat: [342, 292], hair: '#8a5a32', shirt: '#9aa3b8' }] },
-  { id: 'kitchen', name: 'Кухня', room: [8, 248, 136, 128], label: [76, 284], door: { x: 144, y: 304, side: 'r' }, agents: [] },
+  { id: 'work', name: 'Работа', lead: 'work', room: [216, 296, 160, 80], label: [252, 306], door: { x: 216, y: 338, side: 'l' },
+    agents: [{ id: 'qa', name: 'Тестировщик', seat: [262, 350], hair: '#1f1f1f', shirt: '#3b6fd8' }, { id: 'docs', name: 'Писатель', seat: [330, 350], hair: '#8a5a32', shirt: '#9aa3b8' }] },
+  { id: 'kitchen', name: 'Мастерская 3D', room: [8, 248, 136, 128], label: [76, 284], door: { x: 144, y: 304, side: 'r' },   // 3D-дизайнер студии (улучшает инструменты и библиотеку)
+    agents: [] },
 ];
 const LEADNAME = { studio: 'Студия', work: 'Работа' };                     // координаторы без места на карте
 const THREADS = [
@@ -375,10 +377,11 @@ const THREADS = [
   { id: 'work', title: 'Работа', quick: ['Составь тест-кейсы для ', 'Оформи протокол тестирования', 'Чек-лист для '] },
 ];
 const AG = {}; DEPTS.forEach(d => d.agents.forEach(a => { AG[a.id] = a; a.dept = d; a.st = 'idle'; a.think = ''; }));
+AG.designer.dept = DEPTS.find(d => d.id === 'kitchen');   // ходит через дверь Мастерской (чат — в Студии)
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
-let view = 'office', thread = LS.get('office_thread', 'studio'), to = 'all', S = null, CLOUD = false, MS = [], seen = LS.get('office_seen2', {});
+let view = 'office', thread = THREADS.some(t => t.id === LS.get('office_thread', 'studio')) ? LS.get('office_thread', 'studio') : 'studio', to = 'all', S = null, CLOUD = false, MS = [], seen = LS.get('office_seen2', {});
 
 // ================= the map: pixel art drawn once into a buffer =================
 const S2 = 2, cv = document.getElementById('cv'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -405,7 +408,7 @@ function pic(x, y, w, h, c) { r(b, x, y, w, h, '#c9a24a'); r(b, x + 1.5, y + 1.5
 function sofa(x, y, w, h, c, d) { shadow(x, y, w, h); r(b, x, y, w, h, d); r(b, x + 3, y + 3, w - 6, h - 6, c); }
 function lamp(x, y) { b.globalAlpha = .18; r(b, x - 8, y - 8, 16, 16, '#ffe9a6'); b.globalAlpha = 1; r(b, x - 2, y - 2, 4, 4, '#ffd76a'); }
 // рендер-ферма: Mac, ПК, ноутбук — по две стойки на машину, внизу Студии
-const DEVICES = [{ id: 'mac', name: 'Mac', x: 258, y: 216 }, { id: 'win', name: 'ПК', x: 304, y: 216 }, { id: 'lap', name: 'Ноутбук', x: 350, y: 216 }];
+const DEVICES = [{ id: 'mac', name: 'Mac', x: 246, y: 256 }, { id: 'win', name: 'ПК', x: 296, y: 256 }, { id: 'lap', name: 'Ноутбук', x: 346, y: 256 }];
 function rack(x, y) { shadow(x, y, 14, 30); r(b, x, y, 14, 30, '#202432'); for (let i = 0; i < 5; i++) r(b, x + 2, y + 3 + i * 5.5, 10, 3, '#2d3345'); }
 function cooler(x, y) { r(b, x, y, 8, 10, '#dfe6ee'); r(b, x + 1, y - 6, 6, 7, '#7cc7ff'); }
 function walls() {
@@ -418,19 +421,19 @@ function walls() {
   wall(142, 128, 3, 52); wall(142, 196, 3, 52);        // учёба | холл (дверь 180–196)
   wall(8, 246, 137, 3);                                // учёба / кухня
   wall(142, 248, 3, 48); wall(142, 312, 3, 64);        // кухня | холл (дверь 296–312)
-  wall(238, 8, 3, 182); wall(238, 206, 3, 42);         // студия | холл (дверь 190–206)
-  wall(240, 246, 136, 3);                              // студия / работа
-  wall(238, 248, 3, 48); wall(238, 312, 3, 64);        // работа | холл (дверь 296–312)
-  [[166, 84, 'r'], [142, 180, 'r'], [142, 296, 'r'], [238, 190, 'l'], [238, 296, 'l']].forEach(([x, y, s]) => { r(b, x + (s === 'r' ? 3 : -13), y, 13, 2.5, '#9b6a3e'); });
+  wall(214, 8, 3, 182); wall(214, 206, 3, 90);         // студия | холл (дверь 190–206)
+  wall(216, 294, 160, 3);                              // студия / работа
+  wall(214, 296, 3, 34); wall(214, 346, 3, 30);        // работа | холл (дверь 330–346)
+  [[166, 84, 'r'], [142, 180, 'r'], [142, 296, 'r'], [214, 190, 'l'], [214, 330, 'l']].forEach(([x, y, s]) => { r(b, x + (s === 'r' ? 3 : -13), y, 13, 2.5, '#9b6a3e'); });
 }
 function drawBuffer() {
   r(b, 0, 0, 384, 384, '#23263a');
-  marble(144, 8, 96, 368);
+  marble(144, 8, 72, 368);
   wood(8, 8, 160, 120, '#6e4a33', '#5a3b28', '#7d5640');      // ресепшен
-  tiles(240, 8, 136, 240);                                     // студия
+  tiles(216, 8, 160, 288);                                     // студия
   wood(8, 128, 136, 120, '#b98455', '#9d6d43', '#c99666');     // учёба
   wood(8, 248, 136, 128, '#c48e5a', '#a77446', '#d39d6a');     // кухня
-  wood(240, 248, 136, 128, '#b3814f', '#946640', '#c49262');   // работа
+  wood(216, 296, 160, 80, '#b3814f', '#946640', '#c49262');    // работа
   // ресепшен: большой стол на ковре, кресла, картины, шкаф
   rug(22, 30, 132, 88, '#2b3a5c', '#3b5079', '#c9a24a');
   pic(30, 10, 22, 12, '#e98b4f'); pic(60, 10, 40, 14, '#3a2f5a'); r(b, 64, 18, 32, 4, '#f2a65a'); pic(108, 10, 22, 12, '#5aa0c8');
@@ -441,29 +444,27 @@ function drawBuffer() {
   // студия: три ряда столов с мониторами, экран на стене, серверные стойки
   DEPTS.find(d => d.id === 'studio').agents.forEach(({ seat: [sx, sy] }) => { const x = sx - 17, y = sy - 22;
     desk(x, y, 34, 14); monitor(x + 2, y + 1, 1); monitor(x + 21, y + 2); keyboard(x + 11, y + 10); chair(sx, sy + 6); });
-  r(b, 250, 12, 60, 14, '#1d2030'); r(b, 252, 14, 56, 10, '#244a6b'); for (let i = 0; i < 6; i++) r(b, 255 + i * 9, 18, 6, 2, '#5ee38f');
+  r(b, 226, 12, 60, 14, '#1d2030'); r(b, 228, 14, 56, 10, '#244a6b'); for (let i = 0; i < 6; i++) r(b, 231 + i * 9, 18, 6, 2, '#5ee38f');
   DEVICES.forEach(dv => { rack(dv.x - 7, dv.y); rack(dv.x - 7 + 15, dv.y); }); plant(366, 20);
-  r(b, 314, 12, 22, 10, '#3a3f55'); r(b, 316, 14, 18, 6, '#ffcf4a');
+  r(b, 320, 12, 22, 10, '#3a3f55'); r(b, 322, 14, 18, 6, '#ffcf4a'); plant(226, 284); plant(366, 284);
   // учёба: книжные полки, стол для занятий, ковёр, кресло
   shelf(14, 132, 58); shelf(80, 132, 40); rug(26, 170, 96, 60, '#5b7fa6', '#7096c0', '#f2d27a');
   desk(36, 182, 76, 12); [[50, 200], [96, 200]].forEach(([x, y]) => chair(x, y + 6, '#3d5a7a'));
   sofa(104, 142, 26, 20, '#2f4f7a', '#233b5c'); plant(16, 236); plant(130, 236); lamp(30, 176);
-  // кухня: стойка с кофемашиной, холодильник, стол, диван, кулер
+  // кухня / Мастерская 3D: стойка с кофемашиной, холодильник, стол, диван, кулер
   r(b, 12, 252, 96, 14, '#d9d4c8'); r(b, 12, 264, 96, 3, '#a59e8e'); r(b, 22, 254, 10, 8, '#2a2a33'); r(b, 24, 256, 6, 3, '#ff6b57');
   r(b, 52, 254, 16, 9, '#9fb3c8'); r(b, 82, 254, 8, 8, '#f6f6f6'); r(b, 114, 252, 24, 30, '#e8ecf0'); r(b, 114, 268, 24, 1, '#b8c0c8');
-  desk(40, 304, 56, 22); [[46, 298], [62, 298], [78, 298], [46, 328], [62, 328], [78, 328]].forEach(([x, y]) => r(b, x, y, 8, 5, '#3b2f2a'));
+  r(b, 100, 304, 30, 18, '#3a3f55'); r(b, 102, 306, 26, 12, '#7fd1ff'); r(b, 108, 309, 10, 6, '#ff5a8a');   // 3D-мастерская: стенд с моделью
   sofa(18, 352, 64, 18, '#6a8f6f', '#4f6f54'); cooler(122, 352); plant(132, 296); plant(16, 290);
-  // работа: два стола, доска, круглый стол переговоров
-  r(b, 262, 252, 76, 10, '#f4f4f4'); r(b, 266, 255, 30, 1, '#5aa0c8'); r(b, 266, 258, 20, 1, '#e98b4f'); r(b, 300, 254, 30, 5, '#cfd5e3');
-  [[256, 268], [324, 268]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 12, y + 1, 1); keyboard(x + 13, y + 10); });
-  [[274, 292], [342, 292]].forEach(([x, y]) => chair(x, y + 6));
-  const cx = 308, cy = 346; for (let a = 0; a < 6; a++) { const t = a / 6 * Math.PI * 2; chair(cx + Math.cos(t) * 23, cy + Math.sin(t) * 22, '#262a36'); }
-  b.fillStyle = '#1f2a44'; b.beginPath(); b.arc(cx * S2, cy * S2, 16 * S2, 0, 7); b.fill(); b.fillStyle = '#2d3b5e'; b.beginPath(); b.arc(cx * S2, cy * S2, 13 * S2, 0, 7); b.fill();
-  plant(366, 366, 1); plant(250, 366); plant(366, 318);
+  // работа: два стола, доска
+  r(b, 300, 300, 66, 9, '#f4f4f4'); r(b, 304, 302, 26, 1, '#5aa0c8'); r(b, 304, 305, 18, 1, '#e98b4f'); r(b, 336, 301, 26, 5, '#cfd5e3');
+  [[243, 326], [311, 326]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 12, y + 1, 1); keyboard(x + 13, y + 10); });
+  [[262, 350], [330, 350]].forEach(([x, y]) => chair(x, y + 6));
+  plant(366, 366, 1); plant(226, 366);
   // холл: лифт, скамейки, растения у дверей
   r(b, 176, 8, 32, 6, '#7a7f8c'); r(b, 180, 10, 11, 3, '#b8bcc6'); r(b, 193, 10, 11, 3, '#b8bcc6');
-  plant(156, 120); plant(228, 140); plant(156, 236); plant(228, 270); plant(158, 362); plant(226, 362);
-  r(b, 150, 318, 8, 32, '#6b6f7a'); r(b, 226, 92, 8, 32, '#6b6f7a'); cooler(222, 250);
+  plant(156, 120); plant(206, 140); plant(156, 236); plant(206, 270); plant(158, 362); plant(206, 362);
+  r(b, 150, 318, 8, 32, '#6b6f7a'); r(b, 204, 92, 8, 32, '#6b6f7a'); cooler(200, 250);
   walls();
 }
 
@@ -654,10 +655,10 @@ function msgHTML(m) {
   if (m.ask && m.ask.options) return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${md(m.text)}<span class="tm">${tm(m.t)}</span>
       ${m.ask.state === 'open' ? mach() + `<div class="acts">${m.ask.options.map((o, i) => `<button type="button" class="${i ? '' : 'p'}" data-ans="${m.id}" data-choice="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
                                : `<div style="font-size:12px;color:var(--faint);margin-top:4px">→ ${esc(m.ask.choice || '')}</div>`}</div></div>`;
-  const ask = m.ask ? (m.ask.state === 'open' ? `<div class="acts"><button type="button" class="p" data-ans="${m.id}" data-yes="1">Да, начинай</button><button type="button" data-ans="${m.id}">Позже</button></div>`
+  const ask = m.ask ? (m.ask.state === 'open' ? `<div class="acts"><button type="button" class="p" data-ans="${m.id}" data-yes="1">${esc((m.ask.labels || [])[0] || 'Да, начинай')}</button><button type="button" data-ans="${m.id}">${esc((m.ask.labels || [])[1] || 'Позже')}</button></div>`
                                                : `<div style="font-size:12px;color:var(--faint);margin-top:4px">${m.ask.state === 'yes' ? '→ начал' : m.ask.state === 'no' ? '→ отложено' : ''}</div>`) : '';
   if (m.final && m.text === '✅ Готово.') return `<div class="sys">${esc(deskName(m.desk))}: готово</div>`;
-  return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${fold(m, md(m.text), m.ask ? 260 : 700)}<span class="tm">${tm(m.t)}</span>${ask}</div></div>`;
+  return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${fold(m, md(m.text), m.ask ? 260 : 700)}${media}<span class="tm">${tm(m.t)}</span>${ask}</div></div>`;
 }
 let lastSig = '';
 async function loadChat(force) {
@@ -699,8 +700,9 @@ const QUICK = {                                                       // быс�
   writer: ['Дай 3 идеи для ролика', 'Напиши сценарий: ', 'Ок, сценарий одобряю'], voice: ['Как дела с голосами?', 'Сколько реплик осталось?'],
   animator: ['Сколько осталось?', 'Что сейчас делаешь?', 'Покажи кадры-превью'], editor: ['Как сборка?', 'Покажи коллаж', 'Что осталось?'],
   reviewer: ['Что нашёл?', 'Проверь кадры ещё раз', 'Какие ошибки повторяются?'],
+  designer: ['Что улучшаешь сейчас?', 'Сделай новую локацию: ', 'Найди и добавь в библиотеку: ', 'Что в списке улучшений?'],
 };
-const quickOf = id => QUICK[Object.keys(TEAM).concat('writer', 'editor', 'reviewer').find(r => id === r || (TEAM[r] || []).includes(id) || id.startsWith(r))] || null;
+const quickOf = id => QUICK[Object.keys(TEAM).concat('writer', 'editor', 'reviewer', 'designer').find(r => id === r || (TEAM[r] || []).includes(id) || id.startsWith(r))] || null;
 function chips() {
   const d = DEPTS.find(x => x.id === thread), t = THREADS.find(x => x.id === thread);
   document.getElementById('thead').innerHTML = `<div><b>${t.title}</b><small>${d.agents.map(a => a.name).join(', ')}</small></div>`;
@@ -729,7 +731,7 @@ function strip() {
     return `<button class="th ${thread === t.id ? 'on' : ''}" data-th="${t.id}"><img src="${img}" alt=""><span>${t.title}</span>${badge ? `<i class="badge">${badge}</i>` : ''}</button>`; }).join('');
   document.querySelectorAll('[data-th]').forEach(b => b.onclick = () => openThread(b.dataset.th));
 }
-function openThread(id, person) { thread = id; to = person || 'all'; LS.set('office_thread', id); lastSig = ''; chips(); strip(); people(); loadChat(true);
+function openThread(id, person) { if (!THREADS.some(t => t.id === id)) id = 'studio'; thread = id; to = person || 'all'; LS.set('office_thread', id); lastSig = ''; chips(); strip(); people(); loadChat(true);
   if (view === 'map') setView('office'); }                          // на телефоне тап по карте открывает чат
 async function send(text, desk, extra) {
   text = text.trim(); if (!text || !CLOUD) return;

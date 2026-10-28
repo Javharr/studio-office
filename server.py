@@ -316,6 +316,7 @@ class H(BaseHTTPRequestHandler):
                     m['ask'] = {'task': str(d['ask'])[:2000], 'from': d.get('from', ''), 'film': d.get('film', ''), 'state': 'open'}
                     if d.get('options'): m['ask']['options'] = [str(o)[:60] for o in d['options']][:8]; m['ask']['render'] = str(d.get('render', ''))[:30]
                     if d.get('review') in ('preview', 'draft'): m['ask']['review'] = d['review']
+                    if d.get('yes_label'): m['ask']['labels'] = [str(d['yes_label'])[:40], str(d.get('no_label') or 'Позже')[:40]]   # свои подписи кнопок (у 3D-дизайнера — «Принять»)
                     for o in MSGS:                                         # тот же ролик уже ждёт ответа у этого стола — заменяем вопрос
                         if o['desk'] == m['desk'] and o.get('ask', {}).get('state') == 'open' and o['ask'].get('film') == m['ask']['film']:
                             o['ask']['state'] = 'replaced'
