@@ -238,6 +238,15 @@
   .stag { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
   .stag.plan { background: rgba(255, 207, 74, .16); color: #e8b43a; } .stag.rev { background: rgba(240, 106, 53, .16); color: var(--studio); }
   .stag.work { background: rgba(74, 108, 247, .16); color: #7d93ff; } .stag.ok { background: rgba(29, 158, 100, .16); color: #45c98b; }
+  .asks, .plans { display: flex; flex-direction: column; gap: 8px; max-width: 900px; }
+  .ask-i { display: flex; gap: 10px; align-items: baseline; background: var(--card, rgba(255,255,255,.04)); border-radius: 12px; padding: 10px 14px; }
+  .ask-i .ask-t { flex: 1; line-height: 1.4; } .ask-i small, .plan-i small { color: var(--dim); white-space: nowrap; }
+  .plan-sec { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 10px 0 2px; }
+  .plan-i { display: flex; gap: 12px; background: var(--card, rgba(255,255,255,.04)); border-radius: 12px; padding: 10px 14px; }
+  .plan-i > b { min-width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.08); display: grid; place-items: center; font-size: 12px; }
+  .plan-i > div { flex: 1; min-width: 0; } .plan-t { font-weight: 600; line-height: 1.35; } .plan-i small { display: block; white-space: normal; margin-top: 2px; }
+  .plan-i details summary { cursor: pointer; color: var(--dim); font-size: 13px; margin-top: 4px; } .plan-i .note { font-size: 13.5px; margin-top: 6px; }
+  @media (max-width: 600px) { .ask-i { flex-wrap: wrap; } .ask-i .ask-t { flex-basis: 100%; order: 3; } }
   .shopintro { color: var(--dim); margin: -6px 0 14px; font-size: 14px; max-width: 760px; }
   #shopView .fixbox textarea { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 14px var(--sans); resize: vertical; }
   #shopView .note pre, #shopView .note code { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -925,7 +934,7 @@ function shopHTML() {
   const im = (S && S.improve) || {}, items = (im.items || []).map(i => ({ ...i, stage: SHOPOK[i.id] && SHOPOK[i.id].from === i.stage ? SHOPOK[i.id].to : i.stage }));
   const plans = items.filter(i => i.stage === 'plan'), work = items.filter(i => i.stage === 'work'), rev = items.filter(i => i.stage === 'review'), done = items.filter(i => i.stage === 'ok');
   const dk = (S && S.desks && S.desks.designer) || {}, body = t => md(t.split('\n').slice(1).join('\n')), when = t => new Date(t * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  const fix = (i, what) => SHOPFIX === i.id ? `<div class="fixbox"><textarea data-shopt="${esc(i.id)}" rows="3" placeholder="Что поправить в ${what} «${esc(i.title)}»?"></textarea><div class="acts"><button type="button" class="p" data-shopsend="${esc(i.id)}" data-what="${what}" data-t="${esc(i.title)}">Отправить дизайнеру</button><button type="button" data-shopfix="">Отмена</button></div></div>` : '';
+  const fix = (i, what) => SHOPFIX === i.id ? `<div class="fixbox"><textarea data-shopt="${esc(i.id)}" rows="3" placeholder="Что поправить в ${what} «${esc(i.title)}»?"></textarea><div class="acts"><button type="button" class="p" data-shopsend="${esc(i.id)}" data-from="${i.stage}" data-what="${what}" data-t="${esc(i.title)}">Отправить дизайнеру</button><button type="button" data-shopfix="">Отмена</button></div></div>` : '';
   const img = i => i.img ? `<a href="${i.img}" target="_blank" rel="noopener"><img class="sheet" src="${i.img}" alt="" loading="lazy"></a>` : '';
   const head = (i, tag) => `<div class="shoph"><span class="stag ${tag[0]}">${tag[1]}</span><h4>${esc(i.title)}</h4></div><small>${when(i.t)}</small>`;
   const planCard = i => `<article class="fc shop" data-i="${esc(i.id)}">${head(i, ['plan', '💡 Предложение'])}${img(i)}<div class="note">${body(i.note)}</div>
@@ -938,10 +947,40 @@ function shopHTML() {
     <p class="shopintro">Дизайнер разбирает ошибки, которые Ревьюер находит снова и снова, и пополняет библиотеку. Сначала он присылает <b>предложение</b> — что за ошибка, откуда она и что сделать; ты жмёшь «Делай». Потом присылает <b>«было / стало»</b> — ты жмёшь «Принять», и это становится правилом для всех следующих роликов.</p>
     <section class="fsec"><h3>Ждёт тебя ${you ? `<em>${you}</em>` : ''}</h3>${you ? `<div class="fcol">${plans.map(planCard).join('')}${rev.map(revCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
     ${work.length ? `<section class="fsec"><h3>Делает</h3><div class="fcol">${work.map(i => `<article class="fc shop">${head(i, ['work', '🔧 В работе'])}<details><summary>Что ты одобрил</summary><div class="note">${body(i.note)}</div></details></article>`).join('')}</div></section>` : ''}
-    ${im.todo ? `<section class="fsec"><details class="arch"><summary><h3>В планах у дизайнера</h3></summary><div class="note">${md(im.todo)}</div></details></section>` : ''}
+    ${asksHTML(im.asks || [])}
+    ${todoHTML(im.todo || '')}
     ${done.length ? `<section class="fsec"><h3>Принято <em>${done.length}</em></h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}
     <section class="fsec"><h3>Попросить дизайнера</h3><div class="fixbox"><textarea data-shopt="" rows="2" placeholder="Например: сделай новую локацию — школьный класс; найди и добавь в библиотеку велосипед"></textarea>
       <div class="acts"><button type="button" class="p" data-shopsend="" data-t="">Отправить 3D-дизайнеру</button></div></div></section>`;
+}
+function asksHTML(asks) {                                              // твои просьбы дизайнеру — со статусом
+  if (!asks.length) return '';
+  const ST = { queue: ['plan', '⏳ в очереди'], work: ['work', '🔧 делает'], done: ['ok', '✓ сделал'] }, day = 3 * 86400, now = Date.now() / 1000;
+  const txt = a => { const m = a.text.match(/^Поправь (?:предложение|улучшение) «(.+?)» \([^)]*\): ([\s\S]*)$/); return m ? `<i>Правка «${esc(m[1])}»:</i> ${esc(m[2].replace(/\s*\n+\s*/g, ' ').trim())}` : esc(a.text.replace(/\s*\n+\s*/g, ' ').trim()); };
+  const row = a => { const st = ST[a.state] || ST.queue; return `<div class="ask-i"><span class="stag ${st[0]}">${st[1]}</span><div class="ask-t">${txt(a)}</div><small>${new Date(a.t * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></div>`; };
+  const list = [...asks].reverse(), act = list.filter(a => a.state !== 'done' || now - (a.t_done || a.t) < day), old = list.filter(a => !act.includes(a));
+  const nq = list.filter(a => a.state !== 'done').length;
+  return `<section class="fsec"><h3>Твои просьбы ${nq ? `<em>${nq}</em>` : ''}</h3><div class="asks">${act.map(row).join('') || '<div class="empty">Всё, что ты просил, сделано ✓</div>'}</div>
+    ${old.length ? `<details class="arch"><summary>Раньше — ${old.length}</summary><div class="asks">${old.map(row).join('')}</div></details>` : ''}</section>`;
+}
+function todoHTML(t) {                                                 // todo.md дизайнера → понятный список (подробности свёрнуты)
+  const out = []; let sec = '', cur = null;
+  for (const ln of t.split('\n')) {
+    let m;
+    if ((m = ln.match(/^##\s+(.*)/))) { sec = m[1].replace(/\s*\(.*\)\s*$/, ''); cur = null; continue; }
+    if ((m = ln.match(/^\s*(\d+)\.\s+\*\*(.+?)\*\*\s*(.*)$/))) { cur = { n: m[1], title: m[2], sec, rest: [m[3]] }; out.push(cur); continue; }
+    if (cur && ln.trim()) cur.rest.push(ln.trim());
+  }
+  if (!out.length) return '';
+  let html = '', last = null;
+  for (const i of out) {
+    if (i.sec !== last) { if (i.sec) html += `<div class="plan-sec">${esc(i.sec)}</div>`; last = i.sec; }
+    const det = i.rest.join(' ').replace(/^[—–-]\s*/, '').trim(), wk = /В РАБОТЕ/.test(det);
+    const why = (det.match(/^\(([^)]{1,80})\)/) || [])[1];
+    html += `<div class="plan-i"><b>${esc(i.n)}</b><div><div class="plan-t">${esc(i.title.replace(/[`*]/g, ''))} ${wk ? '<span class="stag work">🔧 сейчас</span>' : ''}</div>
+      ${why ? `<small>встречалось: ${esc(why)}</small>` : ''}${det ? `<details><summary>подробнее</summary><div class="note">${md(det)}</div></details>` : ''}</div></div>`;
+  }
+  return `<section class="fsec"><h3>В планах у дизайнера <em>${out.length}</em></h3><p class="shopintro">Ошибки, которые Ревьюер находит снова и снова. Дизайнер берёт по одной: сначала присылает предложение тебе на «Делай».</p><div class="plans">${html}</div></section>`;
 }
 function renderShop() {
   const v = document.getElementById('shopView'), ae = document.activeElement;
@@ -957,6 +996,7 @@ function renderShop() {
   q('[data-shopfix]', b => { SHOPFIX = b.dataset.shopfix; lastShop = ''; renderShop(); const t = v.querySelector('textarea[data-shopt="' + SHOPFIX + '"]'); if (t) t.focus(); });
   q('[data-shopsend]', async b => { const id = b.dataset.shopsend, t = v.querySelector('textarea[data-shopt="' + id + '"]'), txt = (t && t.value.trim()) || ''; if (!txt) return;
     b.disabled = true; await post('/api/chat', { desk: 'designer', text: id ? `Поправь ${b.dataset.what === 'предложении' ? 'предложение' : 'улучшение'} «${b.dataset.t}» (_shared/_improve/${id}): ${txt}` : txt });
+    if (id) SHOPOK[id] = { from: b.dataset.from, to: 'work' };
     t.value = ''; SHOPFIX = ''; lastShop = ''; t.blur(); renderShop(); b.textContent = '✓ Отправлено'; });
 }
 function renderFilms() {

@@ -498,8 +498,10 @@ def improves():
     """Мастерская 3D-дизайнера: _shared/_improve/<папка>/ — plan.md (+ example.png) → .go → note.md (+ before_after.png) → .ok (или .no); список на потом."""
     base = os.path.join(V, '_shared', '_improve'); out = []
     def imp_stage(fd):                                                  # как worker.imp_stage
-        f = lambda n: os.path.exists(os.path.join(fd, n))
-        return 'ok' if f('.ok') else 'no' if f('.no') else 'review' if f('note.md') else 'work' if f('.go') else 'plan' if f('plan.md') else ''
+        f = lambda n: os.path.exists(os.path.join(fd, n)); t = lambda n: os.path.getmtime(os.path.join(fd, n)) if f(n) else 0
+        if f('.ok') or f('.no'): return 'ok' if f('.ok') else 'no'
+        if f('.fix') and t('.fix') > max(t('note.md'), t('plan.md')): return 'work'
+        return 'review' if f('note.md') else 'work' if f('.go') else 'plan' if f('plan.md') else ''
     for fd in sorted([d for d in glob.glob(os.path.join(base, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)[:40]:
         slug = os.path.basename(fd); st = imp_stage(fd)
         if not st: continue
@@ -516,7 +518,9 @@ def improves():
                     'ok': os.path.getmtime(ok) if os.path.exists(ok) else 0, 'path': os.path.relpath(fd, V)})
     try: todo = open(os.path.join(base, 'todo.md'), encoding='utf-8').read()[:8000]
     except OSError: todo = ''
-    return {'items': out, 'todo': todo}
+    try: asks = json.load(open(os.path.join(base, 'requests.json'), encoding='utf-8'))[-30:]
+    except (OSError, ValueError): asks = []
+    return {'items': out, 'todo': todo, 'asks': asks}
 
 
 def snapshot():

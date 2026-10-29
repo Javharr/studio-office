@@ -186,8 +186,11 @@ DSTATE = os.path.join(HERE, 'designer_state.json'); IMPROVE = os.path.join(V, '_
 
 def imp_stage(fd):
     """улучшение 3D-дизайнера: plan (предложение ждёт «Делай») → work (делает) → review («было / стало» ждёт «Принять») → ok; no — «Не надо»."""
-    f = lambda n: os.path.exists(os.path.join(fd, n))
-    return 'ok' if f('.ok') else 'no' if f('.no') else 'review' if f('note.md') else 'work' if f('.go') else 'plan' if f('plan.md') else ''
+    f = lambda n: os.path.exists(os.path.join(fd, n)); t = lambda n: os.path.getmtime(os.path.join(fd, n)) if f(n) else 0
+    if f('.ok'): return 'ok'
+    if f('.no'): return 'no'
+    if f('.fix') and t('.fix') > max(t('note.md'), t('plan.md')): return 'work'   # «✎ Поправить» — переделывает, пока не перепишет note.md / plan.md
+    return 'review' if f('note.md') else 'work' if f('.go') else 'plan' if f('plan.md') else ''
 
 
 def designer(post):
@@ -628,7 +631,7 @@ def background(e, post):
     """сотрудник ответил, а процесс ждёт фоновую задачу: когда она закончится, он продолжит — это тоже придёт в чат."""
     try: follow(e, alive_fn(e, BG_MAX), post, False)
     except Exception as ex: print(time.strftime('%H:%M:%S'), 'background:', ex, flush=True)
-    finally: bg(drop=e['pid']); PROCS.pop(e['pid'], None)
+    finally: bg(drop=e['pid']); PROCS.pop(e['pid'], None); dreq({'id': e.get('id'), 'desk': e.get('desk'), 'role': 'user'}, 'done')
 
 
 def resume(e, post):
@@ -713,23 +716,41 @@ def run_job(msg, post):
 queues, running = {}, set()                                          # стол → очередь задач; столы, которые сейчас работают
 
 
-def jobs(add=None, drop=None):
+def jobs(add=None, drop=None, start=None):
     with lock:
         j = _load(JOBS, {})
-        if add: j[add['id']] = {'desk': add['desk'], 'text': add['text'][:80]}
+        if add: j[add['id']] = {'desk': add['desk'], 'text': add['text'][:80], 'm': {k: add[k] for k in ('id', 'desk', 'text', 'role', 'film', 'kind') if k in add}}
+        if start and start in j: j[start]['started'] = True
         if drop: j.pop(drop, None)
         json.dump(j, open(JOBS, 'w', encoding='utf-8'), ensure_ascii=False)
         return j
 
 
+DREQ = os.path.join(IMPROVE, 'requests.json')                       # просьбы владельца 3D-дизайнеру (Мастерская → «Твои просьбы»)
+
+
+def dreq(m, state):
+    """queue → work → done для сообщений владельца столу designer."""
+    if m.get('desk') != 'designer' or m.get('role') != 'user': return
+    if state == 'done' and any(x.get('id') == m['id'] and pid_alive(x['pid']) for x in bg().values()): return   # ответил, но ещё доделывает в фоне
+    with lock:
+        r = _load(DREQ, [])
+        it = next((x for x in r if x['id'] == m['id']), None)
+        if not it:
+            if state == 'done': return
+            it = {'id': m['id'], 'text': (m.get('text') or '')[:600], 't': time.time()}; r.append(it)
+        it['state'] = state; it['t_' + state] = time.time()
+        json.dump(r[-60:], open(DREQ, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
 def desk_loop(desk, q, post):
     while True:
-        m = q.get(); running.add(desk)
+        m = q.get(); running.add(desk); dreq(m, 'work'); jobs(start=m['id'])
         try: run_job(m, post)
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'job:', e, flush=True); mark(desk, 'idle')
             post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': '⚠️ Сбой: %s' % e, 'final': True})
-        finally: running.discard(desk); jobs(drop=m['id'])
+        finally: running.discard(desk); jobs(drop=m['id']); dreq(m, 'done')
 
 
 SEEN = []                                                            # id сообщений, уже взятых в работу (облако может прислать повтор)
@@ -773,10 +794,13 @@ def render_cmd(m, post):
 def dispatch(m, post):
     if m['id'] in SEEN or m['id'] in jobs(): return
     SEEN.append(m['id']); del SEEN[:-500]
+    fx = m.get('desk') == 'designer' and re.match(r'Поправь .*?\(_shared/_improve/([\w.-]+)\)', m.get('text') or '')
+    if fx and os.path.isdir(os.path.join(IMPROVE, fx.group(1))): open(os.path.join(IMPROVE, fx.group(1), '.fix'), 'w').close()   # Мастерская: карточка → «переделывает»
     if m.get('rq'): return render_cmd(m, post)                          # рендер — сразу, без Claude
     desk = m.get('desk')
     if desk not in queues:
         queues[desk] = queue.Queue(); threading.Thread(target=desk_loop, args=(desk, queues[desk], post), daemon=True).start()
+    dreq(m, 'queue')
     jobs(add=m)                                                         # запомнить до конца: упадём — скажем «напиши ещё раз»
     if desk in running or not queues[desk].empty():
         post({'id': m['id'], 'desk': desk, 'role': 'tool', 'text': f'⏳ {DESKS[desk][0] if desk in DESKS else desk}: сначала закончу прошлую задачу, эта — следующая.'})
@@ -797,6 +821,8 @@ def recover(post):
         if e and e.get('answered'): jobs(drop=mid); continue            # ответ уже был — дальше ждёт фоновая задача (ниже)
         if e:                                                           # claude продолжал работать — доведём задачу до конца
             threading.Thread(target=resume, args=(e, post), daemon=True).start(); continue
+        if j.get('m') and not j.get('started'):                         # ещё стояла в очереди — просто ставим обратно
+            jobs(drop=mid); dispatch(j['m'], post); continue
         post({'id': mid, 'desk': j['desk'], 'role': 'bot', 'text': '⚠️ Офис на Маке перезапустился посреди этой задачи — напиши ещё раз, если она ещё нужна.', 'final': True})
         mark(j['desk'], 'idle'); jobs(drop=mid)
     for e in live.values():
