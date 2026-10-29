@@ -472,7 +472,10 @@ def alive_fn(e, limit):
     def f():
         if e.get('dead'): return False                                  # PID уже чужой (офис был выключен) — не трогаем, только дочитать
         a = pid_alive(e['pid'])
-        if a and time.time() - e['t0'] > limit:
+        try: quiet = time.time() - os.path.getmtime(e['log'])
+        except OSError: quiet = 1e9
+        # дольше limit — останавливаем, только если лог молчит 30 мин (завис); идёт работа (круги проверки, рендеры) — до 4 ч
+        if a and time.time() - e['t0'] > limit and (quiet > 30 * 60 or time.time() - e['t0'] > 4 * 3600):
             try: os.kill(e['pid'], 9)
             except OSError: pass
         return a
@@ -648,7 +651,7 @@ def finish(e, final, handoffs, renderq, post):
     err = None
     if final and final.get('is_error') and is_limit(str(final.get('result') or '')):   # кончился лимит Claude — продолжим сами после сброса
         pause(e, str(final.get('result') or ''), post); jobs(drop=e['id']); return None
-    if final is None: err = 'работа прервана (таймаут %d мин или сбой)' % (TIMEOUT_LONG.get(desk, TIMEOUT) // 60)
+    if final is None: err = 'работа прервана (завис: 30 мин тишины после %d мин работы, или сбой)' % (TIMEOUT_LONG.get(desk, TIMEOUT) // 60)
     elif final.get('is_error'):
         r = str(final.get('result') or final.get('subtype') or 'ошибка')
         err = 'Claude Code на Маке не вошёл в аккаунт — набери в Терминале: claude, затем /login' if 'login' in r.lower() else r
