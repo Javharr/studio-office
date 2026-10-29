@@ -62,8 +62,13 @@ def set_film(film, **kw):
     json.dump(st, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
+def published(film):
+    return bool(film) and bool(pipeline.status(os.path.join(DRAFTS, os.path.basename(film))).get('published'))
+
+
 def ask(post, d):
     """вопрос владельцу (кнопки на сайте) — запоминаем, чтобы прислать снова, если облако перезапустится."""
+    if published(d.get('film')): return                               # ролик уже на YouTube — спрашивать не о чем
     post(d)
     with lock:
         a = [x for x in _load(ASKS, []) if not (x.get('desk') == d['desk'] and x.get('film') == d.get('film'))]
@@ -79,6 +84,7 @@ def answered(desk, film):
 def repost(post):
     """облако перезапустилось (переписка пустая) — вернуть открытые вопросы (и их картинки/видео)."""
     for d in _load(ASKS, []):
+        if published(d.get('film')): answered(d['desk'], d['film']); continue
         try:
             if d.get('media') and UPLOAD: UPLOAD(d['media'].split('&')[0])
             post(d)
@@ -770,6 +776,9 @@ def render_cmd(m, post):
             d = os.path.join(DRAFTS, os.path.basename(rq['pub']))
             if not os.path.isdir(d): raise ValueError('нет ролика ' + rq['pub'])
             pipeline.save_status(d, published=time.time() if rq.get('on') else 0); t = pipeline.title_of(d)
+            if rq.get('on'):                                               # выпущен — закрыть все его вопросы («начинать?» и т. п.)
+                for a in _load(ASKS, []):
+                    if a.get('film') == os.path.basename(d): answered(a['desk'], a['film']); post({'desk': a['desk'], 'close_ask': a['film']})
             text = f'📺 «{t}» выпущен на YouTube — убрал в архив.' if rq.get('on') else f'↩ «{t}» вернул из архива в «Готово».'
             if rq.get('on'): event(f'«{t}» выпущен на YouTube', 'done', desk=desk)
         elif rq.get('cancel'):
