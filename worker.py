@@ -138,7 +138,7 @@ def _advance(post):
             pipeline.save_status(d, asked=who); event(f'Сценарист → {name(who)}: сценарий «{title}» одобрен', 'handoff', desk='writer', to=who)
             notify(f'📜 Сценарий «{title}» одобрен.\n{name(who)} спрашивает: делать голоса?')
         elif (ps['stage'] == 'озвучка' and st.get('desk') in TEAMS['voice'] and time.time() - st.get('since', 0) > 300
-              and st.get('voice_retry', 0) < 2 and idle(st['desk']) and not busy(st['desk'])
+              and st.get('voice_retry', 0) < 2 and idle(st['desk']) and not busy(st['desk']) and not held(st['desk'])
               and not any(a.get('film') == f for a in _load(ASKS, []))):  # Озвучка закончил, а golosa.wav нет (сбой AI Studio и т. п.) — повторить сам
             who = st['desk']; n = st.get('voice_retry', 0) + 1
             pipeline.save_status(d, voice_retry=n, since=time.time())
@@ -538,6 +538,31 @@ def pause(e, err, post):
 
 
 LIMIT_TOLD = [0]
+HOLD = os.path.join(HERE, 'hold.json')   # столы на паузе по слову владельца (лимит Google у Озвучки): {desk: {until, why, queue}}
+
+
+def held(desk):
+    h = _load(HOLD, {}).get(desk); return bool(h) and h['until'] > time.time()
+
+
+def unhold(post):
+    """пауза кончилась — отложенные задачи стола уходят в работу; ролики, застрявшие на озвучке, повторятся сами."""
+    with lock:
+        h = _load(HOLD, {}); due = {k: v for k, v in h.items() if v['until'] <= time.time()}
+        if not due: return
+        json.dump({k: v for k, v in h.items() if k not in due}, open(HOLD, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    for desk, v in due.items():
+        q = v.get('queue') or []
+        post({'desk': desk, 'role': 'bot', 'text': '▶ Пауза кончилась (%s) — продолжаю%s.' % (v.get('why', ''), ', задач в очереди: %d' % len(q) if q else '')})
+        for f in glob.glob(os.path.join(DRAFTS, '*', 'office.json')):    # «Голоса не готовы» — снова 2 попытки
+            st = pipeline.status(os.path.dirname(f))
+            if st.get('desk') == desk and not any(m.get('film') == os.path.basename(os.path.dirname(f)) for m in q):
+                pipeline.save_status(os.path.dirname(f), voice_retry=0, since=0)
+        for m in q:
+            if m['id'] in SEEN: SEEN.remove(m['id'])
+            dispatch(m, post)
+
+
 
 
 def unpause(post):
@@ -808,6 +833,13 @@ def dispatch(m, post):
     if fx and os.path.isdir(os.path.join(IMPROVE, fx.group(1))): open(os.path.join(IMPROVE, fx.group(1), '.fix'), 'w').close()   # Мастерская: карточка → «переделывает»
     if m.get('rq'): return render_cmd(m, post)                          # рендер — сразу, без Claude
     desk = m.get('desk')
+    if held(desk) and (m.get('kind') or m.get('role') != 'user'):     # стол на паузе: задачи офиса откладываем (твои сообщения в чат — идут)
+        with lock:
+            h = _load(HOLD, {}); h[desk].setdefault('queue', []).append({k: v for k, v in m.items() if k != 'state'})
+            json.dump(h, open(HOLD, 'w', encoding='utf-8'), ensure_ascii=False, indent=1); until = h[desk]['until']
+        post({'id': m['id'], 'desk': desk, 'role': 'bot', 'final': True, 'film': m.get('film', ''),
+              'text': '⏸ %s на паузе до %s (%s) — возьму эту задачу сам после.' % (DESKS[desk][0], time.strftime('%d.%m %H:%M', time.localtime(until)), h[desk].get('why', ''))})
+        return
     if desk not in queues:
         queues[desk] = queue.Queue(); threading.Thread(target=desk_loop, args=(desk, queues[desk], post), daemon=True).start()
     dreq(m, 'queue')
@@ -856,7 +888,7 @@ def loop(get, post):
                     dispatch(m, post)
             if time.time() - last > 30:                                     # файлы могли появиться и без офиса (обычный чат)
                 last = time.time(); advance(post)
-            if time.time() - plast > 60: plast = time.time(); unpause(post)   # лимит Claude сбросился — продолжить прерванное
+            if time.time() - plast > 60: plast = time.time(); unpause(post); unhold(post)   # лимит Claude сбросился — продолжить прерванное
             if time.time() - rlast > 15:                                    # очередь рендера: следить / запускать следующий
                 rlast = time.time()
                 renders.tick({'post': post, 'dispatch': lambda m: dispatch(m, post), 'notify': notify, 'event': event, 'name': name})

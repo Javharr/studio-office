@@ -371,6 +371,10 @@ class H(BaseHTTPRequestHandler):
             asks, last, work, cur = [], {}, {}, {}
             pats = [(f['id'], re.compile(r'\s+'.join(re.escape(w[:max(len(w) - 2, 2)]) + r'\w*' for w in f['title'].lower().split()), re.I))
                     for f in st.get('films') or [] if f.get('title')]
+            COMMON = {'папа', 'мама', 'бабушка', 'бабушки', 'сын', 'кот', 'против', 'перед', 'новым', 'годом', 'сейчас', 'просто', 'когда', 'опять', 'семья'}
+            for f in st.get('films') or []:                                   # и по одному главному слову: «Холодильника» → «Холодильник перед Новым годом»
+                ws = [w for w in re.findall(r'\w+', (f.get('title') or '').lower()) if len(w) >= 5 and w not in COMMON]
+                if ws: w = max(ws, key=len); pats.append((f['id'], re.compile(r'\b' + re.escape(w[:max(len(w) - 2, 4)]) + r'\w*', re.I)))
             def film_in(text):                                            # один сотрудник ведёт несколько роликов — ответ относим к ролику, который назван в тексте первым
                 hits = [(mm.start(), fid) for fid, rx in pats for mm in [rx.search(text[:600])] if mm]
                 return min(hits)[1] if hits else ''
