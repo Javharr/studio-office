@@ -930,6 +930,13 @@ function apply() {
 }
 let lastFilms = '';
 // ================= Мастерская: улучшения 3D-дизайнера (было / стало) — принять или поправить =================
+function shopRetry() {                                             // нажатие могло потеряться (облако перезапускалось) — карточка не сдвинулась за 40 с → шлём ещё раз
+  for (const [id, o] of Object.entries(SHOPOK)) {
+    const it = (((S && S.improve) || {}).items || []).find(i => i.id === id);
+    if (!it || it.stage !== o.from) { if (it) delete SHOPOK[id]; continue; }
+    if (o.body && Date.now() - o.t > 40000 && (o.n = (o.n || 0) + 1) <= 5) { o.t = Date.now(); fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o.body) }).catch(() => {}); }
+  }
+}
 const SHOPOK = {}; let lastShop = '', SHOPFIX = '';                // нажатые кнопки (id → стадия) — показываем сразу, пока Мак не прислал новое состояние
 function shopHTML() {
   const im = (S && S.improve) || {}, items = (im.items || []).map(i => ({ ...i, stage: SHOPOK[i.id] && SHOPOK[i.id].from === i.stage ? SHOPOK[i.id].to : i.stage }));
@@ -995,7 +1002,8 @@ function renderShop() {
   const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const q = (sel, fn) => v.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
   q('[data-shopact]', async b => { const act = b.dataset.shopact; b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
-    await post('/api/render', { imp: b.dataset.id, act, title: b.dataset.t }); SHOPOK[b.dataset.id] = { from: b.dataset.from, to: { ok: 'ok', go: 'work', no: 'no' }[act] };
+    const body = { imp: b.dataset.id, act, title: b.dataset.t }; try { await post('/api/render', body); } catch (e) {}
+    SHOPOK[b.dataset.id] = { from: b.dataset.from, to: { ok: 'ok', go: 'work', no: 'no' }[act], body, t: Date.now() };
     lastShop = ''; renderShop(); setTimeout(load, 1500); });
   q('[data-goto]', b => { const c = v.querySelector('.fc.shop[data-i="' + b.dataset.goto + '"]'); if (!c) return; c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); });
   q('[data-shopfix]', b => { SHOPFIX = b.dataset.shopfix; lastShop = ''; renderShop(); const t = v.querySelector('textarea[data-shopt="' + SHOPFIX + '"]'); if (t) t.focus(); });
@@ -1076,7 +1084,7 @@ function setView(v) { view = v; document.querySelectorAll('[data-view]').forEach
   if (S) { if (v === 'shop') renderShop(); if (v === 'films') renderFilms(); if (v === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); } } }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
 async function load() {
-  try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined; apply(); }
+  try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined; apply(); shopRetry(); }
   catch (e) { const off = document.getElementById('offline'); off.hidden = false; off.textContent = 'Нет связи с сайтом'; }
 }
 cv.addEventListener('click', e => {
