@@ -1087,7 +1087,8 @@ cv.addEventListener('click', e => {
 });
 
 drawBuffer(); people(); chips(); strip(); load().then(() => { chips(); loadChat(true); });
-setInterval(load, 5000); setInterval(() => loadChat(), 3000);
+setInterval(() => { if (!document.hidden) load(); }, 5000); setInterval(() => { if (!document.hidden) loadChat(); }, 3000);   // скрытая вкладка не качает
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadChat(); } });
 requestAnimationFrame(frame);
 </script>
 </body>

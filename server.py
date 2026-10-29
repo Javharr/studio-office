@@ -19,7 +19,7 @@ AGENTS = os.path.join(HERE, 'agents.json')
 PORT = int(os.environ.get('PORT') or os.environ.get('OFFICE_PORT', 8770))
 CLOUD = os.environ.get('OFFICE_MODE') == 'cloud'
 TOKEN = os.environ.get('OFFICE_TOKEN', ''); USER = os.environ.get('OFFICE_USER', ''); PASS = os.environ.get('OFFICE_PASS', '')
-import hashlib
+import hashlib, gzip
 SESSION = hmac.new(TOKEN.encode(), ('%s:%s' % (USER, PASS)).encode(), hashlib.sha256).hexdigest()   # смена пароля → все сессии недействительны
 FAILS = {}                           # ip → (число неудач, время) — притормаживаем подбор пароля
 BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты)
@@ -186,8 +186,16 @@ LOGIN = open(os.path.join(HERE, 'login.html'), encoding='utf-8').read()
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
-    def send(self, code, body, ctype):
-        self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Cache-Control', 'no-store')
+    def send(self, code, body, ctype, etag=False):
+        """etag=True — браузер хранит ответ и переспрашивает: не изменилось → 304 без тела; текст сжимается gzip (трафик облака платный)."""
+        tag = '"%s"' % hashlib.md5(body).hexdigest()[:20] if etag and code == 200 else ''
+        if tag and self.headers.get('If-None-Match') == tag:
+            self.send_response(304); self.send_header('ETag', tag); self.send_header('Cache-Control', 'no-cache'); self.end_headers(); return
+        gz = len(body) > 1024 and 'gzip' in self.headers.get('Accept-Encoding', '') and ctype.split(';')[0] in ('application/json', 'text/html', 'text/plain', 'image/svg+xml')
+        if gz: body = gzip.compress(body, 6)
+        self.send_response(code); self.send_header('Content-Type', ctype); self.send_header('Cache-Control', 'no-cache' if tag else 'no-store')
+        if tag: self.send_header('ETag', tag)
+        if gz: self.send_header('Content-Encoding', 'gzip'); self.send_header('Vary', 'Accept-Encoding')
         self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
 
     def authed(self):
@@ -355,10 +363,10 @@ class H(BaseHTTPRequestHandler):
             if u.path in ('/', '/index.html'): return self.login_page()
             return self.send(401, b'login required', 'text/plain')
         if u.path in ('/', '/index.html'):
-            return self.send(200, PAGE().encode('utf-8'), 'text/html; charset=utf-8')
+            return self.send(200, PAGE().encode('utf-8'), 'text/html; charset=utf-8', etag=True)
         if u.path == '/api/state' and CLOUD:
             st = dict(PUSHED['state'] or {'agents': [], 'films': [], 'render': None})
-            st['pushed_at'] = PUSHED['at']; st['time'] = time.time()
+            st['pushed_at'] = PUSHED['at']
             chat = {}
             for k in CHAT_DESKS:
                 ms = [m for m in MSGS if m['desk'] == k]
@@ -412,20 +420,20 @@ class H(BaseHTTPRequestHandler):
                 for a in ags:
                     if a['id'] == 'boss': a['status'] = 'wait'; a['task'] = a['task'] if a['task'] != 'всё проверено' else 'сотрудник ждёт ответа'
             st['agents'] = ags
-            return self.send(200, json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+            return self.send(200, json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8', etag=True)
         if u.path == '/api/chat' and CLOUD:
             q = parse_qs(u.query); desk = q.get('desk', [''])[0]; dept = q.get('dept', [''])[0]
             desks = set(dept_desks(dept)) if dept in STAFF_DEPTS else {desk}
             ms = [m for m in MSGS if m['desk'] in desks][-150:]
             busy = any(m['role'] == 'user' and m['state'] != 'done' for m in ms)
-            return self.send(200, json.dumps({'msgs': ms, 'busy': busy}, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+            return self.send(200, json.dumps({'msgs': ms, 'busy': busy}, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8', etag=True)
         if u.path == '/file' and CLOUD:
             b = BLOBS.get(parse_qs(u.query).get('p', [''])[0])
             if not b: return self.send(404, b'not found', 'text/plain')
             rg = re.match(r'bytes=(\d*)-(\d*)', self.headers.get('Range', ''))
-            if not rg or not b[0].startswith('video/'): return self.send(200, b[1], b[0])
+            if not rg or not b[0].startswith('video/'): return self.send(200, b[1], b[0], etag=True)
             n = len(b[1]); a = int(rg.group(1) or 0); z = min(int(rg.group(2) or n - 1), n - 1)   # видео на iPhone грузится кусками
-            self.send_response(206); self.send_header('Content-Type', b[0]); self.send_header('Accept-Ranges', 'bytes')
+            self.send_response(206); self.send_header('Content-Type', b[0]); self.send_header('Accept-Ranges', 'bytes'); self.send_header('Cache-Control', 'private, max-age=86400')
             self.send_header('Content-Range', 'bytes %d-%d/%d' % (a, z, n)); self.send_header('Content-Length', str(z - a + 1)); self.end_headers()
             self.wfile.write(b[1][a:z + 1]); return
         if u.path == '/api/state':
