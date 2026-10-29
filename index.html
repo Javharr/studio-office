@@ -240,6 +240,7 @@
   .stag.work { background: rgba(74, 108, 247, .16); color: #7d93ff; } .stag.ok { background: rgba(29, 158, 100, .16); color: #45c98b; }
   .asks, .plans { display: flex; flex-direction: column; gap: 8px; max-width: 900px; }
   .ask-i { display: flex; gap: 10px; align-items: baseline; background: var(--card, rgba(255,255,255,.04)); border-radius: 12px; padding: 10px 14px; }
+  .ask-i.go { cursor: pointer; } .ask-i.go:hover { outline: 1px solid rgba(255,255,255,.15); } .fc.shop.flash { outline: 2px solid var(--studio); }
   .ask-i .ask-t { flex: 1; line-height: 1.4; } .ask-i small, .plan-i small { color: var(--dim); white-space: nowrap; }
   .plan-sec { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 10px 0 2px; }
   .plan-i { display: flex; gap: 12px; background: var(--card, rgba(255,255,255,.04)); border-radius: 12px; padding: 10px 14px; }
@@ -941,12 +942,12 @@ function shopHTML() {
     ${fix(i, 'предложении') || `<div class="acts"><button type="button" class="p" data-shopact="go" data-id="${esc(i.id)}" data-from="plan" data-t="${esc(i.title)}">👍 Делай</button><button type="button" data-shopfix="${esc(i.id)}">✎ Поправить</button><button type="button" data-shopact="no" data-id="${esc(i.id)}" data-from="plan" data-t="${esc(i.title)}">Не надо</button></div>`}</article>`;
   const revCard = i => `<article class="fc shop" data-i="${esc(i.id)}">${head(i, ['rev', '🧰 Готово — проверь'])}${img(i)}<div class="note">${body(i.note)}</div>
     ${fix(i, 'улучшении') || `<div class="acts"><button type="button" class="p" data-shopact="ok" data-id="${esc(i.id)}" data-from="review" data-t="${esc(i.title)}">✅ Принять</button><button type="button" data-shopfix="${esc(i.id)}">✎ Поправить</button></div>`}</article>`;
-  const doneCard = i => `<article class="fc shop">${head(i, ['ok', '✓ Принято'])}${img(i)}<details><summary>Что сделано и как пользоваться</summary><div class="note">${body(i.note)}</div></details></article>`;
+  const doneCard = i => `<article class="fc shop" data-i="${esc(i.id)}">${head(i, ['ok', '✓ Принято'])}${img(i)}<details><summary>Что сделано и как пользоваться</summary><div class="note">${body(i.note)}</div></details></article>`;
   const you = plans.length + rev.length;
   return `<div class="fhead"><h1>Мастерская</h1><p>3D-дизайнер: ${esc(dk.status === 'work' ? (dk.task || 'работает') : 'свободен')} · ${you ? `<b class="hot">${you} ждут тебя</b> · ` : ''}${done.length} принято</p></div>
     <p class="shopintro">Дизайнер разбирает ошибки, которые Ревьюер находит снова и снова, и пополняет библиотеку. Сначала он присылает <b>предложение</b> — что за ошибка, откуда она и что сделать; ты жмёшь «Делай». Потом присылает <b>«было / стало»</b> — ты жмёшь «Принять», и это становится правилом для всех следующих роликов.</p>
     <section class="fsec"><h3>Ждёт тебя ${you ? `<em>${you}</em>` : ''}</h3>${you ? `<div class="fcol">${plans.map(planCard).join('')}${rev.map(revCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
-    ${work.length ? `<section class="fsec"><h3>Делает</h3><div class="fcol">${work.map(i => `<article class="fc shop">${head(i, ['work', '🔧 В работе'])}<details><summary>Что ты одобрил</summary><div class="note">${body(i.note)}</div></details></article>`).join('')}</div></section>` : ''}
+    ${work.length ? `<section class="fsec"><h3>Делает</h3><div class="fcol">${work.map(i => `<article class="fc shop" data-i="${esc(i.id)}">${head(i, ['work', '🔧 В работе'])}<details><summary>Что ты одобрил</summary><div class="note">${body(i.note)}</div></details></article>`).join('')}</div></section>` : ''}
     ${asksHTML(im.asks || [])}
     ${todoHTML(im.todo || '')}
     ${done.length ? `<section class="fsec"><h3>Принято <em>${done.length}</em></h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}
@@ -955,11 +956,13 @@ function shopHTML() {
 }
 function asksHTML(asks) {                                              // твои просьбы дизайнеру — со статусом
   if (!asks.length) return '';
-  const ST = { queue: ['plan', '⏳ в очереди'], work: ['work', '🔧 делает'], done: ['ok', '✓ сделал'] }, day = 3 * 86400, now = Date.now() / 1000;
+  const ST = { queue: ['plan', '⏳ в очереди'], work: ['work', '🔧 делает'], done: ['plan', '📋 в плане'],
+    plan: ['rev', '💡 ждёт твоего «Делай»'], review: ['rev', '🧰 было / стало — ждёт тебя'], ok: ['ok', '✓ принято'], no: ['ok', '✕ не надо'] }, day = 3 * 86400, now = Date.now() / 1000;
+  const stOf = a => a.stage && (a.state === 'done' || a.stage === 'review' || a.stage === 'ok') ? (a.stage === 'work' && a.state === 'done' ? 'work' : a.stage) : a.state;
   const txt = a => { const m = a.text.match(/^Поправь (?:предложение|улучшение) «(.+?)» \([^)]*\): ([\s\S]*)$/); return m ? `<i>Правка «${esc(m[1])}»:</i> ${esc(m[2].replace(/\s*\n+\s*/g, ' ').trim())}` : esc(a.text.replace(/\s*\n+\s*/g, ' ').trim()); };
-  const row = a => { const st = ST[a.state] || ST.queue; return `<div class="ask-i"><span class="stag ${st[0]}">${st[1]}</span><div class="ask-t">${txt(a)}</div><small>${new Date(a.t * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></div>`; };
-  const list = [...asks].reverse(), act = list.filter(a => a.state !== 'done' || now - (a.t_done || a.t) < day), old = list.filter(a => !act.includes(a));
-  const nq = list.filter(a => a.state !== 'done').length;
+  const row = a => { const st = ST[stOf(a)] || ST.queue; return `<div class="ask-i${a.imp ? ' go' : ''}"${a.imp ? ` data-goto="${esc(a.imp)}"` : ''}><span class="stag ${st[0]}">${st[1]}</span><div class="ask-t">${txt(a)}</div><small>${new Date(a.t * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></div>`; };
+  const list = [...asks].reverse(), fin = a => ['ok', 'no'].includes(stOf(a)), act = list.filter(a => !fin(a) || now - (a.t_done || a.t) < day), old = list.filter(a => !act.includes(a));
+  const nq = list.filter(a => !fin(a)).length;
   return `<section class="fsec"><h3>Твои просьбы ${nq ? `<em>${nq}</em>` : ''}</h3><div class="asks">${act.map(row).join('') || '<div class="empty">Всё, что ты просил, сделано ✓</div>'}</div>
     ${old.length ? `<details class="arch"><summary>Раньше — ${old.length}</summary><div class="asks">${old.map(row).join('')}</div></details>` : ''}</section>`;
 }
@@ -994,6 +997,7 @@ function renderShop() {
   q('[data-shopact]', async b => { const act = b.dataset.shopact; b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
     await post('/api/render', { imp: b.dataset.id, act, title: b.dataset.t }); SHOPOK[b.dataset.id] = { from: b.dataset.from, to: { ok: 'ok', go: 'work', no: 'no' }[act] };
     lastShop = ''; renderShop(); setTimeout(load, 1500); });
+  q('[data-goto]', b => { const c = v.querySelector('.fc.shop[data-i="' + b.dataset.goto + '"]'); if (!c) return; c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); });
   q('[data-shopfix]', b => { SHOPFIX = b.dataset.shopfix; lastShop = ''; renderShop(); const t = v.querySelector('textarea[data-shopt="' + SHOPFIX + '"]'); if (t) t.focus(); });
   q('[data-shopsend]', async b => { const id = b.dataset.shopsend, t = v.querySelector('textarea[data-shopt="' + id + '"]'), txt = (t && t.value.trim()) || ''; if (!txt) return;
     b.disabled = true; await post('/api/chat', { desk: 'designer', text: id ? `Поправь ${b.dataset.what === 'предложении' ? 'предложение' : 'улучшение'} «${b.dataset.t}» (_shared/_improve/${id}): ${txt}` : txt });

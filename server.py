@@ -520,6 +520,16 @@ def improves():
     except OSError: todo = ''
     try: asks = json.load(open(os.path.join(base, 'requests.json'), encoding='utf-8'))[-30:]
     except (OSError, ValueError): asks = []
+    born = lambda fd: getattr(os.stat(fd), 'st_birthtime', os.path.getmtime(fd))
+    free = sorted((born(os.path.join(base, i['id'])), i) for i in out)             # просьба → её карточка: правка — по папке в тексте, иначе первая новая папка после просьбы
+    for a in sorted(asks, key=lambda a: a['t']):
+        m = re.search(r'_shared/_improve/([\w.-]+)\)', a.get('text') or '')
+        it = next((i for i in out if m and i['id'] == m.group(1)), None)
+        if not it:
+            it = next((i for b, i in free if b >= a['t'] - 60), None)
+            if it: free = [x for x in free if x[1] is not it]
+        if it: a['imp'] = it['id']; a['stage'] = it['stage']
+    asks.sort(key=lambda a: a['t'])
     return {'items': out, 'todo': todo, 'asks': asks}
 
 

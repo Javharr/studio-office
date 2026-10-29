@@ -203,7 +203,7 @@ def designer(post):
     """3D-дизайнер, по шагам — каждый одобряет владелец во вкладке «Мастерская»:
     новые «Повторяется: …» из отчётов Ревьюера → ему задача ПРЕДЛОЖИТЬ (plan.md: ошибка, примеры, причина, что сделать) → «👍 Делай» (.go) → делает →
     «было / стало» (note.md + before_after.png) → «✅ Принять» (.ok) → правило в _docs. Пока владелец не ответил — новых задач не даём (12 ч)."""
-    if 'designer' not in DESKS or os.path.exists(os.path.join(HERE, 'designer.off')): return   # выключен (файл designer.off) — новых задач не даём
+    if 'designer' not in DESKS: return
     ds = _load(DSTATE, {}); now = time.time()
     for k in ('shown', 'seen', 'accepted', 'go', 'no'): ds.setdefault(k, [])
     save = lambda: json.dump(ds, open(DSTATE, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
@@ -254,6 +254,7 @@ def designer(post):
         event(f'3D-дизайнер: {"предложение" if st == "plan" else "улучшение"} «{title}» ждёт тебя', 'ask', desk='designer')
         ds['shown'].append(key); ds['shown_t'] = now; save()
         return
+    if os.path.exists(os.path.join(HERE, 'designer.off')): return       # выключен (designer.off) — сам задач из проверок не берёт; твои кнопки работают
     pending = any(imp_stage(d) in ('plan', 'work', 'review') for d in glob.glob(os.path.join(IMPROVE, '*')) if os.path.isdir(d))
     new = []
     for rv in sorted(glob.glob(os.path.join(DRAFTS, '*', 'review*.md'))):
