@@ -968,7 +968,8 @@ function todoHTML(t) {                                                 // todo.m
   for (const ln of t.split('\n')) {
     let m;
     if ((m = ln.match(/^##\s+(.*)/))) { sec = m[1].replace(/\s*\(.*\)\s*$/, ''); cur = null; continue; }
-    if ((m = ln.match(/^\s*(\d+)\.\s+\*\*(.+?)\*\*\s*(.*)$/))) { cur = { n: m[1], title: m[2], sec, rest: [m[3]] }; out.push(cur); continue; }
+    if ((m = ln.match(/^\*\*(Просьбы владельца[^*]*?)\*\*/))) { sec = 'Твои просьбы — следующие'; cur = null; continue; }
+    if ((m = ln.match(/^\s*(?:(\d+)\.|[-•])\s+\*\*(.+?)\*\*\s*(.*)$/))) { if (m[1] && sec.startsWith('Твои')) sec = 'Ошибки из проверок'; cur = { n: m[1] || '★', title: m[2], sec, rest: [m[3]] }; out.push(cur); continue; }
     if (cur && ln.trim()) cur.rest.push(ln.trim());
   }
   if (!out.length) return '';
@@ -976,7 +977,7 @@ function todoHTML(t) {                                                 // todo.m
   for (const i of out) {
     if (i.sec !== last) { if (i.sec) html += `<div class="plan-sec">${esc(i.sec)}</div>`; last = i.sec; }
     const det = i.rest.join(' ').replace(/^[—–-]\s*/, '').trim(), wk = /В РАБОТЕ/.test(det);
-    const why = (det.match(/^\(([^)]{1,80})\)/) || [])[1];
+    const why = i.n !== '★' && (det.match(/^\(([^)]{1,80})\)/) || [])[1];
     html += `<div class="plan-i"><b>${esc(i.n)}</b><div><div class="plan-t">${esc(i.title.replace(/[`*]/g, ''))} ${wk ? '<span class="stag work">🔧 сейчас</span>' : ''}</div>
       ${why ? `<small>встречалось: ${esc(why)}</small>` : ''}${det ? `<details><summary>подробнее</summary><div class="note">${md(det)}</div></details>` : ''}</div></div>`;
   }
