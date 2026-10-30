@@ -102,7 +102,7 @@ VOICE = ('Голоса — в Google AI Studio через расширение C
 # одна роль — несколько столов (ролики идут параллельно, офис отдаёт работу свободному). Нужен ещё один — допиши id сюда,
 # место на карте — в index.html (DEPTS → studio). Остальное (правила, модель, этапы) офис возьмёт по роли.
 TEAMS = {'voice': ('voice', 'voice2'), 'animator': ('animator', 'animator2', 'animator3'), 'editor': ('editor', 'editor2', 'editor3'),
-         'reviewer': ('reviewer', 'reviewer2', 'reviewer3'), 'designer': ('designer',)}
+         'reviewer': ('reviewer', 'reviewer2', 'reviewer3'), 'designer': ('designer', 'designer2', 'designer3')}
 ROLE = {'voice': ('Озвучка', VOICE, True, ('opus', 'medium')), 'animator': ('Аниматор', ANIM, False, ('opus', 'high')),
         'editor': ('Монтажёр', EDIT, False, ('opus', 'medium')), 'reviewer': ('Ревьюер', REVIEW, False, ('opus', 'high')),
         'designer': ('3D-дизайнер', DESIGN, False, ('opus', 'high'))}      # роль → (имя, правила, нужен ли браузер, (модель, усилие))
@@ -111,7 +111,11 @@ ROLE = {'voice': ('Озвучка', VOICE, True, ('opus', 'medium')), 'animator'
 def team(role):
     """столы роли: «Аниматор», «Аниматор 2», … — каждый знает, что ведёт свой ролик параллельно с остальными."""
     nm, rules, chrome, _ = ROLE[role]; ids = TEAMS[role]
-    more = f' Вас {len(ids)} на эту роль ({", ".join(ids)}): каждый ведёт свой ролик параллельно с остальными.' if len(ids) > 1 else ''
+    more = (f' Вас {len(ids)} на эту роль ({", ".join(ids)}): каждый ведёт свой ролик параллельно с остальными.' if role != 'designer' else
+            f' Вас {len(ids)} 3D-дизайнера ({", ".join(ids)}), работаете параллельно, каждый — своё улучшение в своей папке _shared/_improve/<дата>_<имя>/. '
+            'Берёшь пункт из todo.md — СРАЗУ допиши к нему « — берёт <твой стол>» (пункт с чужой отметкой не бери). Общие файлы (blocky_lib.py, '
+            'locations.py, characters.py и т. п.) меняй только точечными правками (Edit), каждый раз перечитав файл, — целиком не перезаписывай: '
+            'его же может править коллега.') if len(ids) > 1 else ''
     return {k: (nm + (' %d' % (i + 1) if i else ''), 'studio', VIDEOS, rules + more, chrome) for i, k in enumerate(ids)}
 
 

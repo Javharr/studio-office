@@ -199,6 +199,17 @@ def imp_stage(fd):
     return 'review' if f('note.md') else 'work' if f('.go') else 'plan' if f('plan.md') else ''
 
 
+def pick_designer(slug=''):
+    """кому из 3D-дизайнеров отдать задачу: тот, кто вёл это улучшение (если свободен), иначе свободный, иначе с самой короткой очередью."""
+    ids = [d for d in TEAMS.get('designer', ()) if d in DESKS] or ['designer']
+    own = (_load(DSTATE, {}).get('owner') or {}).get(slug) if slug else None
+    if own in ids and idle(own): return own
+    free = [d for d in ids if idle(d) and not busy(d)]
+    if free: return free[0]
+    if own in ids: return own
+    return min(ids, key=lambda d: (d in running) + (queues[d].qsize() if d in queues else 0))
+
+
 def designer(post):
     """3D-дизайнер, по шагам — каждый одобряет владелец во вкладке «Мастерская»:
     новые «Повторяется: …» из отчётов Ревьюера → ему задача ПРЕДЛОЖИТЬ (plan.md: ошибка, примеры, причина, что сделать) → «👍 Делай» (.go) → делает →
@@ -206,6 +217,9 @@ def designer(post):
     if 'designer' not in DESKS: return
     ds = _load(DSTATE, {}); now = time.time()
     for k in ('shown', 'seen', 'accepted', 'go', 'no'): ds.setdefault(k, [])
+    ds.setdefault('owner', {})
+    def to(slug):                                                       # свободный дизайнер (тот, кто вёл улучшение, — если свободен); запоминаем
+        d = pick_designer(slug); ds['owner'][slug] = d; save(); return d
     save = lambda: json.dump(ds, open(DSTATE, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     def title_of(fd, slug):
         for n in ('note.md', 'plan.md'):
@@ -219,20 +233,20 @@ def designer(post):
             post({'desk': 'designer', 'close_ask': '*', 'review': None}); answered('designer', '')
             try: open(os.path.join(fd, 'note.md'), 'a', encoding='utf-8').write('\n\nСтатус: принято (%s)\n' % time.strftime('%Y-%m-%d'))
             except OSError: pass
-            dispatch({'id': 'da%d' % (now * 1000), 'desk': 'designer', 'kind': 'take',
+            dispatch({'id': 'da%d' % (now * 1000), 'desk': to(slug), 'kind': 'take',
                       'text': f'Владелец принял улучшение «{title}» ({rel}). Допиши правило в _docs (03 — сцены; библиотека — README папок), чтобы Аниматоры и Ревьюер '
                               f'им пользовались («Статус: принято» в note.md офис уже дописал). Потом возьми следующее из _shared/_improve/todo.md и подготовь по нему '
                               f'ПРЕДЛОЖЕНИЕ (plan.md) — делать начнёшь только после «Делай».'}, post)
             event(f'Владелец принял улучшение «{title}»', 'done', desk='designer')
         elif os.path.exists(os.path.join(fd, '.go')) and slug not in ds['go']:
             ds['go'].append(slug); save()
-            dispatch({'id': 'dg%d' % (now * 1000), 'desk': 'designer', 'kind': 'take',
+            dispatch({'id': 'dg%d' % (now * 1000), 'desk': to(slug), 'kind': 'take',
                       'text': f'Владелец одобрил предложение «{title}» ({rel}/plan.md) — делай. Готово — положи туда же before_after.png (было | стало) и note.md '
                               f'(первая строка «# Название»; что сделано, как пользоваться). Старые сцены и идущие рендеры не ломай.'}, post)
             event(f'Владелец: «{title}» — делай', 'handoff', desk='designer', to='designer')
         elif st == 'no' and slug not in ds['no']:
             ds['no'].append(slug); save()
-            dispatch({'id': 'dn%d' % (now * 1000), 'desk': 'designer', 'kind': 'take',
+            dispatch({'id': 'dn%d' % (now * 1000), 'desk': to(slug), 'kind': 'take',
                       'text': f'Владелец сказал «не надо» на предложение «{title}» ({rel}). Ничего по нему не делай, убери из _shared/_improve/todo.md. '
                               f'Возьми следующее из todo.md и подготовь по нему ПРЕДЛОЖЕНИЕ (plan.md).'}, post)
             event(f'Владелец: «{title}» — не надо', 'info', desk='designer')
@@ -263,14 +277,14 @@ def designer(post):
         for ln in lines:
             ln = ln.strip()
             if ln.startswith('Повторяется') and ln[:200] not in ds['seen'] and ln not in (x[1] for x in new): new.append((os.path.basename(os.path.dirname(rv)), ln))
-    if (new and idle('designer') and not busy('designer') and now - ds.get('last', 0) > 1800
+    if (new and any(idle(d) and not busy(d) for d in TEAMS.get('designer', ('designer',))) and now - ds.get('last', 0) > 1800
             and not (pending and now - ds.get('shown_t', 0) < 12 * 3600)):    # ждёт твоего ответа в Мастерской (не ответил — через 12 ч)
         ds['seen'] += [ln[:200] for _, ln in new]; ds['last'] = now; save()
         task = ('Ревьюер снова и снова находит одни и те же ошибки:\n' + '\n'.join(f'- {ln} ({f})' for f, ln in new[:30]) +
                 '\n\nСгруппируй их (с тем, что уже в _shared/_improve/todo.md) и выбери самую частую / заметную зрителю. Пока НИЧЕГО не меняй — подготовь ПРЕДЛОЖЕНИЕ '
                 '(папка _shared/_improve/<дата>_<имя>/plan.md + example.png). Остальное — списком в todo.md.')
         post({'desk': 'designer', 'role': 'bot', 'text': f'🔁 Ревьюер нашёл {len(new)} повторяющихся ошибок — готовлю предложение, что с ними сделать.'})
-        dispatch({'id': 'ds%d' % (now * 1000), 'desk': 'designer', 'text': task}, post)
+        dispatch({'id': 'ds%d' % (now * 1000), 'desk': pick_designer(), 'text': task}, post)
         event(f'Ревьюер → 3D-дизайнер: {len(new)} повторяющихся ошибок', 'handoff', desk='reviewer', to='designer')
 
 
@@ -766,7 +780,7 @@ DREQ = os.path.join(IMPROVE, 'requests.json')                       # прось
 
 def dreq(m, state):
     """queue → work → done для сообщений владельца столу designer."""
-    if m.get('desk') != 'designer' or m.get('role') != 'user': return
+    if not str(m.get('desk') or '').startswith('designer') or m.get('role') != 'user': return
     if state == 'done' and any(x.get('id') == m['id'] and pid_alive(x['pid']) for x in bg().values()): return   # ответил, но ещё доделывает в фоне
     with lock:
         r = _load(DREQ, [])
@@ -832,8 +846,11 @@ def render_cmd(m, post):
 def dispatch(m, post):
     if m['id'] in SEEN or m['id'] in jobs(): return
     SEEN.append(m['id']); del SEEN[:-500]
-    fx = m.get('desk') == 'designer' and re.match(r'Поправь .*?\(_shared/_improve/([\w.-]+)\)', m.get('text') or '')
-    if fx and os.path.isdir(os.path.join(IMPROVE, fx.group(1))): open(os.path.join(IMPROVE, fx.group(1), '.fix'), 'w').close()   # Мастерская: карточка → «переделывает»
+    fx = str(m.get('desk') or '').startswith('designer') and re.match(r'Поправь .*?\(_shared/_improve/([\w.-]+)\)', m.get('text') or '')
+    if fx and os.path.isdir(os.path.join(IMPROVE, fx.group(1))):
+        open(os.path.join(IMPROVE, fx.group(1), '.fix'), 'w').close()   # Мастерская: карточка → «переделывает»
+        own = (_load(DSTATE, {}).get('owner') or {}).get(fx.group(1))
+        if own in DESKS and own != m.get('desk'): m = dict(m, desk=own)  # правку — тому, кто делал это улучшение
     if m.get('rq'): return render_cmd(m, post)                          # рендер — сразу, без Claude
     desk = m.get('desk')
     if held(desk) and (m.get('kind') or m.get('role') != 'user'):     # стол на паузе: задачи офиса откладываем (твои сообщения в чат — идут)
