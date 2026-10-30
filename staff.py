@@ -102,7 +102,7 @@ VOICE = ('Голоса — в Google AI Studio через расширение C
 # одна роль — несколько столов (ролики идут параллельно, офис отдаёт работу свободному). Нужен ещё один — допиши id сюда,
 # место на карте — в index.html (DEPTS → studio). Остальное (правила, модель, этапы) офис возьмёт по роли.
 TEAMS = {'voice': ('voice', 'voice2'), 'animator': ('animator', 'animator2', 'animator3'), 'editor': ('editor', 'editor2', 'editor3'),
-         'reviewer': ('reviewer', 'reviewer2', 'reviewer3'), 'designer': ('designer', 'designer2', 'designer3')}
+         'reviewer': ('reviewer', 'reviewer2', 'reviewer3'), 'designer': ('designer', 'designer2')}
 ROLE = {'voice': ('Озвучка', VOICE, True, ('opus', 'medium')), 'animator': ('Аниматор', ANIM, False, ('opus', 'high')),
         'editor': ('Монтажёр', EDIT, False, ('opus', 'medium')), 'reviewer': ('Ревьюер', REVIEW, False, ('opus', 'high')),
         'designer': ('3D-дизайнер', DESIGN, False, ('opus', 'high'))}      # роль → (имя, правила, нужен ли браузер, (модель, усилие))
@@ -134,6 +134,8 @@ DESKS = {
     **team('editor'),
     **team('reviewer'),
     **team('designer'),
+    # 3D-дизайнер 3 (2026-10-30) — новых задач не берёт (Мак не тянет троих), доделывает начатое; стол остаётся, пока есть его работы
+    'designer3': ('3D-дизайнер 3', 'studio', VIDEOS, DESIGN + ' Новых задач тебе не дают — доделай начатое.', False),
     'curator': ('Куратор', 'study', OFFICE, 'следишь за учёбой в Canvas: дедлайны, что не сдано, оценки; составляешь план на неделю. ' + CANVAS, False),
     'mail': ('Почтальон', 'study', OFFICE, 'сообщения преподавателей (Canvas Inbox) и объявления курсов: пересказываешь по-русски коротко, что важно и что сделать. ' + CANVAS, False),
     'tutor': ('Репетитор', 'study', OFFICE, 'объясняешь темы курсов простыми словами, разбираешь задания, проверяешь решения и черновики владельца. ' + CANVAS, False),
@@ -142,7 +144,7 @@ DESKS = {
     'qa': ('Тестировщик', 'work', WORK, 'тест-кейсы, чек-листы, баг-репорты. Результат — файлы в папке работы (Markdown/таблица), в ответе коротко что сделал и где лежит.', False),
     'docs': ('Писатель', 'work', WORK, 'протоколы тестирования, ТЗ, инструкции, письма. Результат — файлы в папке работы, в ответе коротко что и где.', False),
 }
-MODELS = {'writer': ('opus', 'medium'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids}}   # стол → (модель, усилие); остальные — по умолчанию
+MODELS = {'writer': ('opus', 'medium'), 'designer3': ROLE['designer'][3], **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids}}   # стол → (модель, усилие); остальные — по умолчанию
 NEXT = {k: 'editor' for k in TEAMS['animator']}           # конвейер; сценарий → Озвучка и голоса → Аниматор офис передаёт сам (pipeline.py)
 HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa', 'docs')}
 
