@@ -301,6 +301,7 @@
   .meta { font-size: 12.5px; color: var(--faint); overflow-wrap: anywhere; } .meta code { font: 11.5px var(--mono); }
   .sent { font-size: 14px; font-weight: 600; color: var(--ok); }
   .vnote { padding: 10px 12px; border-radius: 10px; background: var(--card2, rgba(127,127,127,.12)); color: var(--dim); font-size: 14px; }
+  .crew { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 2px; font-size: 13px; color: var(--dim); } .crw small { opacity: .7; }
   .apick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; font-size: 13px; color: var(--dim); } .apick .dev2 { padding: 3px 10px; font-size: 13px; }
   .rdevs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .rdevs .dev2 { padding: 4px 10px; font-size: 13px; }
   .devs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); }
@@ -845,6 +846,14 @@ function actCard(f) {
   return `<article class="fc act" data-f="${esc(f.id)}">${head(f, '<span class="pill wait">ждёт тебя</span>')}${steps(f)}${SENT[f.id] ? sentHTML(f) : body}${outs(f)}</article>`;
 }
 const APICK = [['', 'авто'], ['animator', '1'], ['animator2', '2'], ['animator3', '3']];
+function crewHTML(f) {                                                 // кто над роликом работал / работает / будет
+  const c = f.crew || {}, rows = [['writer', '✍️'], ['voice', '🎙'], ['animator', '🎬'], ['reviewer', '🔍'], ['editor', '✂️']];
+  const plan = f.want_anim && f.stage_i < 3 ? f.want_anim : '';
+  const items = rows.map(([r, ic]) => { const d = r === 'animator' && plan ? plan : c[r]; if (!d) return '';
+    const acc = ((S && S.acc) || {})[d];
+    return `<span class="crw">${ic} ${esc(deskName(d))}${acc ? ` <small>(Claude ${acc})</small>` : ''}${r === 'animator' && plan ? ' <small>· будет</small>' : ''}</span>`; }).filter(Boolean);
+  return items.length ? `<div class="crew">${items.join('')}</div>` : '';
+}
 function animPick(f) {                                                 // кому из Аниматоров ролик: до анимации — запомнить, в работе — передать
   const cur = (f.want_anim || ((f.desk || '').startsWith('animator') ? f.desk : '')) || '';
   return `<div class="apick"><span>Аниматор:</span>${APICK.map(([k, n]) => `<button type="button" class="dev2 ${cur === k ? 'on' : ''}" data-apick="${esc(f.id)}" data-ak="${k}" data-t="${esc(f.title)}">${n}</button>`).join('')}</div>`;
@@ -857,7 +866,7 @@ function workCard(f) {
     : own ? `<div class="now2"><span>Ход за <b>${esc(deskName(own))}</b> — ${esc(lc(f.next))}</span>${idle && f.stage_i < 4 ? ` <button type="button" class="chipbtn p" data-step="${esc(f.id)}" data-desk="${own}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">▶ ${esc(f.next)}</button>` : ''}</div>` : '';
   const lastH = last ? `<div class="last">${who(last.desk, last.t)}<div class="say">${fold({ id: 'l' + f.id, text: last.text }, md(last.text), 280)}</div></div>` : '';
   const pick = f.stage_i >= 1 && f.stage_i <= 3 ? animPick(f) : '';
-  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${f.rjob ? '' : now}${pick}${lastH}${outs(f)}${talk(f)}</article>`;
+  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${crewHTML(f)}${f.rjob ? '' : now}${pick}${lastH}${outs(f)}${talk(f)}</article>`;
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
   <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}

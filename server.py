@@ -126,7 +126,7 @@ def films():
             if st.get('published'): res.append({'id': base, 'title': pipeline.title_of(d), 'stage_i': 5, 'published': st['published']})
             continue
         ps = pipeline.state(d); f = pipeline.final_dir(d)
-        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), 'published': st.get('published', 0), 'want_anim': st.get('want_anim', ''), **ps}
+        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), 'published': st.get('published', 0), 'want_anim': st.get('want_anim', ''), 'crew': st.get('crew') or {}, **ps}
         if ps['stage_i'] <= 1 and not ps['taken']:                     # свободный сценарий — на странице «Ролики»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
@@ -574,7 +574,15 @@ def snapshot():
         if k in desks and desks[k]['status'] != 'work': desks[k].update(status='work', task=desks[k]['task'] or ('ролик ' + j['film'] if j.get('film') else 'работает'))
     return {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
             'desks': desks, 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
-            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': jobs, 'improve': improves()}
+            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': jobs, 'improve': improves(), 'acc': accounts()}
+
+
+def accounts():
+    """какой аккаунт Claude у стола сейчас: 1 — основной, 2 — второй (как worker.acc_of: второй в лимите — лёгкие столы на основном)."""
+    try: from staff import ACC2_DESKS
+    except Exception: return {}
+    lim = _j('acc_limit.json', {}).get('acc2', 0) > time.time()
+    return {k: 2 if k in ACC2_DESKS and not (lim and not k.startswith(('animator', 'designer'))) else 1 for k in STAFF}
 
 
 if __name__ == '__main__':

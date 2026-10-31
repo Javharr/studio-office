@@ -21,7 +21,13 @@ def status(d):
 
 
 def save_status(d, **kw):
-    st = status(d); st.update(kw); json.dump(st, open(os.path.join(d, 'office.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    st = status(d); st.update(kw)
+    crew = st.setdefault('crew', {})                                    # кто над роликом работал: роль → стол (для карточки на сайте)
+    for k in ('desk', 'review_desk'):
+        v = kw.get(k) or ''
+        role = 'writer' if v == 'writer' else next((r for r, ids in TEAMS.items() if v in ids), None) if v else None
+        if role: crew[role] = v
+    json.dump(st, open(os.path.join(d, 'office.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
 def voice_dir(key, after=0):
