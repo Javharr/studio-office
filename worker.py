@@ -105,6 +105,34 @@ def busy(desk):
     return bool(m and m[0].get('status') == 'work')
 
 
+def finalize_film(d, f, title, who, mp4, post):
+    """монтаж без Claude (finalize.py): Whisper против реплик, коллаж, описание, строка в README. Монтажёра зовём, только если что-то не так."""
+    try:
+        r = subprocess.run([sys.executable, os.path.join(HERE, 'finalize.py'), d], capture_output=True, text=True, timeout=1200)
+        res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
+    except Exception as e: res = {'ok': False, 'problems': ['finalize.py: %s' % e]}
+    fin = os.path.dirname(mp4); rel = os.path.relpath(fin, V)
+    if res.get('ok'):
+        try: desc = open(os.path.join(fin, 'описание.txt'), encoding='utf-8').read().strip()
+        except OSError: desc = ''
+        post({'desk': who, 'role': 'bot', 'film': f, 'text': f'✅ «{title}»: Whisper узнал все реплики ({res.get("lines")}), коллаж и описание готовы ({rel}).\n\n{desc}'})
+        event(f'Монтаж «{title}» — готово (без Claude)', 'done', desk=who)
+        return
+    dispatch({'id': 'ed%d' % (time.time() * 1000), 'desk': who, 'film': f, 'kind': 'take',
+              'text': f'Финал «{title}» собран: {os.path.relpath(mp4, V)}. Офис уже сделал автоматически: коллаж, описание.txt, whisper.txt ({rel}). '
+                      f'Но есть проблема: ' + '; '.join(res.get('problems') or ['?']) + '. Разберись только с ней (послушай реплику / поправь описание), '
+                      f'потом допиши строку в stickmen/final/README.md (папка {os.path.basename(fin)}).'}, post)
+
+
+def api_refresh():
+    """справочник библиотеки _shared/API.md — пересобрать, если код библиотеки новее (Аниматоры ищут там, а не grep по коду)."""
+    api = os.path.join(V, '_shared', 'API.md'); t = os.path.getmtime(api) if os.path.exists(api) else 0
+    src = [os.path.join(V, 'stickmen', '_build', n) for n in ('blocky_lib.py', 'blocky_fx.py', 'ui_icons.py')] + \
+          glob.glob(os.path.join(V, '_shared', '*', '*.py')) + glob.glob(os.path.join(V, '_shared', '*', '*', 'паспорт.md'))
+    if any(os.path.getmtime(f) > t for f in src if os.path.exists(f) and '_tools' not in f):
+        subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'make_api.py')], capture_output=True, timeout=120)
+
+
 def check_runner(post):
     """Аниматор положил drafts/<ролик>/checks/request.json — офис сам гоняет все проверки и кадры-превью (checkrun.py, без Claude)
     и будит Аниматора ОДИН раз с итогом: ожидание очереди машин не стоит токенов."""
@@ -122,8 +150,8 @@ def check_runner(post):
             last_round = rnd >= 2
             how = (f'Это {rnd}-й круг проверок — ПОСЛЕДНИЙ. Исправь только ОБЯЗАТЕЛЬНОЕ (заметно зрителю): персонаж сквозь мебель / другого персонажа '
                    f'(строки CLIP с частями тела) и обрезанный краем кадра ГЛАВНЫЙ герой шутки (FRAMECUT). Остальные находки (предмет мелковат, лицо в профиль, '
-                   f'двери, мелкие касания предметов) — НЕ гоняй по кругу: перечисли, что осталось, в {rel}/fixes_left.md. Потом собери лист preview_sheet.png из stills '
-                   f'и render.json и закончи ответ — офис отдаст Ревьюеру и владельцу. Новый request.json НЕ клади (только если поправил обязательное и нужны новые кадры: '
+                   f'двери, мелкие касания предметов) — НЕ гоняй по кругу: перечисли, что осталось, в {rel}/fixes_left.md. Потом скопируй checks/sheet.png в preview_sheet.png '
+                   f'(свой *_sheet.py не пиши), проверь render.json и закончи ответ — офис отдаст Ревьюеру и владельцу. Новый request.json НЕ клади (только если поправил обязательное и нужны новые кадры: '
                    f'тогда "only_stills": true).' if last_round else
                    f'Это {rnd}-й круг проверок (всего их 2). ОБЯЗАТЕЛЬНО исправь: персонаж сквозь мебель / другого персонажа (CLIP с частями тела) и обрезанный '
                    f'краем кадра главный герой шутки (FRAMECUT). Остальное — подсказки: поправь, что быстро и заметно, не добивайся нуля. Потом положи request.json заново.')
@@ -131,9 +159,10 @@ def check_runner(post):
             dispatch({'id': 'ck%d' % (time.time() * 1000), 'desk': anim, 'film': film, 'kind': 'take', 'text':
                 f'Офис прогнал проверки и кадры-превью «{title}» (заявка {rel}/checks/request.json, {(done.get("t1", 0) - done.get("t0", 0)) / 60:.0f} мин):\n'
                 f'• пересечения (--clipcheck): кадров с касаниями {done.get("clip")}\n{lines}\n'
-                f'• кадров-превью: {done.get("stills", 0)} → {rel}/stills/\n{errs}\n'
+                f'• кадров-превью: {done.get("stills", 0)} → {rel}/stills/' + (f'; лист уже собран: {rel}/checks/sheet.png' if done.get('sheet') else '')
+                + (f'; render.json — черновик от офиса, проверь' if done.get('render_json') else '') + f'\n{errs}\n'
                 f'Подробности — {rel}/checks/allcheck.log (строки CLIP, FRAMECUT, PROPCUT, ACTCUT, FACECUT, PHYSCUT, DOOR) и отчёты *.json там же. '
-                f'{how} Сам vstill не запускай и не жди. Всё обязательное чисто уже сейчас — сразу собирай лист preview_sheet.png и render.json, '
+                f'{how} Сам vstill не запускай и не жди. Всё обязательное чисто уже сейчас — сразу: посмотри checks/sheet.png и скопируй его в preview_sheet.png (свой *_sheet.py не пиши; подписи — "labels" в request.json), проверь render.json, '
                 f'закончи ответ (офис отдаст Ревьюеру).'}, post)
             done['told'] = time.time(); json.dump(done, open(done_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
             event(f'Офис: проверки и превью «{title}» готовы → {name(anim)}', 'handoff', desk='studio', to=anim)
@@ -224,10 +253,8 @@ def _advance(post):
                         post({'desk': st['asked'], 'close_ask': f, 'review': None}); answered(st['asked'], f)
                     src = st.get('desk') or 'animator'
                     pipeline.save_status(d, asked=who, desk=who)
-                    post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🎬 Финал «{title}» собран — делаю проверку, коллаж и описание.'})
-                    dispatch({'id': 'ed%d' % (time.time() * 1000), 'desk': who, 'film': f, 'kind': 'take',
-                              'text': f'Финал «{title}» собран: {os.path.relpath(mp4, V)}. Сделай по процессу: проверка Whisper, коллаж, описание '
-                                      f'и строка в stickmen/final/README.md (папка {os.path.basename(os.path.dirname(mp4))}).'}, post)
+                    post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🎬 Финал «{title}» собран — проверка Whisper, коллаж и описание (автоматически).'})
+                    threading.Thread(target=finalize_film, args=(d, f, title, who, mp4, post), daemon=True).start()
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
     designer(post)
     for d in glob.glob(os.path.join(DRAFTS, '*')):                      # Монтажёр дописал строку в README → ролик готов полностью
@@ -967,6 +994,8 @@ def loop(get, post):
                     dispatch(m, post)
             if time.time() - last > 30:                                     # файлы могли появиться и без офиса (обычный чат)
                 last = time.time(); advance(post)
+                try: api_refresh()
+                except Exception as e: print(time.strftime('%H:%M:%S'), 'api:', e, flush=True)
                 try: check_runner(post)
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'checks:', e, flush=True)
             if time.time() - plast > 60: plast = time.time(); unpause(post); unhold(post)   # лимит Claude сбросился — продолжить прерванное

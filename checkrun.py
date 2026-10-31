@@ -37,6 +37,21 @@ try:
         fresh = {fn for dp, _, fs in os.walk(out) for fn in fs if fn.startswith('still_') and os.path.getmtime(os.path.join(dp, fn)) >= done['t0'] - 5}   # и в подпапке вида (bot/…)
         done['stills'] = sum(1 for f in want if 'still_%04d.png' % f in fresh)
         if code or done['stills'] < len(want): done['errors'].append('кадров-превью %d из %d (код %s) — см. checks/stills.log' % (done['stills'], len(want), code))
+    if done['stills']:                                                   # лист кадров — сам (Аниматору только посмотреть и скопировать в preview_sheet.png)
+        r = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'sheet.py'), os.path.join(d, 'stills'), os.path.join(ck, 'sheet.png'),
+                            '--labels', json.dumps(rq.get('labels') or {}, ensure_ascii=False)], capture_output=True, text=True)
+        done['sheet'] = os.path.exists(os.path.join(ck, 'sheet.png')) and r.returncode == 0
+    rj = os.path.join(d, 'render.json')                                  # рецепт рендера — черновик, если Аниматор ещё не писал
+    if not os.path.exists(rj):
+        stem = os.path.splitext(scene)[0]; src = open(os.path.join(B, scene), encoding='utf-8', errors='replace').read()
+        m = re.search(r'^ALLCHECK_END (\d+)', open(os.path.join(ck, 'allcheck.log'), encoding='utf-8', errors='replace').read() if os.path.exists(os.path.join(ck, 'allcheck.log')) else '', re.M) \
+            or re.search(r'^END\s*=\s*(\d+)', src, re.M); asm = stem + '_assemble.py' if os.path.exists(os.path.join(B, stem + '_assemble.py')) else None
+        if m and asm:
+            json.dump({'scene': scene, 'end': int(m.group(1)), 'out': 'frames_' + stem, 'sub': '', 'draft_args': '--res 40 --samples 6', 'final_args': '--samples 24',
+                       'assemble_draft': 'python3 %s {frames} %s_mix.wav ../drafts/%s/draft.mp4' % (asm, stem, film),
+                       'assemble_final': 'python3 %s {frames} %s_mix.wav ../final/%s/%s.mp4 --upscale' % (asm, stem, film, film.split('_', 1)[1] if '_' in film else film),
+                       'auto': 'черновик от офиса — проверь sub, микс и команды сборки'}, open(rj, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            done['render_json'] = 'черновик'
 except Exception as e:
     done['errors'].append(str(e)[:400])
 done['t1'] = time.time()
