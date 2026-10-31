@@ -207,7 +207,7 @@ def run(jid, ctx):
                 if not alive(j.get('pid')):
                     if not j.get('pid') or j.get('relaunch'):
                         pid = start_vqueue(j, rc, j.get('only')); update(jid, pid=pid, relaunch=False, t_start=j.get('t_start') or time.time())
-                        if not j.get('t_start'): ctx['event'](f'Рендер: {kind} «{title}» начат — {devs_text(j["devs"])}', 'start', desk=anim)
+                        if not j.get('t_start'): ctx['event'](f'Рендер: {kind} «{title}» начат — {devs_text(j["devs"])}', 'start', desk='editor')
                         continue
                     update(jid, state='fetching'); continue                 # vqueue закончил (или умер) — забираем кадры и смотрим, чего нет
                 update(jid, done=done_frames(j)); time.sleep(20); continue
@@ -235,7 +235,7 @@ def run(jid, ctx):
                 res = os.path.join(d, 'draft.mp4') if j['kind'] == 'draft' else pipeline.final_mp4(d)
                 if cmd and not err and res and os.path.exists(res) and os.path.getmtime(res) >= t0 - 5:
                     update(jid, state='done', t_end=time.time(), result=os.path.relpath(res, V))
-                    ctx['event'](f'Рендер: {kind} «{title}» готов и собран', 'done', desk=anim)
+                    ctx['event'](f'Рендер: {kind} «{title}» готов и собран', 'done', desk='editor')
                     return
                 why = ('сборка командой из render.json не прошла:\n' + err) if cmd and err else ('после сборки нет видео' if cmd else 'в render.json нет команды сборки')
                 ctx['dispatch']({'id': 'as%d' % (time.time() * 1000), 'desk': anim, 'film': film,
@@ -247,9 +247,9 @@ def run(jid, ctx):
             return
     except Exception as e:
         STEP.discard(jid); update(jid, state='failed', t_end=time.time(), note=str(e)[:300])
-        ctx['post']({'desk': anim, 'role': 'bot', 'film': film, 'text': f'⚠️ Рендер ({kind}) «{title}» не получился: {e}'})
+        ctx['post']({'desk': 'editor', 'role': 'bot', 'film': film, 'text': f'⚠️ Рендер ({kind}) «{title}» не получился: {e}'})
         ctx['notify'](f'⚠️ Рендер ({kind}) «{title}» не получился: {e}')
-        ctx['event'](f'Рендер: {kind} «{title}» — ошибка', 'info', desk=anim)
+        ctx['event'](f'Рендер: {kind} «{title}» — ошибка', 'info', desk='editor')
 
 
 def rendered(j):

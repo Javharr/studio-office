@@ -805,6 +805,9 @@ def desk_loop(desk, q, post):
 SEEN = []                                                            # id сообщений, уже взятых в работу (облако может прислать повтор)
 
 
+RENDER_DESK = 'editor'                                               # от чьего имени сообщения очереди рендера
+
+
 def render_cmd(m, post):
     """кнопки сайта про рендер (без Claude): «Ок → черновик / сразу финал» под кадрами, «Ок → финал» под черновиком, машины, убрать из очереди."""
     rq = m['rq']; desk = m.get('desk') or 'studio'
@@ -838,8 +841,9 @@ def render_cmd(m, post):
             text = (f'🖥 {renders.KIND[kind].capitalize()} «{t}» — в очереди рендера, №{n} ({where}). '
                     + ('Начну сразу, как машины освободятся.' if n == 1 else 'Начну после тех, кто впереди.')
                     + ('' if renders.recipe(f) else f' Рецепта рендера (render.json) ещё нет — его запишет {name(renders.anim_of(f))}.'))
-            event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=desk)
+            event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
+    if rq.get('add') or rq.get('cancel'): desk = RENDER_DESK                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 
