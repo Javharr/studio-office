@@ -9,7 +9,7 @@
 import glob, json, os, queue, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V
+from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC2_DESKS
 import pipeline
 import renders
 
@@ -741,7 +741,7 @@ def finish(e, final, handoffs, renderq, post):
     if e.get('sid'):
         with lock:
             s2 = _load(SESS, {}); s2[desk] = e['sid']; json.dump(s2, open(SESS, 'w', encoding='utf-8'), indent=1)
-            m2 = _load(SMETA, {}); m2[desk] = {'sid': e['sid'], 'film': e.get('film', ''), 'ctx': e.get('ctx') or (m2.get(desk) or {}).get('ctx', 0)}
+            m2 = _load(SMETA, {}); m2[desk] = {'sid': e['sid'], 'film': e.get('film', ''), 'ctx': e.get('ctx') or (m2.get(desk) or {}).get('ctx', 0), 'acc': 'acc2' if desk in ACC2_DESKS else 'main'}
             json.dump(m2, open(SMETA, 'w', encoding='utf-8'), indent=1)
     err = None
     if final and final.get('is_error') and is_limit(str(final.get('result') or '')):   # кончился лимит Claude — продолжим сами после сброса
@@ -800,7 +800,8 @@ def run_job(msg, post):
     sid, fresh = msg.get('sid'), ''                                     # продолжение после лимита — та самая сессия
     if not sid:
         sid = _load(SESS, {}).get(desk); meta = _load(SMETA, {}).get(desk) or {}; cur = msg.get('film') or (desk_film(desk) if dept == 'studio' else '')
-        if sid and meta.get('sid') != sid: fresh = 'сессия без учёта длины'                # старая бесконечная сессия (до 2026-10-28)
+        if sid and meta.get('acc', 'main') != ('acc2' if desk in ACC2_DESKS else 'main'): fresh = 'другой аккаунт Claude'   # сессию другого аккаунта не продолжить
+        elif sid and meta.get('sid') != sid: fresh = 'сессия без учёта длины'                # старая бесконечная сессия (до 2026-10-28)
         elif sid and dept == 'studio' and cur and meta.get('film') and meta['film'] != cur: fresh = 'другой ролик'
         elif sid and meta.get('ctx', 0) > CTX_MAX: fresh = 'длинная история (%dk)' % (meta['ctx'] // 1000)
         if fresh: sid = None; print(time.strftime('%H:%M:%S'), desk, 'новая сессия:', fresh, flush=True)
@@ -823,7 +824,8 @@ def run_job(msg, post):
     fx = re.match(r'\s*Поправь (кадры|черновик)', msg['text'])                 # «Поправить» под кадрами / черновиком
     if fx and dept == 'studio': owner_fix(film or desk_film(desk), fx.group(1))
     env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept == 'studio' else '',
-               CLAUDE_CODE_AUTO_COMPACT_WINDOW='300000')                 # история длиннее ~300k — Claude сам сжимает (каждое пробуждение перечитывает её целиком)   # vrender: рендер только после «Ок»
+               CLAUDE_CODE_AUTO_COMPACT_WINDOW='300000')
+    if desk in ACC2_DESKS: env['CLAUDE_CONFIG_DIR'] = ACC2                # второй аккаунт Claude — его лимит (staff.ACC2_DESKS)                 # история длиннее ~300k — Claude сам сжимает (каждое пробуждение перечитывает её целиком)   # vrender: рендер только после «Ок»
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
     e = {'desk': desk, 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
          'film': film or (desk_film(desk) if dept == 'studio' else ''), 'full': msg.get('task') or msg['text'][:4000], 'tries': msg.get('tries', 0)}

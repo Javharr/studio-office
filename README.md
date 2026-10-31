@@ -137,3 +137,9 @@
 - `checkrun.py` после превью сам собирает лист `checks/sheet.png` (общий `_shared/_tools/sheet.py`, подписи — "labels" в request.json) и черновик `render.json`.
 - `finalize.py` — монтаж: Whisper против реплик сценария, коллаж, описание.txt (+ музыка CC BY из *_mix.py), строка в final/README.md.
   Монтажёра офис зовёт, только если Whisper не узнал реплику или нет блока «Название / описание».
+
+## Второй аккаунт Claude (2026-10-31)
+Pro-аккаунт lendo… вошёл в `~/.claude-acc2` (`CLAUDE_CONFIG_DIR=~/.claude-acc2 claude` → /login). Столы из `staff.ACC2_DESKS`
+(Сценарист, дизайнеры, Ревьюеры, Монтажёры) запускаются с `CLAUDE_CONFIG_DIR=~/.claude-acc2` — тратят его лимит; Аниматоры и Озвучка — основной.
+Память (`~/.claude/projects/-Users-javhar-projects-Videos/memory`) подключена второму аккаунту ссылкой. Сессию другого аккаунта не продолжить —
+при переводе стола офис начинает новую (`session_meta.json` → acc). Отключить — убрать стол из ACC2_DESKS (или папку ~/.claude-acc2).

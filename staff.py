@@ -160,6 +160,10 @@ DESKS = {
     'qa': ('Тестировщик', 'work', WORK, 'тест-кейсы, чек-листы, баг-репорты. Результат — файлы в папке работы (Markdown/таблица), в ответе коротко что сделал и где лежит.', False),
     'docs': ('Писатель', 'work', WORK, 'протоколы тестирования, ТЗ, инструкции, письма. Результат — файлы в папке работы, в ответе коротко что и где.', False),
 }
+# второй аккаунт Claude (Pro, lendo…) — вход в отдельной папке настроек (CLAUDE_CONFIG_DIR=~/.claude-acc2 claude → /login, 2026-10-31).
+# На нём столы полегче, чтобы не тратить лимит основного; Аниматоры и Озвучка — на основном (у Pro лимит в разы меньше).
+ACC2 = os.path.expanduser('~/.claude-acc2')
+ACC2_DESKS = {'writer', 'designer', 'designer2', 'reviewer', 'reviewer2', 'reviewer3', 'editor', 'editor2', 'editor3'} if os.path.exists(os.path.join(ACC2, '.claude.json')) else set()
 MODELS = {'writer': ('opus', 'medium'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids}}   # стол → (модель, усилие); остальные — по умолчанию
 NEXT = {k: 'editor' for k in TEAMS['animator']}           # конвейер; сценарий → Озвучка и голоса → Аниматор офис передаёт сам (pipeline.py)
 HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa', 'docs')}
