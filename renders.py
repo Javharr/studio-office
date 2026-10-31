@@ -81,6 +81,20 @@ def add(film, kind, devs=None):
         return j, line.index(j['id']) + 1
 
 
+def ctl_of(j):
+    return os.path.join(LOGS, j['id'] + '.devs.json')                # vqueue читает его на ходу: какие машины сейчас работают
+
+
+def set_devs(jid, devs):
+    """машины ролика — до старта и прямо во время рендера (выключил ноутбук — его кусок вернётся в очередь, доделают другие)."""
+    devs = [d for d in ('mac', 'pc', 'lap') if d in devs]
+    j = get(jid)
+    if not j or j['state'] not in ACTIVE + ('queued',) or not devs: return None
+    update(jid, devs=devs); os.makedirs(LOGS, exist_ok=True)
+    json.dump({'devs': devs}, open(ctl_of(j), 'w'))
+    return get(jid)
+
+
 def cancel(jid):
     """убрать из очереди; идёт — остановить (vqueue и Blender этого ролика на всех машинах)."""
     with lock:
@@ -182,7 +196,8 @@ def ranges(frames):
 
 def start_vqueue(j, rc, only=None):
     out = out_dir(rc, j['kind']); os.makedirs(LOGS, exist_ok=True)
-    env = dict(os.environ, VDEV=','.join(j['devs']), VARGS=rc.get(j['kind'] + '_args') or ('--res 40 --samples 6' if j['kind'] == 'draft' else '--samples 24'),
+    json.dump({'devs': j['devs']}, open(ctl_of(j), 'w'))
+    env = dict(os.environ, VDEV=','.join(j['devs']), VCTL=ctl_of(j), VARGS=rc.get(j['kind'] + '_args') or ('--res 40 --samples 6' if j['kind'] == 'draft' else '--samples 24'),
                VSUB=rc.get('sub', ''), VWAIT='')                     # VWAIT='' — машина подключается, только когда на ней нет НИКАКОГО Blender
     if only: env['VRANGES'] = only
     pr = subprocess.Popen([sys.executable, '-u', VQ, rc['scene'], out, str(rc['end']), str(rc.get('chunk', 120))], cwd=B, env=env,

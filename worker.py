@@ -909,6 +909,9 @@ def render_cmd(m, post):
                     if a.get('film') == os.path.basename(d): answered(a['desk'], a['film']); post({'desk': a['desk'], 'close_ask': a['film']})
             text = f'📺 «{t}» выпущен на YouTube — убрал в архив.' if rq.get('on') else f'↩ «{t}» вернул из архива в «Готово».'
             if rq.get('on'): event(f'«{t}» выпущен на YouTube', 'done', desk=desk)
+        elif rq.get('setdevs'):
+            j = renders.set_devs(rq['setdevs'].get('id', ''), renders.parse_devs(rq['setdevs'].get('devs', '')))
+            text = (f'🖥 «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}»: рендерят {renders.devs_text(j["devs"])}.' if j else 'Машины не поменял: задания уже нет или не выбрана ни одна.')
         elif rq.get('cancel'):
             j = renders.cancel(rq['cancel'])
             text = f'🗑 Убрал из очереди рендера: {renders.KIND[j["kind"]]} «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}».' if j else 'Этого задания в очереди уже нет.'
@@ -925,7 +928,7 @@ def render_cmd(m, post):
                     + ('' if renders.recipe(f) else f' Рецепта рендера (render.json) ещё нет — его запишет {name(renders.anim_of(f))}.'))
             event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
-    if rq.get('add') or rq.get('cancel'): desk = RENDER_DESK                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
+    if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 

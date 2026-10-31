@@ -240,6 +240,9 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4000)) or b'{}')
             rq = {}
             if d.get('cancel'): rq = {'cancel': re.sub(r'[^\w]', '', str(d['cancel']))[:40]}; text = 'Рендер: убрать из очереди — ' + str(d.get('title') or '')[:80]
+            elif isinstance(d.get('setdevs'), dict):
+                sd = d['setdevs']; rq = {'setdevs': {'id': re.sub(r'[^\w]', '', str(sd.get('id') or ''))[:40], 'devs': re.sub(r'[^a-z,]', '', str(sd.get('devs') or ''))[:20]}}
+                text = 'Рендер: машины — ' + ' + '.join(DEVN.get(x, x) for x in rq['setdevs']['devs'].split(',') if x) + ' — ' + str(d.get('title') or '')[:80]
             elif isinstance(d.get('add'), dict):
                 a = d['add']; film = re.sub(r'[^\w-]', '', str(a.get('film') or ''))[:80]; kind = 'final' if a.get('kind') == 'final' else 'draft'
                 rq = {'add': {'film': film, 'kind': kind, 'devs': str(a.get('devs') or 'mac,pc,lap')[:40]}}

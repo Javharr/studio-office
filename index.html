@@ -301,6 +301,7 @@
   .meta { font-size: 12.5px; color: var(--faint); overflow-wrap: anywhere; } .meta code { font: 11.5px var(--mono); }
   .sent { font-size: 14px; font-weight: 600; color: var(--ok); }
   .vnote { padding: 10px 12px; border-radius: 10px; background: var(--card2, rgba(127,127,127,.12)); color: var(--dim); font-size: 14px; }
+  .rdevs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .rdevs .dev2 { padding: 4px 10px; font-size: 13px; }
   .devs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); }
   .dev2 { all: unset; cursor: pointer; font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
   .dev2 small { font-weight: 400; } .dev2.on { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -864,7 +865,8 @@ function rqHTML() {
     <div><b>${esc(j.title)}</b> · ${j.kind === 'final' ? 'финал' : 'черновик'}<small>${esc(devsName(j.devs))} · ${
       j.state === 'queued' ? (j.recipe ? 'ждёт очереди' : 'ждёт рецепт от Аниматора') : j.state === 'running' ? `${j.done}/${j.end} кадров${j.t_start ? ' · идёт ' + ago(j.t_start) : ''}${j.tries ? ' · докрутка ' + j.tries : ''}`
       : j.state === 'fetching' ? 'забираю кадры с ПК и ноутбука' : j.state === 'assembling' ? 'собираю видео' : j.state === 'done' ? 'готово ' + when(j.t_end) + (j.note ? ' · ' + esc(j.note) : '')
-      : j.state === 'failed' ? 'ошибка: ' + esc(j.note) : 'убрано'}</small>${j.state === 'running' && j.end ? `<i class="bar"><b style="width:${Math.round(100 * j.done / j.end)}%"></b></i>` : ''}</div>
+      : j.state === 'failed' ? 'ошибка: ' + esc(j.note) : 'убрано'}</small>${j.state === 'running' && j.end ? `<i class="bar"><b style="width:${Math.round(100 * j.done / j.end)}%"></b></i>` : ''}${
+      j.pos && j.state !== 'assembling' ? `<span class="rdevs">${Object.entries(DEVN).map(([k, n]) => `<button type="button" class="dev2 ${(j.devs || []).includes(k) ? 'on' : ''}" data-rdev="${j.id}" data-rk2="${k}" data-t="${esc(j.title)}" aria-pressed="${(j.devs || []).includes(k)}">${n}</button>`).join('')}</span>` : ''}</div>
     ${j.pos ? `<button type="button" class="chipbtn" data-rcancel="${j.id}" data-t="${esc(j.title)}">${STOP.has(j.id) ? (j.state === 'queued' ? 'Точно убрать?' : 'Точно остановить?') : j.state === 'queued' ? '✕ Убрать' : '■ Стоп'}</button>` : ''}</div>`).join('')}</div></section>`;
 }
 function filmsHTML() {
@@ -1066,6 +1068,13 @@ function renderFilms() {
   q('[data-pub]', async b => { b.disabled = true; const on = !b.dataset.off, f = ((S && S.films) || []).find(x => x.id === b.dataset.pub);
     await post('/api/render', { pub: b.dataset.pub, on, title: b.dataset.t });
     PUBO[b.dataset.pub] = { on, t: Date.now() / 1000 }; if (f) f.published = on ? Date.now() / 1000 : 0; ARCH_OPEN = ARCH_OPEN || !on; redo(); setTimeout(load, 1500); });
+  q('[data-rdev]', async b => {                                      // машины рендера — можно менять прямо во время рендера
+    const j = ((S && S.renders) || []).find(x => x.id === b.dataset.rdev); if (!j) return;
+    const set = new Set(j.devs || []); set.has(b.dataset.rk2) ? set.delete(b.dataset.rk2) : set.add(b.dataset.rk2);
+    if (!set.size) { b.textContent = 'нужна хоть одна'; setTimeout(() => renderFilms(), 1500); return; }
+    j.devs = ['mac', 'pc', 'lap'].filter(x => set.has(x)); lastFilms = ''; renderFilms();
+    await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ setdevs: { id: j.id, devs: j.devs.join(',') }, title: b.dataset.t }) });
+    setTimeout(load, 1500); });
   q('[data-rcancel]', async b => { const id = b.dataset.rcancel;
     if (!STOP.has(id)) { STOP.add(id); redo(); setTimeout(() => { STOP.delete(id); redo(); }, 5000); return; }
     STOP.delete(id); b.disabled = true; await post('/api/render', { cancel: id, title: b.dataset.t });
