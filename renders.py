@@ -185,7 +185,7 @@ def start_vqueue(j, rc, only=None):
     env = dict(os.environ, VDEV=','.join(j['devs']), VARGS=rc.get(j['kind'] + '_args') or ('--res 40 --samples 6' if j['kind'] == 'draft' else '--samples 24'),
                VSUB=rc.get('sub', ''), VWAIT='')                     # VWAIT='' — машина подключается, только когда на ней нет НИКАКОГО Blender
     if only: env['VRANGES'] = only
-    pr = subprocess.Popen([sys.executable, '-u', VQ, rc['scene'], out, str(rc['end']), str(rc.get('chunk', 30))], cwd=B, env=env,
+    pr = subprocess.Popen([sys.executable, '-u', VQ, rc['scene'], out, str(rc['end']), str(rc.get('chunk', 120))], cwd=B, env=env,
                           stdin=subprocess.DEVNULL, stdout=open(log_of(j), 'a'), stderr=subprocess.STDOUT, start_new_session=True)
     PROCS[pr.pid] = pr
     return pr.pid
