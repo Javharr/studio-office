@@ -173,6 +173,7 @@ def _advance(post):
             notify(f'📜 Сценарий «{title}» одобрен.\n{name(who)} спрашивает: делать голоса?')
         elif (ps['stage'] == 'озвучка' and st.get('desk') in TEAMS['voice'] and time.time() - st.get('since', 0) > 300
               and st.get('voice_retry', 0) < 2 and idle(st['desk']) and not busy(st['desk']) and not held(st['desk'])
+              and not any(x.get('desk') == st['desk'] for x in _load(PAUSED, []))   # стол ждёт сброса лимита Claude — не плодить повторы
               and not any(a.get('film') == f for a in _load(ASKS, []))):  # Озвучка закончил, а golosa.wav нет (сбой AI Studio и т. п.) — повторить сам
             who = st['desk']; n = st.get('voice_retry', 0) + 1
             pipeline.save_status(d, voice_retry=n, since=time.time())
