@@ -126,7 +126,7 @@ def films():
             if st.get('published'): res.append({'id': base, 'title': pipeline.title_of(d), 'stage_i': 5, 'published': st['published']})
             continue
         ps = pipeline.state(d); f = pipeline.final_dir(d)
-        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), 'published': st.get('published', 0), **ps}
+        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), 'published': st.get('published', 0), 'want_anim': st.get('want_anim', ''), **ps}
         if ps['stage_i'] <= 1 and not ps['taken']:                     # свободный сценарий — на странице «Ролики»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
@@ -240,6 +240,9 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4000)) or b'{}')
             rq = {}
             if d.get('cancel'): rq = {'cancel': re.sub(r'[^\w]', '', str(d['cancel']))[:40]}; text = 'Рендер: убрать из очереди — ' + str(d.get('title') or '')[:80]
+            elif isinstance(d.get('assign'), dict):                        # «Аниматор: 1 / 2 / 3 / авто» на карточке ролика
+                ag = d['assign']; rq = {'assign': {'film': re.sub(r'[^\w-]', '', str(ag.get('film') or ''))[:80], 'desk': re.sub(r'[^\w]', '', str(ag.get('desk') or ''))[:20]}}
+                text = 'Аниматор для «%s»: %s' % (str(d.get('title') or rq['assign']['film'])[:80], rq['assign']['desk'] or 'авто')
             elif isinstance(d.get('setdevs'), dict):
                 sd = d['setdevs']; rq = {'setdevs': {'id': re.sub(r'[^\w]', '', str(sd.get('id') or ''))[:40], 'devs': re.sub(r'[^a-z,]', '', str(sd.get('devs') or ''))[:20]}}
                 text = 'Рендер: машины — ' + ' + '.join(DEVN.get(x, x) for x in rq['setdevs']['devs'].split(',') if x) + ' — ' + str(d.get('title') or '')[:80]

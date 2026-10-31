@@ -185,10 +185,26 @@ def advance(post):
     finally: adv_lock.release()
 
 
+ACC_LIM = os.path.join(HERE, 'acc_limit.json')                         # {'acc2': время сброса} — второй аккаунт упёрся в лимит
+
+
+def acc2_limited():
+    return _load(ACC_LIM, {}).get('acc2', 0) > time.time()
+
+
+def acc_of(desk):
+    """на каком аккаунте Claude запускать стол: второй — для ACC2_DESKS; пока он в лимите, Ревьюеры / Монтажёры / Сценарист — на основном
+    (без Ревьюера ролики встанут), а Аниматор 3 и дизайнеры ждут сброса."""
+    if desk not in ACC2_DESKS: return 'main'
+    if acc2_limited() and not desk.startswith(('animator', 'designer')): return 'main'
+    return 'acc2'
+
+
 def free(role, film=''):
     """свободный стол роли (Аниматор / Аниматор 2 …): не работает и не ждёт твоего ответа по другому ролику; все заняты — None."""
     asks = _load(ASKS, [])
     for k in TEAMS.get(role, (role,)):
+        if k in ACC2_DESKS and acc_of(k) == 'acc2' and acc2_limited(): continue   # его аккаунт в лимите — новых роликов не даём
         if k not in running and not busy(k) and not any(a.get('desk') == k and a.get('film') != film for a in asks): return k
 
 
@@ -228,7 +244,7 @@ def _advance(post):
                               f'stickmen/drafts/{f}/сценарий.md. Если AI Studio показывает окна «Welcome» и т. п. — закрой их и продолжай.'}, post)
             event(f'{name(who)}: голоса «{title}» — повтор {n}/2', 'handoff', desk=who, to=who)
         elif ps['stage'] == 'сцена' and st.get('desk') not in TEAMS['animator']:   # голоса готовы → Аниматор начинает сам, без вопроса
-            who = free('animator', f)
+            who = st.get('want_anim') if st.get('want_anim') in TEAMS['animator'] else free('animator', f)   # владелец выбрал Аниматора на карточке
             if not who: continue                                        # все аниматоры заняты — начнёт первый освободившийся
             if st.get('asked') in TEAMS['animator']:                    # старая карточка «Делать сцену?» — убрать
                 post({'desk': st['asked'], 'close_ask': f, 'review': None}); answered(st['asked'], f)
@@ -619,6 +635,8 @@ def pause(e, err, post):
     """задача упёрлась в лимит Claude → в paused.json; после сброса офис продолжит её в той же сессии (unpause)."""
     desk = e['desk']; tries = e.get('tries', 0) + 1; reset = limit_reset(err)
     at = (reset + 120) if reset and reset > time.time() else time.time() + 20 * 60      # время сброса не сказали — пробуем раз в 20 мин
+    if (e.get('acc') or acc_of(desk)) == 'acc2':                         # лимит второго аккаунта: Ревьюеры и др. пока перейдут на основной
+        with lock: json.dump({'acc2': at}, open(ACC_LIM, 'w'))
     if tries > 15:                                                       # ~5 ч без толку — сдаёмся, пусть решает владелец
         post({'id': None if e.get('answered') else e['id'], 'desk': desk, 'role': 'bot', 'final': not e.get('answered'),
               'text': '⚠️ Лимит Claude так и не сбросился — задачу не продолжил. Напиши ещё раз, когда лимит появится.'}); mark(desk, 'idle'); return
@@ -741,7 +759,7 @@ def finish(e, final, handoffs, renderq, post):
     if e.get('sid'):
         with lock:
             s2 = _load(SESS, {}); s2[desk] = e['sid']; json.dump(s2, open(SESS, 'w', encoding='utf-8'), indent=1)
-            m2 = _load(SMETA, {}); m2[desk] = {'sid': e['sid'], 'film': e.get('film', ''), 'ctx': e.get('ctx') or (m2.get(desk) or {}).get('ctx', 0), 'acc': 'acc2' if desk in ACC2_DESKS else 'main'}
+            m2 = _load(SMETA, {}); m2[desk] = {'sid': e['sid'], 'film': e.get('film', ''), 'ctx': e.get('ctx') or (m2.get(desk) or {}).get('ctx', 0), 'acc': e.get('acc') or acc_of(desk)}
             json.dump(m2, open(SMETA, 'w', encoding='utf-8'), indent=1)
     err = None
     if final and final.get('is_error') and is_limit(str(final.get('result') or '')):   # кончился лимит Claude — продолжим сами после сброса
@@ -800,7 +818,7 @@ def run_job(msg, post):
     sid, fresh = msg.get('sid'), ''                                     # продолжение после лимита — та самая сессия
     if not sid:
         sid = _load(SESS, {}).get(desk); meta = _load(SMETA, {}).get(desk) or {}; cur = msg.get('film') or (desk_film(desk) if dept == 'studio' else '')
-        if sid and meta.get('acc', 'main') != ('acc2' if desk in ACC2_DESKS else 'main'): fresh = 'другой аккаунт Claude'   # сессию другого аккаунта не продолжить
+        if sid and meta.get('acc', 'main') != acc_of(desk): fresh = 'другой аккаунт Claude'   # сессию другого аккаунта не продолжить
         elif sid and meta.get('sid') != sid: fresh = 'сессия без учёта длины'                # старая бесконечная сессия (до 2026-10-28)
         elif sid and dept == 'studio' and cur and meta.get('film') and meta['film'] != cur: fresh = 'другой ролик'
         elif sid and meta.get('ctx', 0) > CTX_MAX: fresh = 'длинная история (%dk)' % (meta['ctx'] // 1000)
@@ -825,9 +843,9 @@ def run_job(msg, post):
     if fx and dept == 'studio': owner_fix(film or desk_film(desk), fx.group(1))
     env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept == 'studio' else '',
                CLAUDE_CODE_AUTO_COMPACT_WINDOW='300000')
-    if desk in ACC2_DESKS: env['CLAUDE_CONFIG_DIR'] = ACC2                # второй аккаунт Claude — его лимит (staff.ACC2_DESKS)                 # история длиннее ~300k — Claude сам сжимает (каждое пробуждение перечитывает её целиком)   # vrender: рендер только после «Ок»
+    if acc_of(desk) == 'acc2': env['CLAUDE_CONFIG_DIR'] = ACC2                # второй аккаунт Claude — его лимит (staff.ACC2_DESKS)                 # история длиннее ~300k — Claude сам сжимает (каждое пробуждение перечитывает её целиком)   # vrender: рендер только после «Ок»
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
-    e = {'desk': desk, 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
+    e = {'desk': desk, 'acc': acc_of(desk), 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
          'film': film or (desk_film(desk) if dept == 'studio' else ''), 'full': msg.get('task') or msg['text'][:4000], 'tries': msg.get('tries', 0)}
     final, handoffs, renderq, pr = None, [], [], None
     try:
@@ -876,9 +894,14 @@ def dreq(m, state):
         json.dump(r[-60:], open(DREQ, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
+SKIP = set()                                                         # (стол, ролик): ролик передали другому Аниматору — его задачи в очереди не берём
+
+
 def desk_loop(desk, q, post):
     while True:
-        m = q.get(); running.add(desk); dreq(m, 'work'); jobs(start=m['id'])
+        m = q.get()
+        if (desk, m.get('film')) in SKIP and m.get('role') != 'user': jobs(drop=m['id']); continue
+        running.add(desk); dreq(m, 'work'); jobs(start=m['id'])
         try: run_job(m, post)
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'job:', e, flush=True); mark(desk, 'idle')
@@ -887,6 +910,32 @@ def desk_loop(desk, q, post):
 
 
 SEEN = []                                                            # id сообщений, уже взятых в работу (облако может прислать повтор)
+
+
+def assign_film(f, new, post):
+    """владелец выбрал Аниматора для ролика (карточка на «Роликах»): до анимации — запомнить; в работе — прежнего остановить, новому продолжить по файлам."""
+    d = os.path.join(DRAFTS, os.path.basename(f)); f = os.path.basename(d)
+    if not os.path.isdir(d): return 'Нет такого ролика.'
+    title = pipeline.title_of(d); st = pipeline.status(d); ps = pipeline.state(d)
+    if new not in TEAMS['animator']:
+        pipeline.save_status(d, want_anim=''); return f'«{title}»: Аниматора выберет офис сам (первого свободного).'
+    old = st.get('desk') if st.get('desk') in TEAMS['animator'] else ''
+    pipeline.save_status(d, want_anim=new)
+    if not old or ps['stage_i'] < 3: return f'«{title}» достанется {name(new)}, когда дойдёт до анимации.'
+    if old == new: return f'«{title}» и так у {name(new)}.'
+    if ps['stage_i'] > 3: return f'«{title}» уже на рендере / монтаже — Аниматор ему не нужен. Запомнил {name(new)} на правки.'
+    SKIP.add((old, f)); SKIP.discard((new, f))
+    for x in list(bg().values()):                                        # прежний Аниматор работает над этим роликом — остановить
+        if x.get('desk') == old and (x.get('film') == f or title in (x.get('text') or '') or f in (x.get('text') or '')) and pid_alive(x['pid']):
+            try: subprocess.run(['pkill', '-TERM', '-P', str(x['pid'])]); os.kill(x['pid'], 15)
+            except OSError: pass
+    pipeline.save_status(d, desk=new, asked=new, since=time.time())
+    dispatch({'id': 'as%d' % (time.time() * 1000), 'desk': new, 'film': f, 'kind': 'take',
+              'text': f'Владелец передал тебе «{title}» (stickmen/drafts/{f}) от {name(old)}. Продолжи сцену и кадры-превью с того места, где он остановился: '
+                      f'сценарий stickmen/drafts/{f}/сценарий.md, голоса golosa.wav, его сцена — stickmen/_build/ (render.json → scene, или по имени ролика), '
+                      f'итоги проверок — stickmen/drafts/{f}/checks/. Что сделано — не переделывай. Проверки и превью — через заявку офису (checks/request.json).'}, post)
+    event(f'Владелец: «{title}» — от {name(old)} к {name(new)}', 'handoff', desk=old, to=new)
+    return f'«{title}»: {name(old)} остановлен, продолжает {name(new)}.'
 
 
 RENDER_DESK = 'editor'                                               # от чьего имени сообщения очереди рендера
@@ -911,6 +960,8 @@ def render_cmd(m, post):
                     if a.get('film') == os.path.basename(d): answered(a['desk'], a['film']); post({'desk': a['desk'], 'close_ask': a['film']})
             text = f'📺 «{t}» выпущен на YouTube — убрал в архив.' if rq.get('on') else f'↩ «{t}» вернул из архива в «Готово».'
             if rq.get('on'): event(f'«{t}» выпущен на YouTube', 'done', desk=desk)
+        elif rq.get('assign'):
+            text = assign_film(rq['assign'].get('film', ''), rq['assign'].get('desk', ''), post)
         elif rq.get('setdevs'):
             j = renders.set_devs(rq['setdevs'].get('id', ''), renders.parse_devs(rq['setdevs'].get('devs', '')))
             text = (f'🖥 «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}»: рендерят {renders.devs_text(j["devs"])}.' if j else 'Машины не поменял: задания уже нет или не выбрана ни одна.')
@@ -930,7 +981,8 @@ def render_cmd(m, post):
                     + ('' if renders.recipe(f) else f' Рецепта рендера (render.json) ещё нет — его запишет {name(renders.anim_of(f))}.'))
             event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
-    if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
+    if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK
+    if rq.get('assign'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 

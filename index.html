@@ -301,6 +301,7 @@
   .meta { font-size: 12.5px; color: var(--faint); overflow-wrap: anywhere; } .meta code { font: 11.5px var(--mono); }
   .sent { font-size: 14px; font-weight: 600; color: var(--ok); }
   .vnote { padding: 10px 12px; border-radius: 10px; background: var(--card2, rgba(127,127,127,.12)); color: var(--dim); font-size: 14px; }
+  .apick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; font-size: 13px; color: var(--dim); } .apick .dev2 { padding: 3px 10px; font-size: 13px; }
   .rdevs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .rdevs .dev2 { padding: 4px 10px; font-size: 13px; }
   .devs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); }
   .dev2 { all: unset; cursor: pointer; font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
@@ -843,6 +844,11 @@ function actCard(f) {
   if (!body) body = `<div class="say">${esc(f.next || f.stage)}</div>${talk(f)}`;
   return `<article class="fc act" data-f="${esc(f.id)}">${head(f, '<span class="pill wait">ждёт тебя</span>')}${steps(f)}${SENT[f.id] ? sentHTML(f) : body}${outs(f)}</article>`;
 }
+const APICK = [['', 'авто'], ['animator', '1'], ['animator2', '2'], ['animator3', '3']];
+function animPick(f) {                                                 // кому из Аниматоров ролик: до анимации — запомнить, в работе — передать
+  const cur = (f.want_anim || ((f.desk || '').startsWith('animator') ? f.desk : '')) || '';
+  return `<div class="apick"><span>Аниматор:</span>${APICK.map(([k, n]) => `<button type="button" class="dev2 ${cur === k ? 'on' : ''}" data-apick="${esc(f.id)}" data-ak="${k}" data-t="${esc(f.title)}">${n}</button>`).join('')}</div>`;
+}
 function workCard(f) {
   const w = (S && S.work) || {}, d = busyOf(f), last = ((S && S.last) || {})[f.id], own = AG[f.owner] ? f.owner : '';
   const idle = own && !w[own] && !(S.desks && S.desks[own] && S.desks[own].status === 'work');
@@ -850,7 +856,8 @@ function workCard(f) {
     : f.checking ? `<div class="now2"><i class="dot work"></i><span><b>Офис</b> проверяет сцену и делает кадры-превью · ${ago(f.checking)}</span><small>без Claude: пересечения, обрезка, предмет, действие, лицо, физика — итог придёт Аниматору</small></div>`
     : own ? `<div class="now2"><span>Ход за <b>${esc(deskName(own))}</b> — ${esc(lc(f.next))}</span>${idle && f.stage_i < 4 ? ` <button type="button" class="chipbtn p" data-step="${esc(f.id)}" data-desk="${own}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">▶ ${esc(f.next)}</button>` : ''}</div>` : '';
   const lastH = last ? `<div class="last">${who(last.desk, last.t)}<div class="say">${fold({ id: 'l' + f.id, text: last.text }, md(last.text), 280)}</div></div>` : '';
-  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${f.rjob ? '' : now}${lastH}${outs(f)}${talk(f)}</article>`;
+  const pick = f.stage_i >= 1 && f.stage_i <= 3 ? animPick(f) : '';
+  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${f.rjob ? '' : now}${pick}${lastH}${outs(f)}${talk(f)}</article>`;
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
   <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}
@@ -1068,6 +1075,13 @@ function renderFilms() {
   q('[data-pub]', async b => { b.disabled = true; const on = !b.dataset.off, f = ((S && S.films) || []).find(x => x.id === b.dataset.pub);
     await post('/api/render', { pub: b.dataset.pub, on, title: b.dataset.t });
     PUBO[b.dataset.pub] = { on, t: Date.now() / 1000 }; if (f) f.published = on ? Date.now() / 1000 : 0; ARCH_OPEN = ARCH_OPEN || !on; redo(); setTimeout(load, 1500); });
+  q('[data-apick]', async b => {
+    const f = ((S && S.films) || []).find(x => x.id === b.dataset.apick); if (!f) return;
+    const busyNow = (f.desk || '').startsWith('animator') && f.stage_i === 3 && f.desk !== b.dataset.ak && b.dataset.ak;
+    if (busyNow && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Передать?'; setTimeout(() => { b.dataset.sure = ''; lastFilms = ''; renderFilms(); }, 3000); return; }
+    f.want_anim = b.dataset.ak; if (busyNow) f.desk = b.dataset.ak; lastFilms = ''; renderFilms();
+    await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assign: { film: f.id, desk: b.dataset.ak }, title: b.dataset.t }) });
+    setTimeout(load, 1500); });
   q('[data-rdev]', async b => {                                      // машины рендера — можно менять прямо во время рендера
     const j = ((S && S.renders) || []).find(x => x.id === b.dataset.rdev); if (!j) return;
     const set = new Set(j.devs || []); set.has(b.dataset.rk2) ? set.delete(b.dataset.rk2) : set.add(b.dataset.rk2);
