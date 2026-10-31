@@ -233,6 +233,7 @@ def _advance(post):
 
 
 DSTATE = os.path.join(HERE, 'designer_state.json'); IMPROVE = os.path.join(V, '_shared', '_improve')
+NO_NEXT = os.path.exists(os.path.join(HERE, 'designer.nonext'))     # 3D-дизайнеры доделывают начатое, новых предложений сами не берут (владелец, 2026-10-31)
 
 
 def imp_stage(fd):
@@ -280,8 +281,9 @@ def designer(post):
             except OSError: pass
             dispatch({'id': 'da%d' % (now * 1000), 'desk': to(slug), 'kind': 'take',
                       'text': f'Владелец принял улучшение «{title}» ({rel}). Допиши правило в _docs (03 — сцены; библиотека — README папок), чтобы Аниматоры и Ревьюер '
-                              f'им пользовались («Статус: принято» в note.md офис уже дописал). Потом возьми следующее из _shared/_improve/todo.md и подготовь по нему '
-                              f'ПРЕДЛОЖЕНИЕ (plan.md) — делать начнёшь только после «Делай».'}, post)
+                              f'им пользовались («Статус: принято» в note.md офис уже дописал). '
+                              + ('Новое из todo.md НЕ бери — владелец сам скажет, когда (не мешать Аниматорам и беречь лимиты).' if NO_NEXT else
+                                 'Потом возьми следующее из _shared/_improve/todo.md и подготовь по нему ПРЕДЛОЖЕНИЕ (plan.md) — делать начнёшь только после «Делай».')}, post)
             event(f'Владелец принял улучшение «{title}»', 'done', desk='designer')
         elif os.path.exists(os.path.join(fd, '.go')) and slug not in ds['go']:
             ds['go'].append(slug); save()
@@ -293,7 +295,7 @@ def designer(post):
             ds['no'].append(slug); save()
             dispatch({'id': 'dn%d' % (now * 1000), 'desk': to(slug), 'kind': 'take',
                       'text': f'Владелец сказал «не надо» на предложение «{title}» ({rel}). Ничего по нему не делай, убери из _shared/_improve/todo.md. '
-                              f'Возьми следующее из todo.md и подготовь по нему ПРЕДЛОЖЕНИЕ (plan.md).'}, post)
+                              + ('Новое из todo.md НЕ бери — владелец сам скажет, когда.' if NO_NEXT else 'Возьми следующее из todo.md и подготовь по нему ПРЕДЛОЖЕНИЕ (plan.md).')}, post)
             event(f'Владелец: «{title}» — не надо', 'info', desk='designer')
     for fd in sorted(d for d in glob.glob(os.path.join(IMPROVE, '*')) if os.path.isdir(d)):     # новое предложение / готовое «было / стало» → владельцу
         slug = os.path.basename(fd); st = imp_stage(fd)
