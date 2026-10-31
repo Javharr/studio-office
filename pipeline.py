@@ -139,7 +139,7 @@ def films_in_work():
     """ролики, отданные в работу (есть office.json) и ещё не готовые."""
     out = []
     for d in sorted(glob.glob(os.path.join(DRAFTS, '*'))):
-        if os.path.isdir(d) and os.path.exists(os.path.join(d, 'office.json')):
+        if os.path.isdir(d) and not os.path.basename(d).startswith('_') and os.path.exists(os.path.join(d, 'office.json')):
             s = state(d)
             if s['stage_i'] < 5: out.append((d, s))
     return out

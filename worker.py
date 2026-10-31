@@ -960,6 +960,14 @@ def render_cmd(m, post):
                     if a.get('film') == os.path.basename(d): answered(a['desk'], a['film']); post({'desk': a['desk'], 'close_ask': a['film']})
             text = f'📺 «{t}» выпущен на YouTube — убрал в архив.' if rq.get('on') else f'↩ «{t}» вернул из архива в «Готово».'
             if rq.get('on'): event(f'«{t}» выпущен на YouTube', 'done', desk=desk)
+        elif rq.get('drop'):
+            src = os.path.join(DRAFTS, os.path.basename(rq['drop'])); st = pipeline.status(src) if os.path.isdir(src) else {}
+            if not os.path.isdir(src): text = 'Этого сценария уже нет.'
+            elif st.get('script_ok') or os.path.exists(os.path.join(src, 'golosa.wav')): text = 'Этот ролик уже в работе — убирать не стал (останови его в чате, если нужно).'
+            else:
+                os.makedirs(os.path.join(DRAFTS, '_otkaz'), exist_ok=True); t = pipeline.title_of(src)
+                shutil.move(src, os.path.join(DRAFTS, '_otkaz', os.path.basename(src)))
+                text = f'🗑 «{t}» убрал из роликов (лежит в stickmen/drafts/_otkaz/, если передумаешь).'
         elif rq.get('assign'):
             text = assign_film(rq['assign'].get('film', ''), rq['assign'].get('desk', ''), post)
         elif rq.get('setdevs'):
@@ -982,7 +990,7 @@ def render_cmd(m, post):
             event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
     if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK
-    if rq.get('assign'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
+    if rq.get('assign') or rq.get('drop'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 

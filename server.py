@@ -120,7 +120,7 @@ def films():
     """ролики по папкам drafts/ и final/ → этап (по готовым файлам, pipeline.py)."""
     import pipeline
     res = []
-    for i, d in enumerate(sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d)], key=os.path.getmtime, reverse=True)):
+    for i, d in enumerate(sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d) and not os.path.basename(d).startswith('_')], key=os.path.getmtime, reverse=True)):
         base = os.path.basename(d); st = pipeline.status(d) or {}
         if i >= 12:                                                     # старые — только выпущенные на YouTube (для архива)
             if st.get('published'): res.append({'id': base, 'title': pipeline.title_of(d), 'stage_i': 5, 'published': st['published']})
@@ -240,6 +240,8 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4000)) or b'{}')
             rq = {}
             if d.get('cancel'): rq = {'cancel': re.sub(r'[^\w]', '', str(d['cancel']))[:40]}; text = 'Рендер: убрать из очереди — ' + str(d.get('title') or '')[:80]
+            elif d.get('drop'):                                            # «Не надо» на сценарии — в drafts/_otkaz/ (не удаляем)
+                rq = {'drop': re.sub(r'[^\w-]', '', str(d['drop']))[:80]}; text = 'Сценарий не нужен — ' + str(d.get('title') or rq['drop'])[:80]
             elif isinstance(d.get('assign'), dict):                        # «Аниматор: 1 / 2 / 3 / авто» на карточке ролика
                 ag = d['assign']; rq = {'assign': {'film': re.sub(r'[^\w-]', '', str(ag.get('film') or ''))[:80], 'desk': re.sub(r'[^\w]', '', str(ag.get('desk') or ''))[:20]}}
                 text = 'Аниматор для «%s»: %s' % (str(d.get('title') or rq['assign']['film'])[:80], rq['assign']['desk'] or 'авто')

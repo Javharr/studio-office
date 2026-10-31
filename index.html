@@ -835,7 +835,7 @@ const sentHTML = f => SENT[f.id] ? `<div class="sent">✓ ${esc(SENT[f.id].text)
 function actCard(f) {
   let body = asksOf(f).map(a => askHTML(a, f)).join('');
   if (!body && f.script && !f.taken) body = `<div class="ask"><details class="sc" data-k="${esc(f.id)}"><summary>Читать сценарий</summary><pre>${esc(f.script)}</pre></details>
-    <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${fixBtn('s' + f.id, '✎ Поправить')}</div>
+    <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${fixBtn('s' + f.id, '✎ Поправить')}<button type="button" data-drop="${esc(f.id)}" data-t="${esc(f.title)}">${DROPQ.has(f.id) ? 'Точно убрать?' : 'Не надо'}</button></div>
     ${FIX.has('s' + f.id) ? box('s' + f.id, 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
   if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
     body = `<div class="ask rev">${who(desk)}<div class="say">${dr ? 'Черновое видео' : 'Кадры-превью'} (версия ${when(dr ? f.draft_t : f.sheet_t)}) ${dr ? 'ждёт' : 'ждут'} твоего решения.</div><div class="mw">${media(dr ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
@@ -845,6 +845,7 @@ function actCard(f) {
   if (!body) body = `<div class="say">${esc(f.next || f.stage)}</div>${talk(f)}`;
   return `<article class="fc act" data-f="${esc(f.id)}">${head(f, '<span class="pill wait">ждёт тебя</span>')}${steps(f)}${SENT[f.id] ? sentHTML(f) : body}${outs(f)}</article>`;
 }
+const DROPQ = new Set();
 const APICK = [['', 'авто'], ['animator', '1'], ['animator2', '2'], ['animator3', '3']];
 function crewHTML(f) {                                                 // кто над роликом работал / работает / будет
   const c = f.crew || {}, rows = [['writer', '✍️'], ['voice', '🎙'], ['animator', '🎬'], ['reviewer', '🔍'], ['editor', '✂️']];
@@ -1084,6 +1085,12 @@ function renderFilms() {
   q('[data-pub]', async b => { b.disabled = true; const on = !b.dataset.off, f = ((S && S.films) || []).find(x => x.id === b.dataset.pub);
     await post('/api/render', { pub: b.dataset.pub, on, title: b.dataset.t });
     PUBO[b.dataset.pub] = { on, t: Date.now() / 1000 }; if (f) f.published = on ? Date.now() / 1000 : 0; ARCH_OPEN = ARCH_OPEN || !on; redo(); setTimeout(load, 1500); });
+  q('[data-drop]', async b => {                                      // сценарий не нужен — убрать (второе нажатие подтверждает)
+    const id = b.dataset.drop;
+    if (!DROPQ.has(id)) { DROPQ.add(id); lastFilms = ''; renderFilms(); setTimeout(() => { DROPQ.delete(id); lastFilms = ''; renderFilms(); }, 4000); return; }
+    DROPQ.delete(id); if (S && S.films) S.films = S.films.filter(x => x.id !== id); lastFilms = ''; renderFilms();
+    await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drop: id, title: b.dataset.t }) });
+    setTimeout(load, 1500); });
   q('[data-apick]', async b => {
     const f = ((S && S.films) || []).find(x => x.id === b.dataset.apick); if (!f) return;
     const busyNow = (f.desk || '').startsWith('animator') && f.stage_i === 3 && f.desk !== b.dataset.ak && b.dataset.ak;
