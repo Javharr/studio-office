@@ -172,9 +172,15 @@ def _advance(post):
                 post({'desk': a['desk'], 'close_ask': a['film'], 'review': a['review']}); answered(a['desk'], a['film'])
         elif a.get('options') and os.path.isdir(fd) and pipeline.state(fd).get('review') == 'preview':   # «где рендерить» до одобрения кадров — убрать
             post({'desk': a['desk'], 'close_ask': a['film'], 'review': None}); answered(a['desk'], a['film'])
-    for d, ps in pipeline.films_in_work():
+    fw = list(pipeline.films_in_work())
+    staff_ = set(TEAMS['voice']) | set(TEAMS['animator']) | set(TEAMS.get('reviewer', ())) | set(TEAMS['editor'])
+    active = [os.path.basename(d) for d, ps in fw if 2 <= ps['stage_i'] <= 4 and ps['stage'] not in ('монтаж: проверка и описание', 'готово')
+              and (pipeline.status(d).get('desk') in staff_ or pipeline.status(d).get('asked') in staff_)]
+    for d, ps in fw:
         f = os.path.basename(d); st = pipeline.status(d); title = pipeline.title_of(d)
         if ps['stage'] == 'озвучка' and st.get('script_ok') and st.get('desk') not in TEAMS['voice'] and st.get('asked') not in TEAMS['voice']:
+            if len(active) >= MAX_ACTIVE: continue                       # уже MAX_ACTIVE роликов в работе — сценарий ждёт, пока один дойдёт до финала (лимиты Claude)
+            active.append(f)
             who = free('voice', f)
             if not who: continue                                        # все озвучщики заняты — спросим, когда кто-то освободится
             task = f'Голоса для «{title}»: сценарий stickmen/drafts/{f}/сценарий.md (реплики и подача — в нём)'
@@ -232,6 +238,7 @@ def _advance(post):
             notify(f'✅ «{title}» готов полностью — видео, проверка и описание (stickmen/final/README.md). Можно выкладывать.')
 
 
+MAX_ACTIVE = 3                                                       # роликов в работе одновременно (озвучка → финал); владелец, 2026-10-31
 DSTATE = os.path.join(HERE, 'designer_state.json'); IMPROVE = os.path.join(V, '_shared', '_improve')
 NO_NEXT = os.path.exists(os.path.join(HERE, 'designer.nonext'))     # 3D-дизайнеры доделывают начатое, новых предложений сами не берут (владелец, 2026-10-31)
 
