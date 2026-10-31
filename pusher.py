@@ -71,9 +71,7 @@ def upload(url):
     try: mt = os.path.getmtime(full)
     except OSError: return
     if sent.get(rel) == mt: return
-    if full.lower().endswith('.mp4'):                    # черновое видео — как есть, если не огромное
-        if os.path.getsize(full) <= 40_000_000: post('/api/upload?p=' + quote(rel), open(full, 'rb').read(), 'video/mp4', 300); sent[rel] = mt
-        return
+    if full.lower().endswith('.mp4'): return              # видео на сайт не шлём (память Railway платная) — оно приходит в Telegram
     from PIL import Image
     im = Image.open(full).convert('RGB'); im.thumbnail((1400, 1400))
     buf = io.BytesIO(); im.save(buf, 'JPEG', quality=82)

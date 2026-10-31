@@ -27,7 +27,8 @@ try:
                         + (['--stills', str(rq['stills'])] if rq.get('stills') and rq.get('checks_on_stills') else []), os.path.join(ck, 'allcheck.log'))
         done['summary'] = [ln.replace('ALLCHECK ', '', 1) for ln in txt.splitlines() if ln.startswith('ALLCHECK ') and 'отчёты' not in ln]
         m = re.search(r'CLIP frames with hits: (\d+)', txt); done['clip'] = int(m.group(1)) if m else None
-        if 'Traceback' in txt or code: done['errors'].append('проверка упала (код %s) — см. checks/allcheck.log: %s' % (code, txt[txt.rfind('Traceback'):][:400] if 'Traceback' in txt else ''))
+        if 'ALLCHECK ИТОГ' not in txt or code:                          # одна проверка упала — allcheck пишет это в итог и идёт дальше; превью всё равно делаем
+            done['errors'].append('проверка не дошла до конца (код %s) — см. checks/allcheck.log: %s' % (code, txt[txt.rfind('Traceback'):][:400] if 'Traceback' in txt else ''))
     if rq.get('stills') and not done['errors']:
         out = os.path.join(d, 'stills')
         code, txt = run([scene, '--stills', str(rq['stills']), '--res', str(rq.get('res', 50)), '--samples', str(rq.get('samples', 12)), '--out', rel(out)] + extra,

@@ -23,7 +23,7 @@ import hashlib, gzip
 SESSION = hmac.new(TOKEN.encode(), ('%s:%s' % (USER, PASS)).encode(), hashlib.sha256).hexdigest()   # смена пароля → все сессии недействительны
 FAILS = {}                           # ip → (число неудач, время) — притормаживаем подбор пароля
 BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты); порядок — от старых к новым
-BLOBS_MAX = 150 * 1024 * 1024         # память Railway платная: больше — выкидываем самые старые (было до 400 файлов, с видео — сотни МБ)
+BLOBS_MAX = 80 * 1024 * 1024          # память Railway платная: больше — выкидываем самые старые (было до 400 файлов, с видео — сотни МБ)
 MSGS = []                             # облако: чат с сотрудниками  {id, desk, role: user|bot|tool, text, t, state: queued|taken|done}
 RESTORED = [False]                    # переписку с Мака возвращаем один раз за запуск облака
 from staff import DESKS as STAFF, DEPTS as STAFF_DEPTS, TEAMS, dept_desks
@@ -351,6 +351,7 @@ class H(BaseHTTPRequestHandler):
             PUSHED['state'] = json.loads(body); PUSHED['at'] = time.time(); return self.send(200, BOOT.encode(), 'text/plain')
         if u.path == '/api/upload':
             p = parse_qs(u.query).get('p', [''])[0]
+            if self.headers.get('Content-Type', '').startswith('video/'): return self.send(200, b'skip', 'text/plain')   # видео — только в Telegram
             BLOBS.pop(p, None); BLOBS[p] = (self.headers.get('Content-Type', 'image/jpeg'), body)
             while len(BLOBS) > 1 and sum(len(b[1]) for b in BLOBS.values()) > BLOBS_MAX: BLOBS.pop(next(iter(BLOBS)))
             return self.send(200, b'ok', 'text/plain')

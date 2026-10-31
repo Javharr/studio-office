@@ -300,6 +300,7 @@
   .chipbtn.p { background: var(--accent); color: #fff; } .chipbtn:focus-visible { outline: 2px solid var(--accent); }
   .meta { font-size: 12.5px; color: var(--faint); overflow-wrap: anywhere; } .meta code { font: 11.5px var(--mono); }
   .sent { font-size: 14px; font-weight: 600; color: var(--ok); }
+  .vnote { padding: 10px 12px; border-radius: 10px; background: var(--card2, rgba(127,127,127,.12)); color: var(--dim); font-size: 14px; }
   .devs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); }
   .dev2 { all: unset; cursor: pointer; font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
   .dev2 small { font-weight: 400; } .dev2.on { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -668,7 +669,7 @@ function msgHTML(m) {
   if (m.role === 'user') return `<div class="m me"><div class="bub">${fold(m, md(m.text), 260)}<span class="tm">${tm(m.t)}</span></div></div>`;
   if (m.role === 'tool') return `<div class="m tool"><span>${esc(m.text)}</span></div>`;
   const mach = () => { const ms = (S && S.render && S.render.machines) || []; return ms.length ? `<div style="font-size:12.5px;color:var(--dim);margin-top:6px">Сейчас: ${ms.map(x => `${x.name} — ${x.online === false ? 'не в сети' : x.running ? 'рендерит' : 'свободен'}`).join(' · ')}</div>` : ''; };
-  const media = !m.media ? '' : m.media.includes('.mp4') ? `<video class="sheet" src="${m.media}" controls playsinline preload="metadata"></video>`
+  const media = !m.media ? '' : m.media.includes('.mp4') ? (CLOUD ? `<div class="vnote">🎬 Видео пришло в Telegram</div>` : `<video class="sheet" src="${m.media}" controls playsinline preload="metadata"></video>`)
     : `<a href="${m.media}" target="_blank" rel="noopener"><img class="sheet" src="${m.media}" alt="Кадры-превью" loading="lazy"></a>`;
   if (m.ask && m.ask.review) return `<div class="m"><img src="${deskAv(m.desk)}" alt=""><div class="bub"><span class="nm">${esc(deskName(m.desk))}</span>${md(m.text)}${media}<span class="tm">${tm(m.t)}</span>
       ${m.ask.state === 'open' ? `<div class="acts">${m.ask.review === 'draft' ? `<button type="button" class="p" data-ans="${m.id}" data-choice="ok" data-rk="final">Ок → финал</button>`
@@ -782,7 +783,7 @@ const talkTo = f => AG[f.owner] ? f.owner : AG[f.desk] ? f.desk : 'studio';
 const lc = x => x ? x[0].toLowerCase() + x.slice(1) : '';
 const ago = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 1 ? 'только начал' : m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин'; };
 const steps = f => `<div class="steps" aria-label="Этап: ${esc(f.stage)}">${STAGES.map((s, i) => `<span class="${f.stage_i === 5 || i < f.stage_i ? 'on' : i === f.stage_i ? 'cur' : ''}">${s}</span>`).join('')}</div>`;
-const media = (src, auto) => !src ? '' : src.includes('.mp4') ? `<video class="fmedia" src="${src}" controls playsinline preload="metadata"${auto ? ' autoplay' : ''}></video>`
+const media = (src, auto) => !src ? '' : src.includes('.mp4') ? (CLOUD ? `<div class="vnote">🎬 Видео пришло в Telegram</div>` : `<video class="fmedia" src="${src}" controls playsinline preload="metadata"${auto ? ' autoplay' : ''}></video>`)
   : `<a href="${src}" target="_blank" rel="noopener"><img class="fmedia" src="${src}" alt="Кадры-превью" loading="lazy"></a>`;
 const who = (desk, t) => `<div class="by"><img src="${deskAv(desk)}" alt=""><b>${esc(deskName(desk))}</b>${t ? ' · ' + when(t) : ''}</div>`;
 const head = (f, pill) => `<header><div><h4>${esc(f.title)}</h4><small>${esc(f.id)}${f.since && f.stage_i < 5 ? ' · ' + when(f.since) : ''}</small></div>${pill}</header>`;
@@ -845,9 +846,10 @@ function workCard(f) {
   const w = (S && S.work) || {}, d = busyOf(f), last = ((S && S.last) || {})[f.id], own = AG[f.owner] ? f.owner : '';
   const idle = own && !w[own] && !(S.desks && S.desks[own] && S.desks[own].status === 'work');
   const now = d ? `<div class="now2"><i class="dot work"></i><span><b>${esc(deskName(d))}</b> работает · ${ago(w[d].since)}</span>${w[d].step ? `<small>${esc(w[d].step.replace(/^🔧\s*/, ''))}</small>` : ''}</div>`
+    : f.checking ? `<div class="now2"><i class="dot work"></i><span><b>Офис</b> проверяет сцену и делает кадры-превью · ${ago(f.checking)}</span><small>без Claude: пересечения, обрезка, предмет, действие, лицо, физика — итог придёт Аниматору</small></div>`
     : own ? `<div class="now2"><span>Ход за <b>${esc(deskName(own))}</b> — ${esc(lc(f.next))}</span>${idle && f.stage_i < 4 ? ` <button type="button" class="chipbtn p" data-step="${esc(f.id)}" data-desk="${own}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">▶ ${esc(f.next)}</button>` : ''}</div>` : '';
   const lastH = last ? `<div class="last">${who(last.desk, last.t)}<div class="say">${fold({ id: 'l' + f.id, text: last.text }, md(last.text), 280)}</div></div>` : '';
-  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${f.rjob ? '' : now}${lastH}${outs(f)}${talk(f)}</article>`;
+  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${f.rjob ? '' : now}${lastH}${outs(f)}${talk(f)}</article>`;
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
   <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}

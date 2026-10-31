@@ -117,14 +117,24 @@ def check_runner(post):
             if done.get('told'): continue
             anim = renders.anim_of(film); title = pipeline.title_of(d); rel = os.path.relpath(d, V)
             lines = '\n'.join('• ' + x for x in done.get('summary') or []) or '• (проверки не запускались)'
+            rnd_p = os.path.join(ck, 'rounds.json'); rnd = _load(rnd_p, {}).get('n', 0) + 1
+            json.dump({'n': rnd, 't': time.time()}, open(rnd_p, 'w'))
+            last_round = rnd >= 2
+            how = (f'Это {rnd}-й круг проверок — ПОСЛЕДНИЙ. Исправь только ОБЯЗАТЕЛЬНОЕ (заметно зрителю): персонаж сквозь мебель / другого персонажа '
+                   f'(строки CLIP с частями тела) и обрезанный краем кадра ГЛАВНЫЙ герой шутки (FRAMECUT). Остальные находки (предмет мелковат, лицо в профиль, '
+                   f'двери, мелкие касания предметов) — НЕ гоняй по кругу: перечисли, что осталось, в {rel}/fixes_left.md. Потом собери лист preview_sheet.png из stills '
+                   f'и render.json и закончи ответ — офис отдаст Ревьюеру и владельцу. Новый request.json НЕ клади (только если поправил обязательное и нужны новые кадры: '
+                   f'тогда "only_stills": true).' if last_round else
+                   f'Это {rnd}-й круг проверок (всего их 2). ОБЯЗАТЕЛЬНО исправь: персонаж сквозь мебель / другого персонажа (CLIP с частями тела) и обрезанный '
+                   f'краем кадра главный герой шутки (FRAMECUT). Остальное — подсказки: поправь, что быстро и заметно, не добивайся нуля. Потом положи request.json заново.')
             errs = '\n'.join('⚠️ ' + x for x in done.get('errors') or [])
             dispatch({'id': 'ck%d' % (time.time() * 1000), 'desk': anim, 'film': film, 'kind': 'take', 'text':
                 f'Офис прогнал проверки и кадры-превью «{title}» (заявка {rel}/checks/request.json, {(done.get("t1", 0) - done.get("t0", 0)) / 60:.0f} мин):\n'
                 f'• пересечения (--clipcheck): кадров с касаниями {done.get("clip")}\n{lines}\n'
                 f'• кадров-превью: {done.get("stills", 0)} → {rel}/stills/\n{errs}\n'
                 f'Подробности — {rel}/checks/allcheck.log (строки CLIP, FRAMECUT, PROPCUT, ACTCUT, FACECUT, PHYSCUT, DOOR) и отчёты *.json там же. '
-                f'Есть находки — исправь сцену и положи request.json заново (офис прогонит сам), сам vstill не запускай и не жди. '
-                f'Всё чисто — посмотри кадры, собери лист preview_sheet.png и render.json, закончи ответ (офис отдаст Ревьюеру).'}, post)
+                f'{how} Сам vstill не запускай и не жди. Всё обязательное чисто уже сейчас — сразу собирай лист preview_sheet.png и render.json, '
+                f'закончи ответ (офис отдаст Ревьюеру).'}, post)
             done['told'] = time.time(); json.dump(done, open(done_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
             event(f'Офис: проверки и превью «{title}» готовы → {name(anim)}', 'handoff', desk='studio', to=anim)
             continue

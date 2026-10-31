@@ -95,6 +95,12 @@ def state(d):
     elif golosa:
         who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'     # кто из аниматоров (свободного выбирает worker)
         out.update(stage='сцена', stage_i=3, owner=who, next='Делать сцену и кадры-превью')
+        rq = os.path.join(d, 'checks', 'request.json')                 # заявка на проверки и превью — их гоняет офис (checkrun.py), Аниматор ждёт итога
+        if os.path.exists(rq):
+            try: dn = json.load(open(os.path.join(d, 'checks', 'done.json'), encoding='utf-8'))
+            except (OSError, ValueError): dn = {}
+            if dn.get('t_req') != os.path.getmtime(rq):
+                out.update(stage='проверка', owner='', next='', checking=os.path.getmtime(rq))
     else:
         sc = os.path.join(d, 'сценарий.md'); after = os.path.getmtime(sc) - 3600 if os.path.exists(sc) else 0
         vd = voice_dir(key, after) if st.get('desk') or st.get('script_ok') else None   # реплики ищем только у роликов, отданных в работу
