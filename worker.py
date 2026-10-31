@@ -105,6 +105,40 @@ def busy(desk):
     return bool(m and m[0].get('status') == 'work')
 
 
+def check_runner(post):
+    """Аниматор положил drafts/<ролик>/checks/request.json — офис сам гоняет все проверки и кадры-превью (checkrun.py, без Claude)
+    и будит Аниматора ОДИН раз с итогом: ожидание очереди машин не стоит токенов."""
+    for rq in glob.glob(os.path.join(DRAFTS, '*', 'checks', 'request.json')):
+        ck = os.path.dirname(rq); d = os.path.dirname(ck); film = os.path.basename(d)
+        if time.time() - os.path.getmtime(rq) < 20: continue                # ещё пишет
+        t_req = os.path.getmtime(rq); run_p = os.path.join(ck, 'run.json'); done_p = os.path.join(ck, 'done.json')
+        done = _load(done_p, {}); run = _load(run_p, {})
+        if done.get('t_req') == t_req:
+            if done.get('told'): continue
+            anim = renders.anim_of(film); title = pipeline.title_of(d); rel = os.path.relpath(d, V)
+            lines = '\n'.join('• ' + x for x in done.get('summary') or []) or '• (проверки не запускались)'
+            errs = '\n'.join('⚠️ ' + x for x in done.get('errors') or [])
+            dispatch({'id': 'ck%d' % (time.time() * 1000), 'desk': anim, 'film': film, 'kind': 'take', 'text':
+                f'Офис прогнал проверки и кадры-превью «{title}» (заявка {rel}/checks/request.json, {(done.get("t1", 0) - done.get("t0", 0)) / 60:.0f} мин):\n'
+                f'• пересечения (--clipcheck): кадров с касаниями {done.get("clip")}\n{lines}\n'
+                f'• кадров-превью: {done.get("stills", 0)} → {rel}/stills/\n{errs}\n'
+                f'Подробности — {rel}/checks/allcheck.log (строки CLIP, FRAMECUT, PROPCUT, ACTCUT, FACECUT, PHYSCUT, DOOR) и отчёты *.json там же. '
+                f'Есть находки — исправь сцену и положи request.json заново (офис прогонит сам), сам vstill не запускай и не жди. '
+                f'Всё чисто — посмотри кадры, собери лист preview_sheet.png и render.json, закончи ответ (офис отдаст Ревьюеру).'}, post)
+            done['told'] = time.time(); json.dump(done, open(done_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            event(f'Офис: проверки и превью «{title}» готовы → {name(anim)}', 'handoff', desk='studio', to=anim)
+            continue
+        if run.get('t_req') == t_req and run.get('pid') and pid_alive(run['pid']): continue      # уже гоняет (переживает перезапуск офиса)
+        if run.get('t_req') == t_req:                                    # гонял и умер без итога — не крутим по кругу, сообщим Аниматору
+            json.dump({'t_req': t_req, 't0': run.get('t', 0), 't1': time.time(), 'errors': ['checkrun.py упал — см. checks/checkrun.out']},
+                      open(done_p, 'w', encoding='utf-8'), ensure_ascii=False); continue
+        anim = renders.anim_of(film)
+        pr = subprocess.Popen([sys.executable, os.path.join(HERE, 'checkrun.py'), d], cwd=HERE, start_new_session=True,
+                              env=dict(os.environ, OFFICE_DESK=anim, OFFICE_FILM=film), stdout=open(os.path.join(ck, 'checkrun.out'), 'w'), stderr=subprocess.STDOUT)
+        PROCS[pr.pid] = pr; json.dump({'t_req': t_req, 'pid': pr.pid, 't': time.time()}, open(run_p, 'w'))
+        event(f'Офис: гоняю проверки и превью «{pipeline.title_of(d)}» за {name(anim)}', 'start', desk='studio')
+
+
 def advance(post):
     """офис сам двигает ролик: готовы голоса → спросить Аниматора; готовы кадры → позвать владельца."""
     if not adv_lock.acquire(blocking=False): return                    # уже идёт в другом потоке
@@ -741,7 +775,8 @@ def run_job(msg, post):
     if film and msg.get('kind') == 'draft_ok': set_film(film, draft_ok=True)    # … под черновым видео
     fx = re.match(r'\s*Поправь (кадры|черновик)', msg['text'])                 # «Поправить» под кадрами / черновиком
     if fx and dept == 'studio': owner_fix(film or desk_film(desk), fx.group(1))
-    env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept == 'studio' else '')   # vrender: рендер только после «Ок»
+    env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept == 'studio' else '',
+               CLAUDE_CODE_AUTO_COMPACT_WINDOW='300000')                 # история длиннее ~300k — Claude сам сжимает (каждое пробуждение перечитывает её целиком)   # vrender: рендер только после «Ок»
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
     e = {'desk': desk, 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
          'film': film or (desk_film(desk) if dept == 'studio' else ''), 'full': msg.get('task') or msg['text'][:4000], 'tries': msg.get('tries', 0)}
@@ -912,6 +947,8 @@ def loop(get, post):
                     dispatch(m, post)
             if time.time() - last > 30:                                     # файлы могли появиться и без офиса (обычный чат)
                 last = time.time(); advance(post)
+                try: check_runner(post)
+                except Exception as e: print(time.strftime('%H:%M:%S'), 'checks:', e, flush=True)
             if time.time() - plast > 60: plast = time.time(); unpause(post); unhold(post)   # лимит Claude сбросился — продолжить прерванное
             if time.time() - rlast > 15:                                    # очередь рендера: следить / запускать следующий
                 rlast = time.time()
