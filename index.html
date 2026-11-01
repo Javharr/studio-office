@@ -1005,7 +1005,7 @@ function shopHTML() {
   return `<div class="fhead"><h1>Мастерская</h1><p>3D-дизайнер: ${esc(dk.status === 'work' ? (dk.task || 'работает') : 'свободен')} · ${you ? `<b class="hot">${you} ждут тебя</b> · ` : ''}${done.length} принято</p></div>
     <p class="shopintro">Дизайнер разбирает ошибки, которые Ревьюер находит снова и снова, и пополняет библиотеку. Сначала он присылает <b>предложение</b> — что за ошибка, откуда она и что сделать; ты жмёшь «Делай». Потом присылает <b>«было / стало»</b> — ты жмёшь «Принять», и это становится правилом для всех следующих роликов.</p>
     <section class="fsec"><h3>Ждёт тебя ${you ? `<em>${you}</em>` : ''}</h3>${you ? `<div class="fcol">${plans.map(planCard).join('')}${rev.map(revCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
-    ${work.length ? `<section class="fsec"><h3>Делает</h3><div class="fcol">${work.map(i => `<article class="fc shop" data-i="${esc(i.id)}">${head(i, ['work', '🔧 В работе'])}<details><summary>Что ты одобрил</summary><div class="note">${body(i.note)}</div></details></article>`).join('')}</div></section>` : ''}
+    ${work.length ? `<section class="fsec"><h3>Делает</h3><div class="fcol">${work.map(i => `<article class="fc shop" data-i="${esc(i.id)}">${head(i, ['work', i.fixing ? '✎ Исправляет' : '🔧 В работе'])}<details><summary>${i.fixing ? 'Что он исправляет по твоей просьбе' : 'Что ты одобрил'}</summary><div class="note">${body(i.note)}</div></details></article>`).join('')}</div></section>` : ''}
     ${asksHTML(im.asks || [])}
     ${todoHTML(im.todo || '')}
     ${done.length ? `<section class="fsec"><h3>Принято <em>${done.length}</em></h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}

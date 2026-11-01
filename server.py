@@ -546,7 +546,8 @@ def improves():
         names = ('example.png', 'plan.png') if st in ('plan', 'work') else ('before_after.png', 'preview.png')
         pic = next((os.path.join(fd, n) for n in names if os.path.exists(os.path.join(fd, n))), None) or next(iter(sorted(glob.glob(os.path.join(fd, '*.png')))), None)
         ok = os.path.join(fd, '.ok')
-        out.append({'id': slug, 'stage': st, 'title': (body.strip().splitlines() or [slug])[0].lstrip('# ').strip(), 'note': body[:6000], 'plan': plan, 't': os.path.getmtime(fn),
+        fx = os.path.join(fd, '.fix')
+        out.append({'id': slug, 'stage': st, 'fixing': st == 'work' and os.path.exists(fx) and os.path.getmtime(fx) > os.path.getmtime(fn), 'title': (body.strip().splitlines() or [slug])[0].lstrip('# ').strip(), 'note': body[:6000], 'plan': plan, 't': os.path.getmtime(fn),
                     'img': '/file?p=%s&v=%d' % (os.path.relpath(pic, V), os.path.getmtime(pic)) if pic else '',
                     'ok': os.path.getmtime(ok) if os.path.exists(ok) else 0, 'path': os.path.relpath(fd, V)})
     try: todo = open(os.path.join(base, 'todo.md'), encoding='utf-8').read()[:8000]
