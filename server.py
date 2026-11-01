@@ -388,7 +388,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/api/state' and CLOUD:
             st = dict(PUSHED['state'] or {'agents': [], 'films': [], 'render': None})
             st['pushed_at'] = PUSHED['at']
-            st['takes'] = {m['film']: m['desk'] for m in MSGS if m['role'] == 'user' and m.get('kind') == 'take' and m.get('film') and m['state'] != 'done'}   # «Берём в работу» нажато, стол ещё доделывает прошлое
+            st['takes'] = dict(st.get('takes') or {}, **{m['film']: m['desk'] for m in MSGS if m['role'] == 'user' and m.get('kind') == 'take' and m.get('film') and m['state'] != 'done'})   # + ещё не дошедшие до Мака
             chat = {}
             for k in CHAT_DESKS:
                 ms = [m for m in MSGS if m['desk'] == k]
@@ -568,6 +568,13 @@ def improves():
     return {'items': out, 'todo': todo, 'asks': asks}
 
 
+def takes():
+    """«Берём в работу» нажато, стол ещё доделывает прошлое: {ролик: стол}. Из очереди на Маке — переживает перезапуск облака (пуш)."""
+    try: js = json.load(open(os.path.join(HERE, 'jobs.json'), encoding='utf-8'))
+    except (OSError, ValueError): return {}
+    return {j['m']['film']: j['desk'] for j in js.values() if (j.get('m') or {}).get('kind') == 'take' and j['m'].get('film')}
+
+
 def snapshot():
     """локальное состояние целиком (для страницы и для pusher.py)."""
     with lock:
@@ -594,7 +601,7 @@ def snapshot():
             p = os.path.join(longs.LONGS, i['id'], 'описание.txt')
             if os.path.exists(p): i['desc'] = open(p, encoding='utf-8').read().strip()[:3000]
     except Exception as e: lg = []; print('longs:', e, flush=True)
-    return {'time': time.time(), 'longs': lg, 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
+    return {'time': time.time(), 'takes': takes(), 'longs': lg, 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
             'desks': desks, 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
             'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': jobs, 'improve': improves(), 'acc': accounts()}
 
