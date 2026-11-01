@@ -124,9 +124,9 @@ def films():
         base = os.path.basename(d); st = pipeline.status(d) or {}
         mp4_ = pipeline.final_mp4(d) if i >= 12 else None
         fresh_ = bool(mp4_) and time.time() - os.path.getmtime(mp4_) < 4 * 86400   # готовый финал за 4 дня (старые 07–32 выпущены без отметки)
-        inwork_ = os.path.exists(os.path.join(d, 'office.json')) and not mp4_
+        inwork_ = (os.path.exists(os.path.join(d, 'office.json')) or os.path.exists(os.path.join(d, '.later'))) and not mp4_
         if i >= 12 and (st.get('published') or not (fresh_ or inwork_)):
-            # старые — только выпущенные (для архива); готовые и те, что в работе, показываем всегда (их сдвигали новые сценарии — 2026-11-01)
+            # старые — только выпущенные (для архива); готовые, те, что в работе, и «на потом» показываем всегда (их сдвигали новые сценарии — 2026-11-01)
             if st.get('published'): res.append({'id': base, 'title': pipeline.title_of(d), 'stage_i': 5, 'published': st['published']})
             continue
         ps = pipeline.state(d); f = pipeline.final_dir(d)
