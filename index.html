@@ -873,6 +873,7 @@ function workCard(f) {
   const idle = own && !w[own] && !(S.desks && S.desks[own] && S.desks[own].status === 'work');
   const now = d ? `<div class="now2"><i class="dot work"></i><span><b>${esc(deskName(d))}</b> работает · ${ago(w[d].since)}</span>${w[d].step ? `<small>${esc(w[d].step.replace(/^🔧\s*/, ''))}</small>` : ''}</div>`
     : f.checking ? `<div class="now2"><i class="dot work"></i><span><b>Офис</b> проверяет сцену и делает кадры-превью · ${ago(f.checking)}</span><small>без Claude: пересечения, обрезка, предмет, действие, лицо, физика — итог придёт Аниматору</small></div>`
+    : f.queued ? `<div class="now2"><span>Взят в работу: <b>${esc(deskName(f.queued))}</b> начнёт, как закончит текущую задачу</span></div>`
     : own ? `<div class="now2"><span>Ход за <b>${esc(deskName(own))}</b> — ${esc(lc(f.next))}</span>${idle && f.stage_i < 4 ? ` <button type="button" class="chipbtn p" data-step="${esc(f.id)}" data-desk="${own}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">▶ ${esc(f.next)}</button>` : ''}</div>` : '';
   const lastH = last ? `<div class="last">${who(last.desk, last.t)}<div class="say">${fold({ id: 'l' + f.id, text: last.text }, md(last.text), 280)}</div></div>` : '';
   const pick = f.stage_i >= 1 && f.stage_i <= 3 && !f.long ? animPick(f) : '';   // у эпизодов лонга Аниматор один — свой
@@ -1163,7 +1164,9 @@ function setView(v) { view = v; document.querySelectorAll('[data-view]').forEach
   if (S) { if (v === 'shop') renderShop(); if (v === 'films' || v === 'long') { lastFilms = ''; renderFilms(); } if (v === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); } } }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
 async function load() {
-  try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined; apply(); shopRetry(); }
+  try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined;
+    (S.films || []).forEach(f => { const q = (S.takes || {})[f.id]; if (q && !f.taken) { f.taken = true; f.queued = q; f.stage = 'в очереди'; } });   // взят, стол пока занят прошлым — не «ждёт тебя»
+    apply(); shopRetry(); }
   catch (e) { const off = document.getElementById('offline'); off.hidden = false; off.textContent = 'Нет связи с сайтом'; }
 }
 cv.addEventListener('click', e => {

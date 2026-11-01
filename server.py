@@ -388,6 +388,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/api/state' and CLOUD:
             st = dict(PUSHED['state'] or {'agents': [], 'films': [], 'render': None})
             st['pushed_at'] = PUSHED['at']
+            st['takes'] = {m['film']: m['desk'] for m in MSGS if m['role'] == 'user' and m.get('kind') == 'take' and m.get('film') and m['state'] != 'done'}   # «Берём в работу» нажато, стол ещё доделывает прошлое
             chat = {}
             for k in CHAT_DESKS:
                 ms = [m for m in MSGS if m['desk'] == k]
