@@ -122,7 +122,11 @@ def films():
     res = []
     for i, d in enumerate(sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d) and not os.path.basename(d).startswith('_')], key=os.path.getmtime, reverse=True)):
         base = os.path.basename(d); st = pipeline.status(d) or {}
-        if i >= 12:                                                     # старые — только выпущенные на YouTube (для архива)
+        mp4_ = pipeline.final_mp4(d) if i >= 12 else None
+        fresh_ = bool(mp4_) and time.time() - os.path.getmtime(mp4_) < 4 * 86400   # готовый финал за 4 дня (старые 07–32 выпущены без отметки)
+        inwork_ = os.path.exists(os.path.join(d, 'office.json')) and not mp4_
+        if i >= 12 and (st.get('published') or not (fresh_ or inwork_)):
+            # старые — только выпущенные (для архива); готовые и те, что в работе, показываем всегда (их сдвигали новые сценарии — 2026-11-01)
             if st.get('published'): res.append({'id': base, 'title': pipeline.title_of(d), 'stage_i': 5, 'published': st['published']})
             continue
         ps = pipeline.state(d); f = pipeline.final_dir(d)
