@@ -126,7 +126,7 @@ def films():
             if st.get('published'): res.append({'id': base, 'title': pipeline.title_of(d), 'stage_i': 5, 'published': st['published']})
             continue
         ps = pipeline.state(d); f = pipeline.final_dir(d)
-        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), 'published': st.get('published', 0), 'want_anim': st.get('want_anim', ''), 'crew': st.get('crew') or {}, **ps}
+        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), 'published': st.get('published', 0), 'want_anim': st.get('want_anim', ''), 'crew': st.get('crew') or {}, 'later': os.path.exists(os.path.join(d, '.later')), **ps}
         if ps['stage_i'] <= 1 and not ps['taken']:                     # свободный сценарий — на странице «Ролики»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
@@ -240,6 +240,9 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4000)) or b'{}')
             rq = {}
             if d.get('cancel'): rq = {'cancel': re.sub(r'[^\w]', '', str(d['cancel']))[:40]}; text = 'Рендер: убрать из очереди — ' + str(d.get('title') or '')[:80]
+            elif d.get('later'):                                           # «На потом» / «Вернуть» на сценарии
+                rq = {'later': re.sub(r'[^\w-]', '', str(d['later']))[:80], 'on': bool(d.get('on', True))}
+                text = ('Сценарий на потом — ' if rq['on'] else 'Сценарий снова ждёт решения — ') + str(d.get('title') or rq['later'])[:80]
             elif d.get('drop'):                                            # «Не надо» на сценарии — в drafts/_otkaz/ (не удаляем)
                 rq = {'drop': re.sub(r'[^\w-]', '', str(d['drop']))[:80]}; text = 'Сценарий не нужен — ' + str(d.get('title') or rq['drop'])[:80]
             elif isinstance(d.get('assign'), dict):                        # «Аниматор: 1 / 2 / 3 / авто» на карточке ролика

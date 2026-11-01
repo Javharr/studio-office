@@ -960,6 +960,13 @@ def render_cmd(m, post):
                     if a.get('film') == os.path.basename(d): answered(a['desk'], a['film']); post({'desk': a['desk'], 'close_ask': a['film']})
             text = f'📺 «{t}» выпущен на YouTube — убрал в архив.' if rq.get('on') else f'↩ «{t}» вернул из архива в «Готово».'
             if rq.get('on'): event(f'«{t}» выпущен на YouTube', 'done', desk=desk)
+        elif rq.get('later'):
+            src = os.path.join(DRAFTS, os.path.basename(rq['later'])); mk = os.path.join(src, '.later')
+            if not os.path.isdir(src): text = 'Этого сценария уже нет.'
+            elif rq.get('on'): open(mk, 'w').close(); text = f'🕓 «{pipeline.title_of(src)}» — на потом (внизу «Роликов», свёрнуто).'
+            else:
+                if os.path.exists(mk): os.remove(mk)
+                text = f'«{pipeline.title_of(src)}» снова ждёт твоего решения.'
         elif rq.get('drop'):
             src = os.path.join(DRAFTS, os.path.basename(rq['drop'])); st = pipeline.status(src) if os.path.isdir(src) else {}
             if not os.path.isdir(src): text = 'Этого сценария уже нет.'
@@ -990,7 +997,7 @@ def render_cmd(m, post):
             event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
     if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK
-    if rq.get('assign') or rq.get('drop'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
+    if rq.get('assign') or rq.get('drop') or rq.get('later'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 
