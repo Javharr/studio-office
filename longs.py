@@ -1,0 +1,85 @@
+"""Лонги — длинные ролики 16:9 на 5–6 мин (комната «Лонг», с 2026-11-01): бонусом к шортам, на низком приоритете.
+stickmen/longs/LNN_Latin/: план.md (пишет Сценарист лонгов: «# LNN. «Название» — план лонга», «Эпизодов: N», эпизоды, «## Название / описание»),
+office.json (plan_ok, glued), итог — <Latin>.mp4 (склейка эпизодов) и описание.txt.
+Эпизод — обычный ролик stickmen/drafts/LNN_K_Latin/ (тот же конвейер, Аниматор — lanim), финал эпизода — stickmen/final/LNN_K_…/.
+usage: python3 longs.py list | plan-ok LNN | glue LNN"""
+import glob, json, os, re, subprocess, sys, time
+
+import pipeline
+from pipeline import DRAFTS, LONGS, V
+
+
+def projects():
+    return sorted(d for d in glob.glob(os.path.join(LONGS, 'L*_*')) if os.path.isdir(d))
+
+
+def find(code):
+    code = os.path.basename(str(code)).split('_')[0].upper()
+    return next((d for d in projects() if os.path.basename(d).split('_')[0] == code), None)
+
+
+def episodes(ld):
+    """эпизоды лонга по порядку: [(K, папка в drafts)]."""
+    code = os.path.basename(ld).split('_')[0]; out = []
+    for d in glob.glob(os.path.join(DRAFTS, code + '_*')):
+        m = pipeline.LONG_RE.match(os.path.basename(d))
+        if os.path.isdir(d) and m and m.group(1) == code: out.append((int(m.group(2)), d))
+    return sorted(out)
+
+
+def plan_text(ld):
+    try: return open(os.path.join(ld, 'план.md'), encoding='utf-8').read()
+    except OSError: return ''
+
+
+def title(ld):
+    m = re.search(r'«([^»]+)»', plan_text(ld).split('\n', 1)[0]); return m.group(1) if m else re.sub(r'^L\d+_', '', os.path.basename(ld)).replace('_', ' ')
+
+
+def planned(ld):
+    m = re.search(r'Эпизодов:\s*(\d+)', plan_text(ld)); return int(m.group(1)) if m else 0
+
+
+def glued(ld):
+    v = [p for p in glob.glob(os.path.join(ld, '*.mp4')) if not os.path.basename(p).startswith('_')]
+    return max(v, key=os.path.getmtime) if v else None
+
+
+def info(ld):
+    st = pipeline.status(ld); eps = episodes(ld); n = planned(ld) or len(eps)
+    done = [k for k, d in eps if pipeline.state(d)['stage_i'] == 5]
+    return {'id': os.path.basename(ld), 'code': os.path.basename(ld).split('_')[0], 'title': title(ld), 'plan': plan_text(ld)[:9000],
+            'plan_ok': bool(st.get('plan_ok')), 'n': n, 'eps': [os.path.basename(d) for _, d in eps], 'done': len(done),
+            'ready': bool(n) and len(done) >= n and len(eps) >= n, 'video': glued(ld), 'since': st.get('since', 0)}
+
+
+def glue(ld):
+    """все эпизоды готовы → один ролик: эпизоды подряд (перекодируем — у эпизодов могут чуть отличаться параметры), описание из плана."""
+    eps = episodes(ld); mp4s = [pipeline.final_mp4(d) for _, d in eps]
+    if not eps or not all(mp4s): raise RuntimeError('не все эпизоды собраны')
+    name = re.sub(r'^L\d+_', '', os.path.basename(ld)); out = os.path.join(ld, name + '.mp4'); tmp = os.path.join(ld, '_glue.txt')
+    open(tmp, 'w').write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in mp4s))
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp, '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30',
+                        '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out],
+                       capture_output=True, text=True, timeout=3 * 3600)
+    os.remove(tmp)
+    if r.returncode or not os.path.exists(out): raise RuntimeError('ffmpeg: ' + r.stderr[-400:])
+    m = re.search(r'## Название / описание\s*```\s*(.+?)```', plan_text(ld), re.S)
+    if m: open(os.path.join(ld, 'описание.txt'), 'w', encoding='utf-8').write(m.group(1).strip() + '\n')
+    pipeline.save_status(ld, glued=int(os.path.getmtime(out)))
+    return out
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if a[:1] == ['list']:
+        for ld in projects(): i = info(ld); print('%s «%s»: план %s, эпизодов %d/%d готово%s' % (i['id'], i['title'], 'одобрен' if i['plan_ok'] else 'ждёт OK', i['done'], i['n'], ', склеен' if i['video'] else ''))
+    elif len(a) == 2 and a[0] == 'plan-ok':
+        ld = find(a[1])
+        if not ld or not plan_text(ld): sys.exit('нет лонга или план.md: ' + a[1])
+        pipeline.save_status(ld, plan_ok=True, since=time.time()); print('отмечено: план «%s» одобрен — пиши сценарии эпизодов' % title(ld))
+    elif len(a) == 2 and a[0] == 'glue':
+        ld = find(a[1])
+        if not ld: sys.exit('нет лонга ' + a[1])
+        print(glue(ld))
+    else: sys.exit(__doc__)

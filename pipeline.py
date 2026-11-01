@@ -13,6 +13,13 @@ import glob, json, os, re, sys, time
 
 from staff import TEAMS, VIDEOS as V
 B = os.path.join(V, 'stickmen', '_build'); DRAFTS = os.path.join(V, 'stickmen', 'drafts'); FINAL = os.path.join(V, 'stickmen', 'final')
+LONGS = os.path.join(V, 'stickmen', 'longs')                          # лонги: план и склейка; эпизоды — обычные ролики drafts/LNN_K_… (longs.py)
+LONG_RE = re.compile(r'^(L\d+)_(\d+)_')
+
+
+def long_of(f):
+    """эпизод лонга: 'L01_2_Peremena' → 'L01'; шорт → ''."""
+    m = LONG_RE.match(os.path.basename(str(f or '')).rstrip('/')); return m.group(1) if m else ''
 
 
 def status(d):
@@ -75,7 +82,8 @@ def state(d):
     golosa = glob.glob(os.path.join(d, 'golosa*.wav')); sheet = os.path.exists(os.path.join(d, 'preview_sheet.png'))
     out = {'taken': bool(st.get('desk')), 'approved': bool(st.get('approved'))}
     mp4 = final_mp4(d)
-    if mp4 and (described(fin) or time.time() - os.path.getmtime(mp4) > 86400):    # старые ролики (до офиса) — готовы и без строки
+    if mp4 and (described(fin) or time.time() - os.path.getmtime(mp4) > 86400
+                or (long_of(d) and os.path.exists(os.path.join(fin, 'finalize.json')))):   # эпизод лонга — в final/README не пишем, готов после проверки    # старые ролики (до офиса) — готовы и без строки
         out.update(stage='готово', stage_i=5, owner='', next='')
     elif mp4:                                                           # финал собран — Монтажёр: Whisper, коллаж, описание, строка в README
         who = st.get('desk') if st.get('desk') in TEAMS['editor'] else 'editor'

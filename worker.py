@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC2_DESKS
 import pipeline
 import renders
+import longs
 
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
 STATS = os.path.join(HERE, 'stats.json'); EVENTS = os.path.join(HERE, 'events.json'); ASKS = os.path.join(HERE, 'asks.json')
@@ -202,8 +203,9 @@ def acc_of(desk):
 
 def free(role, film=''):
     """свободный стол роли (Аниматор / Аниматор 2 …): не работает и не ждёт твоего ответа по другому ролику; все заняты — None."""
-    asks = _load(ASKS, [])
+    asks = _load(ASKS, []); lg = bool(pipeline.long_of(film))
     for k in TEAMS.get(role, (role,)):
+        if role == 'animator' and (k in LONG_ANIMS) != lg: continue      # эпизоды лонга — только Аниматору лонгов, шорты — только остальным
         if k in ACC2_DESKS and acc_of(k) == 'acc2' and acc2_limited(): continue   # его аккаунт в лимите — новых роликов не даём
         if k not in running and not busy(k) and not any(a.get('desk') == k and a.get('film') != film for a in asks): return k
 
@@ -219,13 +221,15 @@ def _advance(post):
             post({'desk': a['desk'], 'close_ask': a['film'], 'review': None}); answered(a['desk'], a['film'])
     fw = list(pipeline.films_in_work())
     staff_ = set(TEAMS['voice']) | set(TEAMS['animator']) | set(TEAMS.get('reviewer', ())) | set(TEAMS['editor'])
-    active = [os.path.basename(d) for d, ps in fw if 2 <= ps['stage_i'] <= 4 and ps['stage'] not in ('монтаж: проверка и описание', 'готово')
+    active = [os.path.basename(d) for d, ps in fw if not pipeline.long_of(d) and 2 <= ps['stage_i'] <= 4 and ps['stage'] not in ('монтаж: проверка и описание', 'готово')
               and (pipeline.status(d).get('desk') in staff_ or pipeline.status(d).get('asked') in staff_)]
     for d, ps in fw:
         f = os.path.basename(d); st = pipeline.status(d); title = pipeline.title_of(d)
         if ps['stage'] == 'озвучка' and st.get('script_ok') and st.get('desk') not in TEAMS['voice'] and st.get('asked') not in TEAMS['voice']:
-            if len(active) >= MAX_ACTIVE: continue                       # уже MAX_ACTIVE роликов в работе — сценарий ждёт, пока один дойдёт до финала (лимиты Claude)
-            active.append(f)
+            if pipeline.long_of(f):                                     # эпизод лонга: план одобрен, эпизоды по порядку, не больше LONG_ACTIVE за раз
+                if not long_turn(f, fw): continue
+            elif len(active) >= MAX_ACTIVE: continue                     # уже MAX_ACTIVE роликов в работе — сценарий ждёт, пока один дойдёт до финала (лимиты Claude)
+            else: active.append(f)
             who = free('voice', f)
             if not who: continue                                        # все озвучщики заняты — спросим, когда кто-то освободится
             task = f'Голоса для «{title}»: сценарий stickmen/drafts/{f}/сценарий.md (реплики и подача — в нём)'
@@ -244,7 +248,7 @@ def _advance(post):
                               f'stickmen/drafts/{f}/сценарий.md. Если AI Studio показывает окна «Welcome» и т. п. — закрой их и продолжай.'}, post)
             event(f'{name(who)}: голоса «{title}» — повтор {n}/2', 'handoff', desk=who, to=who)
         elif ps['stage'] == 'сцена' and st.get('desk') not in TEAMS['animator']:   # голоса готовы → Аниматор начинает сам, без вопроса
-            who = st.get('want_anim') if st.get('want_anim') in TEAMS['animator'] else free('animator', f)   # владелец выбрал Аниматора на карточке
+            who = st.get('want_anim') if st.get('want_anim') in TEAMS['animator'] and (st['want_anim'] in LONG_ANIMS) == bool(pipeline.long_of(f)) else free('animator', f)   # владелец выбрал Аниматора на карточке
             if not who: continue                                        # все аниматоры заняты — начнёт первый освободившийся
             if st.get('asked') in TEAMS['animator']:                    # старая карточка «Делать сцену?» — убрать
                 post({'desk': st['asked'], 'close_ask': f, 'review': None}); answered(st['asked'], f)
@@ -273,12 +277,55 @@ def _advance(post):
                     threading.Thread(target=finalize_film, args=(d, f, title, who, mp4, post), daemon=True).start()
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
     designer(post)
+    long_glue(post)
     for d in glob.glob(os.path.join(DRAFTS, '*')):                      # Монтажёр дописал строку в README → ролик готов полностью
         st = pipeline.status(d) if os.path.isdir(d) else {}
         if st.get('shown_final') and not st.get('told_done') and pipeline.state(d)['stage_i'] == 5:
             title = pipeline.title_of(d); pipeline.save_status(d, told_done=True)
             event(f'«{title}» готов полностью: видео, проверка и описание', 'done', desk='editor')
             notify(f'✅ «{title}» готов полностью — видео, проверка и описание (stickmen/final/README.md). Можно выкладывать.')
+
+
+LONG_ANIMS = ('lanim',); LONG_ACTIVE = 1                             # лонги: свой Аниматор, по одному эпизоду за раз (бонус к шортам, владелец 2026-11-01)
+GLUING = set()
+
+
+def long_turn(f, fw):
+    """можно ли начинать эпизод лонга: план одобрен, ни один другой эпизод лонгов не в работе (≥ LONG_ACTIVE), все предыдущие эпизоды этого лонга готовы или в работе."""
+    ld = longs.find(pipeline.long_of(f))
+    if not ld or not pipeline.status(ld).get('plan_ok'): return False
+    busy_ = [os.path.basename(d) for d, ps in fw if pipeline.long_of(d) and os.path.basename(d) != f and 2 <= ps['stage_i'] <= 4
+             and (pipeline.status(d).get('desk') or pipeline.status(d).get('asked'))]
+    if len(busy_) >= LONG_ACTIVE: return False
+    k = int(pipeline.LONG_RE.match(f).group(2))
+    return all(pipeline.state(d)['stage_i'] >= 2 for kk, d in longs.episodes(ld) if kk < k)
+
+
+def long_glue(post):
+    """все эпизоды лонга готовы → склеить в один ролик (без Claude), показать владельцу."""
+    for ld in longs.projects():
+        try: i = longs.info(ld)
+        except Exception: continue
+        if not i['plan_ok'] or not i['ready'] or ld in GLUING: continue
+        mt = max(os.path.getmtime(pipeline.final_mp4(d)) for _, d in longs.episodes(ld))
+        if i['video'] and os.path.getmtime(i['video']) > mt: continue   # уже склеен (и эпизоды не пересобирали)
+        GLUING.add(ld); threading.Thread(target=_glue, args=(ld, i, post), daemon=True).start()
+
+
+def _glue(ld, i, post):
+    try:
+        post({'desk': 'lanim', 'role': 'bot', 'text': f'🎞 Все {i["n"]} эпизодов лонга «{i["title"]}» готовы — склеиваю в один ролик.'})
+        out = longs.glue(ld); rel = os.path.relpath(out, V); url = '/file?p=' + rel; sec = duration(out)
+        try:
+            if UPLOAD: UPLOAD(url)
+        except Exception as e: print('upload:', e, flush=True)
+        text = (f'🎬 Лонг «{i["title"]}» готов — {sec // 60:.0f} мин {sec % 60:.0f} с, {os.path.getsize(out) / 1e6:.0f} МБ.\nФайл: {rel}'
+                + ('\nОписание — stickmen/longs/%s/описание.txt' % os.path.basename(ld) if os.path.exists(os.path.join(ld, 'описание.txt')) else ''))
+        post({'desk': 'lanim', 'role': 'bot', 'text': text, 'media': url + '&v=%d' % os.path.getmtime(out)})
+        event(f'Лонг «{i["title"]}» склеен', 'done', desk='lanim'); notify(text, out)
+    except Exception as e:
+        post({'desk': 'lanim', 'role': 'bot', 'text': f'⚠️ Склейка лонга «{i["title"]}» не вышла: {e}'})
+    finally: GLUING.discard(ld)
 
 
 MAX_ACTIVE = 3                                                       # роликов в работе одновременно (озвучка → финал); владелец, 2026-10-31
@@ -512,7 +559,7 @@ def stage_ready(desk, film):
 def system_prompt(desk):
     nm, dept, cwd, rules, _ = DESKS[desk]
     targets = HANDOFF_TO.get(desk) or ((NEXT[desk],) if desk in NEXT else ())
-    studio = dept == 'studio'
+    studio = dept in ('studio', 'long')                                  # «Лонг» — комната той же студии
     p = f"""Ты — сотрудник «{nm}» в личном офисе владельца. Он пишет тебе с сайта офиса или из Telegram (часто с телефона).
 Отвечай по-русски, коротко и по делу: что сделал, что дальше, что нужно от владельца. Работай в своей папке ({cwd}).
 Владелец не видит твой экран и файлы — называй, где лежит результат.
@@ -729,7 +776,7 @@ def follow(e, alive, post, until_answer):
 def after_turn(desk, handoffs, renderq, post):
     """после хода сотрудника: офис двигает ролики, спрашивает «где рендерить» (только после «Ок»), передаёт работу дальше."""
     nm = name(desk)
-    if DESKS[desk][1] == 'studio':
+    if DESKS[desk][1] in ('studio', 'long'):
         try: advance(post)
         except Exception as ex: print('advance:', ex, flush=True)
     for f, kind, what in renderq[-1:]:                                 # где рендерить — решает владелец, но только после «Ок»
@@ -817,21 +864,21 @@ def run_job(msg, post):
     os.makedirs(cwd, exist_ok=True); os.makedirs(LOGS, exist_ok=True)
     sid, fresh = msg.get('sid'), ''                                     # продолжение после лимита — та самая сессия
     if not sid:
-        sid = _load(SESS, {}).get(desk); meta = _load(SMETA, {}).get(desk) or {}; cur = msg.get('film') or (desk_film(desk) if dept == 'studio' else '')
+        sid = _load(SESS, {}).get(desk); meta = _load(SMETA, {}).get(desk) or {}; cur = msg.get('film') or (desk_film(desk) if dept in ('studio', 'long') else '')
         if sid and meta.get('acc', 'main') != acc_of(desk): fresh = 'другой аккаунт Claude'   # сессию другого аккаунта не продолжить
         elif sid and meta.get('sid') != sid: fresh = 'сессия без учёта длины'                # старая бесконечная сессия (до 2026-10-28)
-        elif sid and dept == 'studio' and cur and meta.get('film') and meta['film'] != cur: fresh = 'другой ролик'
+        elif sid and dept in ('studio', 'long') and cur and meta.get('film') and meta['film'] != cur: fresh = 'другой ролик'
         elif sid and meta.get('ctx', 0) > CTX_MAX: fresh = 'длинная история (%dk)' % (meta['ctx'] // 1000)
         if fresh: sid = None; print(time.strftime('%H:%M:%S'), desk, 'новая сессия:', fresh, flush=True)
     waiting = [x for x in bg().values() if x['desk'] == desk and x.get('answered') and pid_alive(x['pid'])]
     note = ('\nТвоя прошлая задача («%s») ещё ждёт фоновую работу и продолжит сама, когда та закончится. Не делай её работу второй раз — '
             'ответь на это сообщение (ход фоновой работы смотри в её логе).' % waiting[-1].get('text', '')[:70]) if waiting else ''
-    if fresh: note += brief(desk, msg.get('film') or (desk_film(desk) if dept == 'studio' else ''))
+    if fresh: note += brief(desk, msg.get('film') or (desk_film(desk) if dept in ('studio', 'long') else ''))
     exe = shutil.which('claude') or os.path.expanduser('~/.local/bin/claude')
     cmd = [exe, '-p', msg['text'], '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto',
            '--append-system-prompt', system_prompt(desk) + note, '--disallowedTools', *(DENY + ([] if chrome else ['mcp__claude-in-chrome__*']))]
     cmd += ['--chrome'] if chrome else ['--no-chrome']
-    if cwd != V and dept == 'studio': cmd += ['--add-dir', V]
+    if cwd != V and dept in ('studio', 'long'): cmd += ['--add-dir', V]
     if desk in MODELS: cmd += ['--model', MODELS[desk][0], '--effort', MODELS[desk][1]]
     if sid: cmd += ['--resume', sid] + (['--fork-session'] if waiting and not fresh else [])   # та сессия ещё занята фоновой задачей — продолжаем её копию
     film = msg.get('film', '')
@@ -840,13 +887,13 @@ def run_job(msg, post):
     if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец нажал «Ок» под кадрами-превью
     if film and msg.get('kind') == 'draft_ok': set_film(film, draft_ok=True)    # … под черновым видео
     fx = re.match(r'\s*Поправь (кадры|черновик)', msg['text'])                 # «Поправить» под кадрами / черновиком
-    if fx and dept == 'studio': owner_fix(film or desk_film(desk), fx.group(1))
-    env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept == 'studio' else '',
+    if fx and dept in ('studio', 'long'): owner_fix(film or desk_film(desk), fx.group(1))
+    env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept in ('studio', 'long') else '',
                CLAUDE_CODE_AUTO_COMPACT_WINDOW='300000')
     if acc_of(desk) == 'acc2': env['CLAUDE_CONFIG_DIR'] = ACC2                # второй аккаунт Claude — его лимит (staff.ACC2_DESKS)                 # история длиннее ~300k — Claude сам сжимает (каждое пробуждение перечитывает её целиком)   # vrender: рендер только после «Ок»
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
     e = {'desk': desk, 'acc': acc_of(desk), 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
-         'film': film or (desk_film(desk) if dept == 'studio' else ''), 'full': msg.get('task') or msg['text'][:4000], 'tries': msg.get('tries', 0)}
+         'film': film or (desk_film(desk) if dept in ('studio', 'long') else ''), 'full': msg.get('task') or msg['text'][:4000], 'tries': msg.get('tries', 0)}
     final, handoffs, renderq, pr = None, [], [], None
     try:
         with open(e['log'], 'wb') as out:                               # в файл, а не в трубу: переживёт перезапуск офиса
@@ -975,6 +1022,19 @@ def render_cmd(m, post):
                 os.makedirs(os.path.join(DRAFTS, '_otkaz'), exist_ok=True); t = pipeline.title_of(src)
                 shutil.move(src, os.path.join(DRAFTS, '_otkaz', os.path.basename(src)))
                 text = f'🗑 «{t}» убрал из роликов (лежит в stickmen/drafts/_otkaz/, если передумаешь).'
+        elif rq.get('longok'):                                          # вкладка «Лонг»: «Одобрить план» / «Берём в работу» эпизод
+            if rq.get('what') == 'plan':
+                ld = longs.find(rq['longok'])
+                if not ld: raise ValueError('нет лонга ' + rq['longok'])
+                pipeline.save_status(ld, plan_ok=True, since=time.time()); t = longs.title(ld); desk = 'lwriter'
+                dispatch({'id': 'lp%d' % (time.time() * 1000), 'desk': 'lwriter', 'kind': 'take',
+                          'text': f'Владелец одобрил план лонга «{t}» (stickmen/longs/{os.path.basename(ld)}/план.md). Пиши сценарии ВСЕХ эпизодов по своим правилам.'}, post)
+                text = f'✅ План лонга «{t}» одобрен — Сценарист лонгов пишет сценарии эпизодов.'
+            else:
+                d = os.path.join(DRAFTS, os.path.basename(rq['longok']))
+                if not os.path.exists(os.path.join(d, 'сценарий.md')) or not pipeline.long_of(d): raise ValueError('нет эпизода ' + rq['longok'])
+                pipeline.save_status(d, script_ok=True, since=time.time()); desk = 'lwriter'
+                text = f'✅ Эпизод «{pipeline.title_of(d)}» взят в работу — офис начнёт его, когда дойдёт очередь (эпизоды по порядку, по одному).'
         elif rq.get('assign'):
             text = assign_film(rq['assign'].get('film', ''), rq['assign'].get('desk', ''), post)
         elif rq.get('setdevs'):

@@ -284,7 +284,7 @@ def tick(ctx):
             if not (THREADS.get(j['id']) and THREADS[j['id']].is_alive()):
                 THREADS[j['id']] = threading.Thread(target=run, args=(j['id'], ctx), daemon=True); THREADS[j['id']].start()
         if any(j['state'] == 'running' and not rendered(j) for j in act): return            # рендерит по одному ролику; пока прошлый забирает кадры / собирается — ПК и ноутбук уже берут следующий
-        for j in q:
+        for j in sorted(q, key=lambda x: bool(pipeline.long_of(x['film']))):   # эпизоды лонгов — после шортов (лонг — бонус)
             if j['state'] != 'queued': continue
             if not recipe(j['film']):                                   # нет рецепта — просим Аниматора, следующий ролик идёт
                 if not j.get('asked'):

@@ -130,7 +130,7 @@ def films():
             if st.get('published'): res.append({'id': base, 'title': pipeline.title_of(d), 'stage_i': 5, 'published': st['published']})
             continue
         ps = pipeline.state(d); f = pipeline.final_dir(d)
-        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), 'published': st.get('published', 0), 'want_anim': st.get('want_anim', ''), 'crew': st.get('crew') or {}, 'later': os.path.exists(os.path.join(d, '.later')), **ps}
+        item = {'id': base, 'title': pipeline.title_of(d), 'updated': os.path.getmtime(d), 'desk': st.get('desk', ''), 'since': st.get('since', 0), 'published': st.get('published', 0), 'want_anim': st.get('want_anim', ''), 'crew': st.get('crew') or {}, 'later': os.path.exists(os.path.join(d, '.later')), 'long': pipeline.long_of(base), **ps}
         if ps['stage_i'] <= 1 and not ps['taken']:                     # свободный сценарий — на странице «Ролики»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
@@ -249,6 +249,9 @@ class H(BaseHTTPRequestHandler):
                 text = ('Сценарий на потом — ' if rq['on'] else 'Сценарий снова ждёт решения — ') + str(d.get('title') or rq['later'])[:80]
             elif d.get('drop'):                                            # «Не надо» на сценарии — в drafts/_otkaz/ (не удаляем)
                 rq = {'drop': re.sub(r'[^\w-]', '', str(d['drop']))[:80]}; text = 'Сценарий не нужен — ' + str(d.get('title') or rq['drop'])[:80]
+            elif d.get('longok'):                                          # вкладка «Лонг»: одобрить план / взять эпизод в работу
+                rq = {'longok': re.sub(r'[^\w-]', '', str(d['longok']))[:80], 'what': 'plan' if d.get('what') == 'plan' else 'script'}
+                text = ('Лонг: план одобрен — ' if rq['what'] == 'plan' else 'Лонг: эпизод в работу — ') + str(d.get('title') or rq['longok'])[:80]
             elif isinstance(d.get('assign'), dict):                        # «Аниматор: 1 / 2 / 3 / авто» на карточке ролика
                 ag = d['assign']; rq = {'assign': {'film': re.sub(r'[^\w-]', '', str(ag.get('film') or ''))[:80], 'desk': re.sub(r'[^\w]', '', str(ag.get('desk') or ''))[:20]}}
                 text = 'Аниматор для «%s»: %s' % (str(d.get('title') or rq['assign']['film'])[:80], rq['assign']['desk'] or 'авто')
@@ -489,7 +492,7 @@ def staff_state(fl):
         if k in out and f['stage_i'] < 5 and out[k]['status'] == 'idle' and not out[k]['task'] and (f.get('taken') or f['stage_i'] >= 2):
             out[k]['task'] = 'очередь: %s «%s»' % (f['next'].lower(), f['title'])
     for f in fl:                                                             # кадры ждут OK → «жду» над тем аниматором, кто их делал
-        k = f.get('desk') if str(f.get('desk')).startswith('animator') else 'animator'
+        k = f.get('desk') if f.get('desk') in TEAMS['animator'] else ('lanim' if f.get('long') else 'animator')
         if f.get('needs_ok') and k in out and out[k]['status'] != 'work':
             out[k].update(status='wait', task=('черновик «%s» ждёт OK' if f.get('review') == 'draft' else 'кадры «%s» ждут OK') % f['title'])
     dl = [d for d in cv.get('deadlines', []) if d.get('submitted') is False or d.get('overdue')]
@@ -581,7 +584,15 @@ def snapshot():
     jobs = live_jobs(fl); desks = staff_state(fl)
     for k, j in jobs.items():                                           # живой процесс на Маке — «работает», даже если отметка старше 40 мин
         if k in desks and desks[k]['status'] != 'work': desks[k].update(status='work', task=desks[k]['task'] or ('ролик ' + j['film'] if j.get('film') else 'работает'))
-    return {'time': time.time(), 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
+    try:
+        import longs; lg = [longs.info(ld) for ld in longs.projects()]
+        for i in lg:                                                    # итог лонга — видео (в облаке оно уходит только в Telegram)
+            v = i.pop('video')
+            if v: i.update(video='/file?p=' + os.path.relpath(v, V), video_path=os.path.relpath(v, V), video_t=os.path.getmtime(v), video_mb=round(os.path.getsize(v) / 1e6), video_dur=_dur(v))
+            p = os.path.join(longs.LONGS, i['id'], 'описание.txt')
+            if os.path.exists(p): i['desc'] = open(p, encoding='utf-8').read().strip()[:3000]
+    except Exception as e: lg = []; print('longs:', e, flush=True)
+    return {'time': time.time(), 'longs': lg, 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
             'desks': desks, 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
             'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': jobs, 'improve': improves(), 'acc': accounts()}
 

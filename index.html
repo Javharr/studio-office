@@ -344,7 +344,7 @@
 <header class="bar">
   <div class="brand"><i></i>Мой офис</div>
   <div class="status" id="status"></div>
-  <nav class="seg" aria-label="Вид"><button data-view="office" class="on"><span class="dsk">Офис</span><span class="mob">Чаты</span></button><button data-view="map" class="mob">Карта</button><button data-view="films">Ролики</button><button data-view="shop"><span class="dsk">Мастерская</span><span class="mob">3D</span></button><button data-view="stats"><span class="dsk">Статистика</span><span class="mob">Цифры</span></button></nav>
+  <nav class="seg" aria-label="Вид"><button data-view="office" class="on"><span class="dsk">Офис</span><span class="mob">Чаты</span></button><button data-view="map" class="mob">Карта</button><button data-view="films">Ролики</button><button data-view="long">Лонг</button><button data-view="shop"><span class="dsk">Мастерская</span><span class="mob">3D</span></button><button data-view="stats"><span class="dsk">Статистика</span><span class="mob">Цифры</span></button></nav>
   <a class="out" href="/logout" id="out" hidden>выйти</a>
 </header>
 
@@ -390,8 +390,11 @@ const DEPTS = [
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
     agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' }, { id: 'mail', name: 'Почтальон', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c' },
              { id: 'tutor', name: 'Репетитор', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a' }] },
-  { id: 'work', name: 'Работа', lead: 'work', room: [216, 296, 160, 80], label: [252, 306], door: { x: 216, y: 338, side: 'l' },
-    agents: [{ id: 'qa', name: 'Тестировщик', seat: [262, 350], hair: '#1f1f1f', shirt: '#3b6fd8' }, { id: 'docs', name: 'Писатель', seat: [330, 350], hair: '#8a5a32', shirt: '#9aa3b8' }] },
+  { id: 'work', name: 'Работа', lead: 'work', room: [216, 296, 93, 80], label: [262, 306], door: { x: 216, y: 338, side: 'l' },
+    agents: [{ id: 'qa', name: 'Тестировщик', seat: [240, 350], hair: '#1f1f1f', shirt: '#3b6fd8' }, { id: 'docs', name: 'Писатель', seat: [284, 350], hair: '#8a5a32', shirt: '#9aa3b8' }] },
+  { id: 'long', name: 'Лонг', lead: 'lwriter', room: [309, 296, 67, 80], label: [343, 306], door: { x: 309, y: 338, side: 'l' },   // длинные ролики 16:9 (staff.py — lwriter, lanim); вход через «Работу»
+    agents: [{ id: 'lwriter', name: 'Сценарист лонгов', map: 'Сцен. Л', seat: [327, 350], hair: '#4a2c1a', shirt: '#d65db1' },
+             { id: 'lanim', name: 'Аниматор лонгов', map: 'Аним. Л', seat: [359, 350], hair: '#2b2b2b', shirt: '#00a3a3' }] },
   { id: 'kitchen', name: 'Мастерская 3D', room: [8, 248, 136, 128], label: [76, 284], door: { x: 144, y: 304, side: 'r' },   // 3D-дизайнер студии (улучшает инструменты и библиотеку)
     agents: [] },
 ];
@@ -400,6 +403,7 @@ const THREADS = [
   { id: 'lobby', title: 'Секретарь', quick: ['Что у меня сегодня?', 'Напомни завтра в 9:00 ', 'Что на этой неделе?'] },
   { id: 'studio', title: 'Студия', quick: ['Дай 3 идеи для ролика', 'Как дела с роликами?', 'Сделай голоса для ', 'Запусти рендер '] },
   { id: 'study', title: 'Учёба', quick: ['Что сдать на неделе?', 'Что пишут профессора?', 'Объясни тему: '] },
+  { id: 'long', title: 'Лонг', quick: ['Дай 3 идеи для лонга', 'Напиши план лонга про ', 'Как дела с лонгом?'] },
   { id: 'work', title: 'Работа', quick: ['Составь тест-кейсы для ', 'Оформи протокол тестирования', 'Чек-лист для '] },
 ];
 const AG = {}; DEPTS.forEach(d => d.agents.forEach(a => { AG[a.id] = a; a.dept = d; a.st = 'idle'; a.think = ''; }));
@@ -450,7 +454,8 @@ function walls() {
   wall(214, 8, 3, 182); wall(214, 206, 3, 90);         // студия | холл (дверь 190–206)
   wall(216, 294, 160, 3);                              // студия / работа
   wall(214, 296, 3, 34); wall(214, 346, 3, 30);        // работа | холл (дверь 330–346)
-  [[166, 84, 'r'], [142, 180, 'r'], [142, 296, 'r'], [214, 190, 'l'], [214, 330, 'l']].forEach(([x, y, s]) => { r(b, x + (s === 'r' ? 3 : -13), y, 13, 2.5, '#9b6a3e'); });
+  wall(308, 296, 3, 34); wall(308, 346, 3, 30);        // работа | лонг (дверь 330–346)
+  [[166, 84, 'r'], [142, 180, 'r'], [142, 296, 'r'], [214, 190, 'l'], [214, 330, 'l'], [308, 330, 'l']].forEach(([x, y, s]) => { r(b, x + (s === 'r' ? 3 : -13), y, 13, 2.5, '#9b6a3e'); });
 }
 function drawBuffer() {
   r(b, 0, 0, 384, 384, '#23263a');
@@ -483,10 +488,14 @@ function drawBuffer() {
   r(b, 100, 304, 30, 18, '#3a3f55'); r(b, 102, 306, 26, 12, '#7fd1ff'); r(b, 108, 309, 10, 6, '#ff5a8a');   // 3D-мастерская: стенд с моделью
   sofa(18, 352, 64, 18, '#6a8f6f', '#4f6f54'); cooler(122, 352); plant(132, 296); plant(16, 290);
   // работа: два стола, доска
-  r(b, 300, 300, 66, 9, '#f4f4f4'); r(b, 304, 302, 26, 1, '#5aa0c8'); r(b, 304, 305, 18, 1, '#e98b4f'); r(b, 336, 301, 26, 5, '#cfd5e3');
-  [[243, 326], [311, 326]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 12, y + 1, 1); keyboard(x + 13, y + 10); });
-  [[262, 350], [330, 350]].forEach(([x, y]) => chair(x, y + 6));
-  plant(366, 366, 1); plant(226, 366);
+  r(b, 250, 300, 50, 9, '#f4f4f4'); r(b, 254, 302, 22, 1, '#5aa0c8'); r(b, 254, 305, 16, 1, '#e98b4f');
+  [[221, 326], [265, 326]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 12, y + 1, 1); keyboard(x + 13, y + 10); });
+  [[240, 350], [284, 350]].forEach(([x, y]) => chair(x, y + 6));
+  plant(226, 366);
+  // лонг: раскадровка на стене, два стола с широкими мониторами (16:9)
+  r(b, 315, 312, 56, 8, '#f4f4f4'); for (let i = 0; i < 6; i++) r(b, 317 + i * 9, 313.5, 7, 4, ['#5aa0c8', '#e98b4f', '#7cb342', '#f2c94c', '#d65db1', '#00a3a3'][i]);
+  DEPTS.find(d => d.id === 'long').agents.forEach(({ seat: [sx, sy] }) => { const x = sx - 14, y = sy - 24; desk(x, y, 28, 14); monitor(x + 5, y + 1, 1); keyboard(x + 8, y + 10); chair(sx, sy + 6); });
+  plant(370, 370);
   // холл: лифт, скамейки, растения у дверей
   r(b, 176, 8, 32, 6, '#7a7f8c'); r(b, 180, 10, 11, 3, '#b8bcc6'); r(b, 193, 10, 11, 3, '#b8bcc6');
   plant(156, 120); plant(206, 140); plant(156, 236); plant(206, 270); plant(158, 362); plant(206, 362);
@@ -647,7 +656,7 @@ function pinHTML() {
 // Показывается в общем чате Студии и в личном чате того, чей сейчас ход.
 const TEAM = { voice: ['voice', 'voice2'], animator: ['animator', 'animator2', 'animator3'] };   // как TEAMS в staff.py
 const freeOf = role => TEAM[role].find(k => !(S && S.desks && S.desks[k] && S.desks[k].status === 'work')) || TEAM[role][0];   // свободный озвучщик / аниматор
-const ANIMS = TEAM.animator, animOf = f => ANIMS.includes(f.desk) ? f.desk : 'animator';   // кто из аниматоров ведёт ролик
+const ANIMS = TEAM.animator, animOf = f => ANIMS.includes(f.desk) || f.desk === 'lanim' ? f.desk : f.long ? 'lanim' : 'animator';   // кто из аниматоров ведёт ролик
 // новые сценарии (ещё не в работе) — в чате Сценариста: прочитал и одобрил одной кнопкой → Озвучка
 function newHTML(films) {
   const fresh = to === 'writer' ? films.filter(f => f.stage_i === 1 && !f.taken).slice(0, 4) : [];
@@ -836,7 +845,7 @@ function actCard(f) {
   let body = asksOf(f).map(a => askHTML(a, f)).join('');
   if (!body && f.script && !f.taken) body = `<div class="ask"><details class="sc" data-k="${esc(f.id)}"><summary>Читать сценарий</summary><pre>${esc(f.script)}</pre></details>
     <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${fixBtn('s' + f.id, '✎ Поправить')}<button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button><button type="button" data-drop="${esc(f.id)}" data-t="${esc(f.title)}">${DROPQ.has(f.id) ? 'Точно убрать?' : 'Не надо'}</button></div>
-    ${FIX.has('s' + f.id) ? box('s' + f.id, 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
+    ${FIX.has('s' + f.id) ? box('s' + f.id, f.long ? 'lwriter' : 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
   if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
     body = `<div class="ask rev">${who(desk)}<div class="say">${dr ? 'Черновое видео' : 'Кадры-превью'} (версия ${when(dr ? f.draft_t : f.sheet_t)}) ${dr ? 'ждёт' : 'ждут'} твоего решения.</div><div class="mw">${media(dr ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
     ${devsHTML()}<div class="acts">${dr ? `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="final" data-dr="1">✓ Ок → финал</button>`
@@ -866,7 +875,7 @@ function workCard(f) {
     : f.checking ? `<div class="now2"><i class="dot work"></i><span><b>Офис</b> проверяет сцену и делает кадры-превью · ${ago(f.checking)}</span><small>без Claude: пересечения, обрезка, предмет, действие, лицо, физика — итог придёт Аниматору</small></div>`
     : own ? `<div class="now2"><span>Ход за <b>${esc(deskName(own))}</b> — ${esc(lc(f.next))}</span>${idle && f.stage_i < 4 ? ` <button type="button" class="chipbtn p" data-step="${esc(f.id)}" data-desk="${own}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">▶ ${esc(f.next)}</button>` : ''}</div>` : '';
   const lastH = last ? `<div class="last">${who(last.desk, last.t)}<div class="say">${fold({ id: 'l' + f.id, text: last.text }, md(last.text), 280)}</div></div>` : '';
-  const pick = f.stage_i >= 1 && f.stage_i <= 3 ? animPick(f) : '';
+  const pick = f.stage_i >= 1 && f.stage_i <= 3 && !f.long ? animPick(f) : '';   // у эпизодов лонга Аниматор один — свой
   return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${crewHTML(f)}${f.rjob ? '' : now}${pick}${lastH}${outs(f)}${talk(f)}</article>`;
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
@@ -886,15 +895,30 @@ function rqHTML() {
       j.pos && j.state !== 'assembling' ? `<span class="rdevs">${Object.entries(DEVN).map(([k, n]) => `<button type="button" class="dev2 ${(j.devs || []).includes(k) ? 'on' : ''}" data-rdev="${j.id}" data-rk2="${k}" data-t="${esc(j.title)}" aria-pressed="${(j.devs || []).includes(k)}">${n}</button>`).join('')}</span>` : ''}</div>
     ${j.pos ? `<button type="button" class="chipbtn" data-rcancel="${j.id}" data-t="${esc(j.title)}">${STOP.has(j.id) ? (j.state === 'queued' ? 'Точно убрать?' : 'Точно остановить?') : j.state === 'queued' ? '✕ Убрать' : '■ Стоп'}</button>` : ''}</div>`).join('')}</div></section>`;
 }
+const isLongView = () => view === 'long';
+function longsHTML() {                                                 // лонги: план (одобрить), прогресс эпизодов, итог-склейка
+  const L = (S && S.longs) || [];
+  if (!L.length) return `<section class="fsec"><div class="empty">Лонгов пока нет. Напиши в чат «Лонг» Сценаристу лонгов: «Напиши план лонга про …» — план появится здесь.</div></section>`;
+  return `<section class="fsec"><h3>Лонги</h3><div class="fcol">${L.map(l => `<article class="fcard" data-f="${esc(l.id)}">
+    <header><div><h4>${esc(l.title)}</h4><small>${esc(l.id)} · эпизодов готово ${l.done} из ${l.n || '?'}</small></div>
+      <span class="pill">${l.video ? 'склеен ✓' : !l.plan_ok ? 'план ждёт OK' : l.ready ? 'склеиваю…' : 'эпизоды в работе'}</span></header>
+    ${l.n ? `<div class="steps">${[...Array(l.n)].map((_, i) => `<span class="${i < l.done ? 'on' : i === l.done && l.plan_ok ? 'cur' : ''}">${i + 1}</span>`).join('')}</div>` : ''}
+    ${l.video ? media(l.video) + `<p class="mono">${esc(l.video_path)} · ${Math.floor((l.video_dur || 0) / 60)} мин ${Math.round((l.video_dur || 0) % 60)} с · ${l.video_mb} МБ</p>` : ''}
+    ${l.desc ? `<details class="sc"><summary>Описание для YouTube</summary><pre>${esc(l.desc)}</pre></details>` : ''}
+    ${l.plan ? `<details class="sc"${l.plan_ok ? '' : ' open'} data-k="plan${esc(l.id)}"><summary>${l.plan_ok ? 'План' : 'Читать план'}</summary><pre>${esc(l.plan)}</pre></details>` : ''}
+    ${!l.plan_ok && l.plan ? `<div class="acts"><button type="button" class="p" data-longok="${esc(l.code)}" data-t="${esc(l.title)}">Одобрить план</button>${fixBtn('L' + l.id, '✎ Поправить план')}</div>
+      ${FIX.has('L' + l.id) ? box('L' + l.id, 'lwriter', '', `Поправь план лонга stickmen/longs/${l.id}/план.md: `, 'Что поменять в плане?') : ''}` : ''}
+  </article>`).join('')}</div></section>`;
+}
 function filmsHTML() {
-  const films = (S && S.films) || [], now = Date.now() / 1000;
+  const LONG = isLongView(), films = ((S && S.films) || []).filter(f => !!f.long === LONG), now = Date.now() / 1000;   // вкладка «Лонг» — эпизоды лонгов, «Ролики» — шорты
   Object.keys(SENT).forEach(k => { if (now - SENT[k].t > 90) delete SENT[k]; });
   const isLater = f => f.later && !f.taken && f.stage_i <= 1, later = films.filter(isLater);
   const you = films.filter(f => !isLater(f) && needsYou(f)), fin = films.filter(f => !needsYou(f) && f.stage_i === 5), work = films.filter(f => !isLater(f) && !needsYou(f) && f.stage_i < 5);
   fin.forEach(f => { const o = PUBO[f.id]; if (o && now - o.t < 180) f.published = o.on ? (f.published || o.t) : 0; });
   const done = fin.filter(f => !f.published), arch = fin.filter(f => f.published).sort((a, b) => b.published - a.published);
-  return `<div class="fhead"><h1>Ролики</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length ? `<a href="#done" class="golink" data-godone>${done.length} готово ↓</a>` : '0 готово'}${arch.length ? ` · <a href="#arch" class="golink" data-goarch>${arch.length} на YouTube</a>` : ''}</p>${farm()}</div>
-    ${rqHTML()}
+  return `<div class="fhead"><h1>${LONG ? 'Лонг' : 'Ролики'}</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length ? `<a href="#done" class="golink" data-godone>${done.length} готово ↓</a>` : '0 готово'}${arch.length ? ` · <a href="#arch" class="golink" data-goarch>${arch.length} на YouTube</a>` : ''}</p>${farm()}</div>
+    ${LONG ? longsHTML() : rqHTML()}
     <section class="fsec"><h3>Ждёт тебя ${you.length ? `<em>${you.length}</em>` : ''}</h3>${you.length ? `<div class="fcol">${you.map(actCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
     ${work.length ? `<section class="fsec"><h3>В работе</h3><div class="fgrid w2">${work.map(workCard).join('')}</div></section>` : ''}
     ${done.length ? `<section class="fsec" id="done"><h3>Готово — видео, описание, коллаж</h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}
@@ -948,10 +972,11 @@ function apply() {
   const off = document.getElementById('offline'); off.hidden = !(CLOUD && Date.now() / 1000 - S.pushed_at > 180);
   off.textContent = S.pushed_at ? 'Мак не в сети — данные от ' + tm(S.pushed_at) + '. Задачи выполнятся, когда Мак проснётся.' : 'Ждём связь с Маком…';
   document.getElementById('out').hidden = !CLOUD;
-  const fb = document.querySelector('[data-view="films"]'); if (fb) fb.dataset.n = (S.films || []).filter(needsYou).length || '';
+  const fb = document.querySelector('[data-view="films"]'); if (fb) fb.dataset.n = (S.films || []).filter(f => !f.long && needsYou(f)).length || '';
+  const lb = document.querySelector('[data-view="long"]'); if (lb) lb.dataset.n = ((S.films || []).filter(f => f.long && needsYou(f)).length + (S.longs || []).filter(l => l.plan && !l.plan_ok).length) || '';
   const sb = document.querySelector('[data-view="shop"]'); if (sb) sb.dataset.n = ((S.improve || {}).items || []).filter(i => (i.stage === 'plan' || i.stage === 'review') && !SHOPOK[i.id]).length || '';
   if (view === 'shop') renderShop();
-  if (view === 'films') renderFilms(); if (view === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); }
+  if (view === 'films' || view === 'long') renderFilms(); if (view === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); }
   people(); strip();
 }
 let lastFilms = '';
@@ -1118,7 +1143,10 @@ function renderFilms() {
     if (!STOP.has(id)) { STOP.add(id); redo(); setTimeout(() => { STOP.delete(id); redo(); }, 5000); return; }
     STOP.delete(id); b.disabled = true; await post('/api/render', { cancel: id, title: b.dataset.t });
     if (S && S.renders) S.renders = S.renders.filter(j => j.id !== id); redo(); setTimeout(load, 1500); });
-  q('[data-take]', async b => { b.disabled = true; const d = freeOf('voice');
+  q('[data-longok]', async b => { b.disabled = true; await post('/api/render', { longok: b.dataset.longok, what: 'plan', title: b.dataset.t }); sent(b, 'План одобрен — Сценарист лонгов пишет эпизоды'); });
+  q('[data-take]', async b => { b.disabled = true;
+    if (/^L\d+_\d+_/.test(b.dataset.take)) { await post('/api/render', { longok: b.dataset.take, what: 'script', title: b.dataset.t }); return sent(b, 'Эпизод взят — офис начнёт по очереди'); }   // эпизод лонга: в очередь эпизодов (по одному)
+    const d = freeOf('voice');
     await post('/api/chat', { desk: d, text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' });
     sent(b, `Взято в работу — ${deskName(d)} начинает`); });
   q('[data-step]', async b => { b.disabled = true;
@@ -1131,8 +1159,8 @@ function bindGo() { document.querySelectorAll('[data-go]').forEach(r => r.onclic
 function setView(v) { view = v; document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === v));
   const ov = document.getElementById('officeView'); ov.hidden = v !== 'office' && v !== 'map'; ov.classList.toggle('mapmode', v === 'map');   // телефон: чаты и карта — разные вкладки
   if (v === 'map') people(); if (v === 'office') { lastSig = ''; loadChat(true); }
-  document.getElementById('filmsView').hidden = v !== 'films'; document.getElementById('statsView').hidden = v !== 'stats'; document.getElementById('shopView').hidden = v !== 'shop';
-  if (S) { if (v === 'shop') renderShop(); if (v === 'films') renderFilms(); if (v === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); } } }
+  document.getElementById('filmsView').hidden = v !== 'films' && v !== 'long'; document.getElementById('statsView').hidden = v !== 'stats'; document.getElementById('shopView').hidden = v !== 'shop';
+  if (S) { if (v === 'shop') renderShop(); if (v === 'films' || v === 'long') { lastFilms = ''; renderFilms(); } if (v === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); } } }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
 async function load() {
   try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined; apply(); shopRetry(); }

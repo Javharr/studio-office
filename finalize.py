@@ -44,7 +44,7 @@ if desc and os.path.exists(mix):
     names = sorted({a or b for a, b in tracks if (a or b)})
     if names: desc += '\nМузыка: ' + ', '.join('«%s» — Kevin MacLeod (incompetech.com)' % n for n in names) + ', CC BY 4.0'
 if desc: open(os.path.join(fin, 'описание.txt'), 'w', encoding='utf-8').write(desc + '\n')
-else: res['problems'].append('в сценарии нет блока «## Название / описание» с ```…```')
+elif not pipeline.long_of(d): res['problems'].append('в сценарии нет блока «## Название / описание» с ```…```')   # у эпизода лонга описание — в плане
 
 # 3) коллаж: 8 кадров по ролику, 4 × 2
 dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4], capture_output=True, text=True).stdout or 0)
@@ -65,7 +65,7 @@ os.rmdir(tmp)
 
 # 4) строка в final/README.md (только если всё ок — иначе Монтажёр допишет сам после проверки)
 res['ok'] = not res['problems']
-if res['ok'] and not TEST:
+if res['ok'] and not TEST and not pipeline.long_of(d):                  # эпизод лонга — не отдельный ролик, в README не пишем
     rd = os.path.join(FIN, 'README.md'); rel = os.path.relpath(mp4, FIN)
     text = open(rd, encoding='utf-8').read() if os.path.exists(rd) else ''
     if os.path.basename(fin) not in text:
