@@ -138,8 +138,8 @@ LIVE = {}                                                               # зад
 
 def in_progress(j, txt, got):
     """кадры недоделанных кусков: на Маке — по файлам, на ПК / ноутбуке — раз в 2 мин спросить (иначе до конца куска счётчик стоит на 0)."""
-    t, n = LIVE.get(j['id'], (0, 0))
-    if time.time() - t < 120: return n
+    t, n, g = LIVE.get(j['id'], (0, 0, 0))
+    if time.time() - t < 120 and g == len(got): return n                # кусок досчитан — старое число уже нельзя прибавлять (было 780/750)
     rc = recipe(j['film']) or {}; out = out_dir(rc, j['kind']); sub = rc.get('sub') or ''
     runs = {}
     for tag, a, b in re.findall(r'(\w+) start (\d+) (\d+)', txt):
@@ -157,7 +157,7 @@ def in_progress(j, txt, got):
                           % (root, out + ('\\' + sub if sub else ''), a, b), 30)
             n += int(c) if c.isdigit() else 0
     except Exception: pass
-    LIVE[j['id']] = (time.time(), n); return n
+    LIVE[j['id']] = (time.time(), n, len(got)); return n
 
 
 def pull(dev, out, frames):
