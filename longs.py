@@ -60,7 +60,7 @@ def glue(ld):
     name = re.sub(r'^L\d+_', '', os.path.basename(ld)); out = os.path.join(ld, name + '.mp4'); tmp = os.path.join(ld, '_glue.txt')
     open(tmp, 'w').write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in mp4s))
     r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp, '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30',
-                        '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out],
+                        '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out],
                        capture_output=True, text=True, timeout=3 * 3600)
     os.remove(tmp)
     if r.returncode or not os.path.exists(out): raise RuntimeError('ffmpeg: ' + r.stderr[-400:])
@@ -70,7 +70,7 @@ def glue(ld):
     if all(os.path.exists(p) for p in ens):
         en = os.path.join(ld, name + '_en.m4a'); tmp = os.path.join(ld, '_glue_en.txt')
         open(tmp, 'w').write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in ens))
-        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', en], capture_output=True, text=True, timeout=1800)
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', en], capture_output=True, text=True, timeout=1800)
         os.remove(tmp)
         if r.returncode: raise RuntimeError('ffmpeg en: ' + r.stderr[-400:])
         dur = lambda f: float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout or 0)
