@@ -66,6 +66,15 @@ def glue(ld):
     if r.returncode or not os.path.exists(out): raise RuntimeError('ffmpeg: ' + r.stderr[-400:])
     m = re.search(r'## Название / описание\s*```\s*(.+?)```', plan_text(ld), re.S)
     if m: open(os.path.join(ld, 'описание.txt'), 'w', encoding='utf-8').write(m.group(1).strip() + '\n')
+    ens = [os.path.join(os.path.dirname(p), 'audio_en.wav') for p in mp4s]              # вторая дорожка: Studio → Языки → Дублировать
+    if all(os.path.exists(p) for p in ens):
+        en = os.path.join(ld, name + '_en.m4a'); tmp = os.path.join(ld, '_glue_en.txt')
+        open(tmp, 'w').write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in ens))
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', en], capture_output=True, text=True, timeout=1800)
+        os.remove(tmp)
+        if r.returncode: raise RuntimeError('ffmpeg en: ' + r.stderr[-400:])
+        dur = lambda f: float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout or 0)
+        if abs(dur(en) - dur(out)) > 0.5: raise RuntimeError('английская дорожка %.1f с, видео %.1f с — длины должны совпадать' % (dur(en), dur(out)))
     pipeline.save_status(ld, glued=int(os.path.getmtime(out)))
     return out
 
