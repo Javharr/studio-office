@@ -948,7 +948,10 @@ def desk_loop(desk, q, post):
     while True:
         m = q.get()
         if (desk, m.get('film')) in SKIP and m.get('role') != 'user': jobs(drop=m['id']); continue
-        running.add(desk); dreq(m, 'work'); jobs(start=m['id'])
+        running.add(desk)
+        while any(x['desk'] == desk and x.get('id') != m['id'] and not x.get('answered') and pid_alive(x['pid']) for x in bg().values()):   # после перезапуска: стол ещё доделывает прошлую задачу, два Claude на одном столе не запускаем
+            time.sleep(5)
+        dreq(m, 'work'); jobs(start=m['id'])
         try: run_job(m, post)
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'job:', e, flush=True); mark(desk, 'idle')
@@ -1121,13 +1124,11 @@ def loop(get, post):
     recover(post)
     while True:
         try:
-            if code_mtime() != code:                                    # новый код: новых задач не берём, ждём всех и перезапускаемся
-                if not running and all(q.empty() for q in queues.values()) and not renders.STEP:   # (и не посреди «забрать кадры / собрать»)
-                    print(time.strftime('%H:%M:%S'), 'код обновился — перезапуск', flush=True)
-                    os.execv(sys.executable, [sys.executable] + sys.argv)
-            else:
-                for m in get('/api/inbox') or []:
-                    dispatch(m, post)
+            if code_mtime() != code and not renders.STEP:               # новый код: сразу перезапуск (задачи подхватит recover), не посреди «забрать кадры / собрать»
+                print(time.strftime('%H:%M:%S'), 'код обновился — перезапуск', flush=True)
+                os.execv(sys.executable, [sys.executable] + sys.argv)
+            for m in get('/api/inbox') or []:
+                dispatch(m, post)
             if time.time() - last > 30:                                     # файлы могли появиться и без офиса (обычный чат)
                 last = time.time(); advance(post)
                 try: api_refresh()
