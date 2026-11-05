@@ -402,9 +402,9 @@ class H(BaseHTTPRequestHandler):
             # страница «Ролики»: открытые вопросы по ролику (одобрить / поправить / где рендерить / начинать?), последний ответ, кто сейчас работает
             asks, last, work, cur = [], {}, {}, {}
             pats = [(f['id'], re.compile(r'\s+'.join(re.escape(w[:max(len(w) - 2, 2)]) + r'\w*' for w in f['title'].lower().split()), re.I))
-                    for f in st.get('films') or [] if f.get('title')]
+                    for f in st.get('films') or [] if f.get('title') and not f.get('long')]
             COMMON = {'папа', 'мама', 'бабушка', 'бабушки', 'сын', 'кот', 'против', 'перед', 'новым', 'годом', 'сейчас', 'просто', 'когда', 'опять', 'семья'}
-            for f in st.get('films') or []:                                   # и по одному главному слову: «Холодильника» → «Холодильник перед Новым годом»
+            for f in [x for x in (st.get('films') or []) if not x.get('long')]:   # (у эпизодов лонга короткие названия: «звук собран» ≠ «Собрание»)  и по одному главному слову: «Холодильника» → «Холодильник перед Новым годом»
                 ws = [w for w in re.findall(r'\w+', (f.get('title') or '').lower()) if len(w) >= 5 and w not in COMMON]
                 if ws: w = max(ws, key=len); pats.append((f['id'], re.compile(r'\b' + re.escape(w[:max(len(w) - 2, 4)]) + r'\w*', re.I)))
             def film_in(text):                                            # один сотрудник ведёт несколько роликов — ответ относим к ролику, который назван в тексте первым

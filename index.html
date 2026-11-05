@@ -875,6 +875,7 @@ function workCard(f) {
   const now = d ? `<div class="now2"><i class="dot work"></i><span><b>${esc(deskName(d))}</b> работает · ${ago(w[d].since)}</span>${w[d].step ? `<small>${esc(w[d].step.replace(/^🔧\s*/, ''))}</small>` : ''}</div>`
     : f.checking ? `<div class="now2"><i class="dot work"></i><span><b>Офис</b> проверяет сцену и делает кадры-превью · ${ago(f.checking)}</span><small>без Claude: пересечения, обрезка, предмет, действие, лицо, физика — итог придёт Аниматору</small></div>`
     : f.queued ? `<div class="now2"><span>Взят в работу: <b>${esc(deskName(f.queued))}</b> начнёт, как закончит текущую задачу</span></div>`
+    : f.long && !f.desk ? `<div class="now2"><span>Взят в работу, ждёт очереди: эпизоды лонга идут по порядку, по одному</span></div>`
     : own ? `<div class="now2"><span>Ход за <b>${esc(deskName(own))}</b> — ${esc(lc(f.next))}</span>${idle && f.stage_i < 4 ? ` <button type="button" class="chipbtn p" data-step="${esc(f.id)}" data-desk="${own}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">▶ ${esc(f.next)}</button>` : ''}</div>` : '';
   const lastH = last ? `<div class="last">${who(last.desk, last.t)}<div class="say">${fold({ id: 'l' + f.id, text: last.text }, md(last.text), 280)}</div></div>` : '';
   const pick = f.stage_i >= 1 && f.stage_i <= 3 && !f.long ? animPick(f) : '';   // у эпизодов лонга Аниматор один — свой
