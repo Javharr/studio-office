@@ -45,10 +45,16 @@ def send_media(path, caption=''):
         b = uuid.uuid4().hex; f = lambda k, v: f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
         body = (f('chat_id', CHAT) + f('caption', caption[:1000]) + (f('supports_streaming', 'true') if field == 'video' else b'')
                 + f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{fname}"\r\nContent-Type: {ctype}\r\n\r\n'.encode() + data + f'\r\n--{b}--\r\n'.encode())
-        rq = urllib.request.Request(f'https://api.telegram.org/bot{TOKEN}/{method}', data=body, headers={'Content-Type': 'multipart/form-data; boundary=' + b})
-        with urllib.request.urlopen(rq, timeout=180, context=CTX) as r: return json.load(r)
+        for attempt in range(4):                                         # сеть до Telegram рвётся (Broken pipe, таймауты) — повторить, а не сдаваться сразу
+            try:
+                rq = urllib.request.Request(f'https://api.telegram.org/bot{TOKEN}/{method}', data=body, headers={'Content-Type': 'multipart/form-data; boundary=' + b})
+                with urllib.request.urlopen(rq, timeout=180, context=CTX) as r: return json.load(r)
+            except Exception as e:
+                print('telegram media (попытка %d):' % (attempt + 1), e, flush=True)
+                if attempt == 3: raise
+                time.sleep(10 * (attempt + 1))
     except Exception as e:
-        print('telegram media:', e, flush=True); return send(caption)
+        print('telegram media:', e, flush=True); return send(caption + '\n\n⚠️ Видео не дошло (сеть) — посмотри его на сайте.')
 
 
 def listen(handler):
