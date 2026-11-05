@@ -146,6 +146,8 @@ def films():
         if f or ps['stage_i'] >= 4:                                     # коллаж и описание — у финала, иначе в черновиках (так клал Монтажёр)
             col = next(iter(sorted(glob.glob(os.path.join(f, '*collage*.jpg')) if f else []) or sorted(glob.glob(os.path.join(d, '*collage*.jpg')))), None)
             if col: item['collage'] = '/file?p=' + os.path.relpath(col, V)
+            cv = os.path.join(f, 'cover.jpg') if f else ''
+            if cv and os.path.exists(cv): item['cover'] = '/file?p=%s&v=%d' % (os.path.relpath(cv, V), os.path.getmtime(cv))
             for p in ([os.path.join(f, 'описание.txt')] if f else []) + [os.path.join(d, 'описание.txt')]:
                 if os.path.exists(p):
                     item['desc'] = open(p, encoding='utf-8').read().strip()[:3000]; break

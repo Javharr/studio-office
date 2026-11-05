@@ -63,6 +63,11 @@ if tiles:
 for f in glob.glob(os.path.join(tmp, '*')): os.remove(f)
 os.rmdir(tmp)
 
+if not pipeline.long_of(d):                                             # обложка шорта (cover.py); не вышла — ролик это не задерживает
+    try:
+        import cover; cover.make(d, fin, mp4, title)
+    except Exception as e: res['cover_error'] = str(e)[:200]
+
 # 4) строка в final/README.md (только если всё ок — иначе Монтажёр допишет сам после проверки)
 res['ok'] = not res['problems']
 if res['ok'] and not TEST and not pipeline.long_of(d):                  # эпизод лонга — не отдельный ролик, в README не пишем

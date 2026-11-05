@@ -159,3 +159,6 @@ Pro-аккаунт lendo… вошёл в `~/.claude-acc2` (`CLAUDE_CONFIG_DIR=~
 - Финал эпизода — `stickmen/final/LNN_K_…/` (в final/README не пишется, эпизод готов после finalize.json). Все готовы → `longs.glue`:
   склейка в `stickmen/longs/LNN_Latin/<Latin>.mp4` (1920×1080) + описание.txt из плана → видео в чат Аниматора лонгов и в Telegram.
 - `python3 longs.py list` — что с лонгами.
+
+## Обложка шорта (с 2026-11-05)
+`finalize.py` вызывает `cover.py`: кадр финала + крупная надпись → `final/<ролик>/cover.jpg`, кнопка «Обложка» на карточке. Кадр и текст Аниматор пишет в `render.json`: `"cover": {"frame": N, "text": "2–4 слова"}`; нет — кадр на 35 % ролика и название (получается заметно слабее).

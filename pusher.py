@@ -97,7 +97,7 @@ def main():
                 for k in ('video', 'draft'):             # видео — только свежие (3 дня) и не больше 40 МБ, остальные на сайте — путём к файлу
                     t = f.get(k + '_t') or 0
                     if f.get(k) and time.time() - t < 3 * 86400 and (f.get(k + '_mb') or 0) <= 40: upload(f[k]); f[k + '_up'] = True
-                for k in ('sheet', 'collage'):
+                for k in ('sheet', 'collage', 'cover'):
                     if f.get(k): upload(f[k])
             for it in st.get('improve', {}).get('items', []):            # Мастерская: картинки «было / стало»
                 if it.get('img'): upload(it['img'])
@@ -105,7 +105,7 @@ def main():
             if boot and boot != 'ok' and boot != BOOT[0]:                 # облако перезапустилось (или передатчик): картинки, переписку, открытые вопросы
                 sent.clear(); BOOT[0] = boot
                 for f in st['films']:
-                    for k in ('sheet', 'collage'):
+                    for k in ('sheet', 'collage', 'cover'):
                         if f.get(k): upload(f[k])
                 for it in st.get('improve', {}).get('items', []):
                     if it.get('img'): upload(it['img'])

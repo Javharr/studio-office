@@ -832,6 +832,7 @@ function outs(f) {
   if (f.video && f.video_up && !PLAY.has(f.id)) o.push(`<button type="button" class="chipbtn p" data-play="${f.id}">▶ Финал${f.video_dur ? ' · ' + Math.round(f.video_dur) + ' с' : ''}</button>`);
   if (f.draft && !f.video && f.draft_up && !PLAY.has(f.id + '-d')) o.push(`<button type="button" class="chipbtn" data-play="${f.id}-d">▶ Черновик</button>`);
   if (f.sheet) o.push(`<a class="chipbtn" href="${f.sheet}" target="_blank" rel="noopener">Кадры-превью</a>`);
+  if (f.cover) o.push(`<a class="chipbtn" href="${f.cover}" target="_blank" rel="noopener">Обложка</a>`);
   if (f.collage) o.push(`<a class="chipbtn" href="${f.collage}" target="_blank" rel="noopener">Коллаж</a>`);
   if (f.desc) o.push(`<button type="button" class="chipbtn" data-copy="${esc(f.id)}">Копировать описание</button>`);
   const play = (PLAY.has(f.id) && f.video ? media(f.video, 1) : '') + (PLAY.has(f.id + '-d') && f.draft ? media(f.draft, 1) : '');
