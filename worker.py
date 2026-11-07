@@ -466,21 +466,21 @@ def idle(desk):
 
 
 def requeue_draft(post, d, st, title):
-    """владелец попросил поправить черновик, Аниматор пересохранил кадры-превью и закончил, а черновик заново не поставил
-    (ждал Ревьюера — на правки черновика он не ходит; «Шашлыки» простояли 3 ч, 2026-11-07) → ставим в очередь сами, один раз на версию листа."""
+    """владелец попросил поправить черновик → Аниматор пересохранил кадры-превью исправленных мест и закончил → показываем ЭТИ кадры владельцу
+    (черновик заново не рендерим — владелец 2026-11-07: «зачем время тратить, пусть покажет превью тех частей»). «Ок» → сразу финал, «Поправить» → снова Аниматору."""
     f = os.path.basename(d); sheet = os.path.join(d, 'preview_sheet.png'); mp4 = os.path.join(d, 'draft.mp4')
     if not (os.path.exists(sheet) and os.path.exists(mp4)): return
     mt = int(os.path.getmtime(sheet)); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
-    if mt <= os.path.getmtime(mp4) or st.get('draft_auto') == mt or time.time() - mt < 300 or not idle(anim): return
-    if not renders.recipe(f): return
-    q = renders.load()
-    if any(x['film'] == f and x['kind'] == 'draft' and (x['state'] not in ('done', 'cancelled', 'failed') or x.get('t_add', 0) > mt) for x in q):
-        pipeline.save_status(d, draft_auto=mt); return                  # уже стоит / уже рендерился с этими правками
-    last = next((x for x in reversed(q) if x['film'] == f and x['kind'] == 'draft'), None)
-    j, n = renders.add(f, 'draft', (last or {}).get('devs'))
+    if mt <= os.path.getmtime(mp4) or st.get('draft_auto') == mt or time.time() - mt < 120 or not idle(anim): return
+    url = '/file?p=' + os.path.relpath(sheet, V)
+    try:
+        if UPLOAD: UPLOAD(url)
+    except Exception as e: print('upload:', e, flush=True)
+    q = f'🛠 Правки черновика «{title}» готовы — кадры исправленных мест.'; after = 'Нажми «Ок» — запущу финальный рендер. Нужны ещё правки — «Поправить».'
+    ask(post, {'desk': anim, 'role': 'bot', 'text': q + '\n' + after, 'ask': title, 'from': anim, 'film': f, 'review': 'draft', 'media': url + '&v=%d' % mt})
     pipeline.save_status(d, draft_auto=mt)
-    post({'desk': anim, 'role': 'bot', 'film': f, 'text': f'🖥 Правки черновика «{title}» готовы — поставил черновик заново в очередь рендера, №{n} ({renders.devs_text(j["devs"])}).'})
-    event(f'{name(anim)}: черновик «{title}» после правок — в очередь', 'handoff', desk=anim, to=anim)
+    event(f'{name(anim)}: правки черновика «{title}» ждут твой OK', 'ask', desk=anim)
+    notify(q + '\n' + after, sheet)
 
 
 def check_frames(post, d, st, title):

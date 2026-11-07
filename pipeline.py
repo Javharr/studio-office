@@ -92,6 +92,9 @@ def state(d):
         if st.get('fix_draft') == int(os.path.getmtime(os.path.join(d, 'draft.mp4'))):   # ты попросил поправить — ждём новый черновик
             who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
             out.update(stage='черновик на исправлении', stage_i=4, owner=who, next='Исправить черновик по твоим замечаниям', review='draft')
+            sh = os.path.join(d, 'preview_sheet.png')
+            if os.path.exists(sh) and st.get('draft_auto') == int(os.path.getmtime(sh)):   # правки сделаны, кадры исправленных мест показаны владельцу
+                out.update(stage='правки черновика ждут OK', owner='you', next='Посмотреть кадры исправленных мест')
         else:
             out.update(stage='черновик ждёт OK', stage_i=4, owner='you', next='Посмотреть черновое видео', needs_ok=True, review='draft')
     elif st.get('approved'):
