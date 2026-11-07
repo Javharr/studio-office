@@ -262,7 +262,7 @@ def _advance(post):
             check_frames(post, d, st, title)
         elif ps['stage'] == 'черновик на исправлении':                   # правки черновика сделаны, а черновик заново не поставлен — офис ставит сам
             requeue_draft(post, d, st, title)
-        elif ps.get('needs_ok'):                                         # кадры-превью / черновое видео → показать владельцу, ждать «Ок»
+        elif ps.get('needs_ok') and not ps.get('fixed_sheet'):           # кадры-превью / черновое видео → показать владельцу, ждать «Ок»
             show_review(post, d, ps['review'], st, title)
         mp4 = pipeline.final_mp4(d)
         if mp4 and ps['stage_i'] == 4:                                  # финал собран → показать видео; Монтажёру — проверка и описание

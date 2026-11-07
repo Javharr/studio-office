@@ -94,7 +94,7 @@ def state(d):
             out.update(stage='черновик на исправлении', stage_i=4, owner=who, next='Исправить черновик по твоим замечаниям', review='draft')
             sh = os.path.join(d, 'preview_sheet.png')
             if os.path.exists(sh) and st.get('draft_auto') == int(os.path.getmtime(sh)):   # правки сделаны, кадры исправленных мест показаны владельцу
-                out.update(stage='правки черновика ждут OK', owner='you', next='Посмотреть кадры исправленных мест')
+                out.update(stage='правки черновика ждут OK', owner='you', next='Посмотреть кадры исправленных мест', needs_ok=True, fixed_sheet=True)
         else:
             out.update(stage='черновик ждёт OK', stage_i=4, owner='you', next='Посмотреть черновое видео', needs_ok=True, review='draft')
     elif st.get('approved'):
