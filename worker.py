@@ -520,7 +520,7 @@ def requeue_draft(post, d, st, title):
     try:
         if UPLOAD: UPLOAD(url)
     except Exception as e: print('upload:', e, flush=True)
-    q = f'🛠 Правки черновика «{title}» готовы — кадры исправленных мест.'; after = 'Нажми «Ок» — запущу финальный рендер. Нужны ещё правки — «Поправить».'
+    q = f'🛠 Правки черновика «{title}» готовы — кадры исправленных мест.' + (' Недочёты в видео нашёл Ревьюер (review_draft.md).' if st.get('dreview_done') == st.get('fix_draft') else ''); after = 'Нажми «Ок» — запущу финальный рендер. Нужны ещё правки — «Поправить».'
     ask(post, {'desk': anim, 'role': 'bot', 'text': q + '\n' + after, 'ask': title, 'from': anim, 'film': f, 'review': 'draft', 'media': url + '&v=%d' % mt})
     pipeline.save_status(d, draft_auto=mt)
     event(f'{name(anim)}: правки черновика «{title}» ждут твой OK', 'ask', desk=anim)
