@@ -262,6 +262,8 @@ def _advance(post):
             check_frames(post, d, st, title)
         elif ps['stage'] == 'черновик на исправлении':                   # правки черновика сделаны, а черновик заново не поставлен — офис ставит сам
             requeue_draft(post, d, st, title)
+        elif ps.get('dcheck'):                                           # эпизод лонга: черновик сначала смотрит Ревьюер (владелец 2026-11-08)
+            check_long_draft(post, d, st, title)
         elif ps.get('needs_ok') and not ps.get('fixed_sheet'):           # кадры-превью / черновое видео → показать владельцу, ждать «Ок»
             show_review(post, d, ps['review'], st, title)
         mp4 = pipeline.final_mp4(d)
@@ -465,6 +467,48 @@ def idle(desk):
             and not any(x['desk'] == desk and not x.get('answered') and pid_alive(x['pid']) for x in bg().values()))
 
 
+def check_long_draft(post, d, st, title):
+    """черновик эпизода лонга → Ревьюер смотрит видео до владельца (на видео недочёты видно лучше, чем на кадрах). Один круг на версию.
+    ПРАВКИ → Аниматору (дальше как правки черновика: кадры исправленных мест → владельцу). ОК → True: показать черновик владельцу с заметкой."""
+    f = os.path.basename(d); mp4 = os.path.join(d, 'draft.mp4'); mt = int(os.path.getmtime(mp4)); rv = os.path.join(d, 'review_draft.md')
+    anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'lanim'
+    if st.get('dreview_done') == mt: return True
+    if time.time() - mt < 60: return False                              # видео ещё пишется
+    rvd = st.get('dreview_desk') if st.get('dreview_desk') in TEAMS['reviewer'] else None
+    if st.get('dreview_req') != mt or (st.get('dreview_job') not in jobs() and rvd and idle(rvd)
+                                       and not (os.path.exists(rv) and os.path.getmtime(rv) >= st.get('dreview_t', 0)) and time.time() - st.get('dreview_t', 0) > 300):
+        tries = st.get('dreview_tries', 0) + 1 if st.get('dreview_req') == mt else 1
+        if tries > 2: pipeline.save_status(d, dreview_done=mt); return True   # Ревьюер не отвечает — пусть смотрит владелец
+        who = next((k for k in ([rvd] if rvd else []) + list(TEAMS['reviewer']) if idle(k)), None)
+        if not who: return False
+        jid = 'rd%d' % (time.time() * 1000)
+        pipeline.save_status(d, dreview_req=mt, dreview_t=time.time(), dreview_tries=tries, dreview_job=jid, dreview_desk=who)
+        post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🔍 Черновик эпизода лонга «{title}» готов — смотрю видео до владельца.'})
+        dispatch({'id': jid, 'desk': who, 'film': f, 'text':
+                  f'Посмотри ЧЕРНОВОЕ ВИДЕО эпизода лонга «{title}» до владельца: stickmen/drafts/{f}/draft.mp4, сценарий stickmen/drafts/{f}/сценарий.md. '
+                  f'Видео не открыть глазами — нарежь кадры: ffmpeg -i draft.mp4 -vf fps=2,scale=480:-1 /tmp/rd_{f}/%04d.png и смотри по порядку (листами); '
+                  f'звук — python3 _shared/_tools/whisper_check.py на draft.mp4 (реплики на месте, по сценарию, без наложений и тишины). '
+                  f'Ищи то, что видно только в движении: рывки и телепорты, персонаж замер или дрожит, предмет пропал/появился, сквозь мебель и людей на переходах, '
+                  f'обрезанный герой, монтаж (план слишком длинный, скачок камеры), рот/реакция не к той реплике, тишина или обрыв звука. '
+                  f'Итог — stickmen/drafts/{f}/review_draft.md: первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ», дальше список с секундами (мм:сс) и что не так. Только заметное зрителю.'}, post)
+        event(f'{name(anim)} → {name(who)}: черновик «{title}» на проверку', 'handoff', desk=anim, to=who)
+        return False
+    if not (os.path.exists(rv) and os.path.getmtime(rv) >= st.get('dreview_t', 0)) or not idle(rvd or 'reviewer'): return False
+    text = open(rv, encoding='utf-8').read().strip(); body = text.split('\n', 1)[1].strip() if '\n' in text else ''
+    pipeline.save_status(d, dreview_done=mt)
+    if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I):
+        pipeline.save_status(d, fix_draft=mt)                           # → «черновик на исправлении»: Аниматор правит, офис покажет владельцу кадры исправленных мест
+        dispatch({'id': 'fd%d' % (time.time() * 1000), 'desk': anim, 'film': f,
+                  'text': f'🔍 Ревьюер посмотрел черновик «{title}» и нашёл недочёты (stickmen/drafts/{f}/review_draft.md):\n{body[:3500]}\n\n'
+                          f'Исправь, пересними кадры-превью ТОЛЬКО исправленных мест (stills + preview_sheet.png), черновик заново не рендери — '
+                          f'офис покажет владельцу черновик и кадры исправлений.'}, post)
+        post({'desk': anim, 'role': 'bot', 'film': f, 'text': f'🔍 Ревьюер вернул черновик «{title}» на исправление:\n{body[:1500]}'})
+        event(f'{name(rvd or "reviewer")} → {name(anim)}: черновик «{title}» — на исправление', 'handoff', desk=rvd or 'reviewer', to=anim)
+        return False
+    event(f'{name(rvd or "reviewer")}: черновик «{title}» проверен — ошибок нет', 'done', desk=rvd or 'reviewer')
+    return True
+
+
 def requeue_draft(post, d, st, title):
     """владелец попросил поправить черновик → Аниматор пересохранил кадры-превью исправленных мест и закончил → показываем ЭТИ кадры владельцу
     (черновик заново не рендерим — владелец 2026-11-07: «зачем время тратить, пусть покажет превью тех частей»). «Ок» → сразу финал, «Поправить» → снова Аниматору."""
@@ -563,6 +607,9 @@ def show_review(post, d, kind, st, title):
         if UPLOAD: UPLOAD(url)
     except Exception as e: print('upload:', e, flush=True)
     note = review_note(d, st) if kind == 'preview' else ''
+    if kind == 'draft' and st.get('dreview_done') == mt and os.path.exists(os.path.join(d, 'review_draft.md')):   # эпизод лонга — что сказал Ревьюер о видео
+        rt = open(os.path.join(d, 'review_draft.md'), encoding='utf-8').read().strip()
+        note = '\n🔍 Ревьюер посмотрел видео: ' + ('ошибок нет.' if 'ПРАВК' not in rt.split('\n', 1)[0].upper() else 'были недочёты, исправлены (кадры — после «Поправить»).')
     ask(post, {'desk': who, 'role': 'bot', 'text': q.format(t=title) + note + '\n' + after, 'ask': title, 'from': who, 'film': f,
                'review': kind, 'media': url + '&v=%d' % mt})
     pipeline.save_status(d, **{'shown_' + kind: mt}, **({'review_rounds': 0} if kind == 'preview' else {}))   # после правок владельца — снова с 1-го круга
