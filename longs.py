@@ -1,7 +1,7 @@
 """Лонги — длинные ролики 16:9 на 5–6 мин (комната «Лонг», с 2026-11-01): бонусом к шортам, на низком приоритете.
 stickmen/longs/LNN_Latin/: план.md (пишет Сценарист лонгов: «# LNN. «Название» — план лонга», «Эпизодов: N», эпизоды, «## Название / описание»),
 office.json (plan_ok, glued), итог — <Latin>.mp4 (склейка эпизодов) и описание.txt.
-Эпизод — обычный ролик stickmen/drafts/LNN_K_Latin/ (тот же конвейер, Аниматор — lanim), финал эпизода — stickmen/final/LNN_K_…/.
+Эпизод — обычный ролик stickmen/drafts/LNN_K_Latin/ (тот же конвейер, Аниматор — lanim), финал эпизода — stickmen/final_longs/LNN_K_…/.
 usage: python3 longs.py list | plan-ok LNN | glue LNN"""
 import glob, json, os, re, subprocess, sys, time
 

@@ -883,7 +883,7 @@ function workCard(f) {
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
   <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}
-  <div class="acts"><button type="button" class="pubbtn" data-pub="${esc(f.id)}" data-t="${esc(f.title)}">▶ Выпустил на YouTube</button></div></article>`;
+  ${f.long ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(f.id)}" data-t="${esc(f.title)}">▶ Выпустил на YouTube</button></div>`}</article>`;
 // очередь рендера: по одному ролику, по порядку; ✕ — убрать (идёт — второе нажатие останавливает)
 const STOP = new Set(); let ARCH_OPEN = false; const PUBO = {};   // нажал «Выпустил» / «Вернуть» — показываем сразу, пока Мак не прислал новое состояние (до 3 мин)              // архив «выпущено на YouTube» свёрнут, пока не откроешь
 function rqHTML() {

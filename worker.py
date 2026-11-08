@@ -530,6 +530,7 @@ def requeue_draft(post, d, st, title):
     pipeline.save_status(d, draft_auto=mt)
     event(f'{name(anim)}: правки черновика «{title}» ждут твой OK', 'ask', desk=anim)
     notify(q + '\n' + after, sheet)
+    if st.get('dreview_done') == st.get('fix_draft'): notify(f'🎬 «{title}»: черновик до правок. Владелец его ещё не видел: недочёты нашёл Ревьюер.', mp4)   # на сайте видео не играет, только Telegram
 
 
 def check_frames(post, d, st, title):

@@ -12,7 +12,7 @@ vrender start … --render из задачи офиса сначала спра�
 import glob, json, os, re, sys, time
 
 from staff import TEAMS, VIDEOS as V
-B = os.path.join(V, 'stickmen', '_build'); DRAFTS = os.path.join(V, 'stickmen', 'drafts'); FINAL = os.path.join(V, 'stickmen', 'final')
+B = os.path.join(V, 'stickmen', '_build'); DRAFTS = os.path.join(V, 'stickmen', 'drafts'); FINAL = os.path.join(V, 'stickmen', 'final'); FINAL_LONGS = os.path.join(V, 'stickmen', 'final_longs')   # финалы эпизодов лонгов — отдельно от шортов (владелец 2026-11-09)
 LONGS = os.path.join(V, 'stickmen', 'longs')                          # лонги: план и склейка; эпизоды — обычные ролики drafts/LNN_K_… (longs.py)
 LONG_RE = re.compile(r'^(L\d+)_(\d+)_')
 
@@ -59,8 +59,9 @@ def title_of(d):
 
 def final_dir(d):
     key = re.sub(r'^\d+_', '', os.path.basename(d))
-    for f in glob.glob(os.path.join(FINAL, '*')):
-        if os.path.isdir(f) and re.sub(r'^\d+_', '', os.path.basename(f)) == key: return f
+    for root in ((FINAL_LONGS, FINAL) if long_of(d) else (FINAL,)):     # FINAL у эпизода — на случай, если кто-то собрал по старому пути
+        for f in glob.glob(os.path.join(root, '*')):
+            if os.path.isdir(f) and re.sub(r'^\d+_', '', os.path.basename(f)) == key: return f
     return None
 
 
