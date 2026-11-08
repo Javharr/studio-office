@@ -281,7 +281,7 @@ def _advance(post):
                     threading.Thread(target=finalize_film, args=(d, f, title, who, mp4, post), daemon=True).start()
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
     designer(post)
-    long_glue(post)
+    long_glue(post); check_long_montage(post)
     for d in glob.glob(os.path.join(DRAFTS, '*')):                      # Монтажёр дописал строку в README → ролик готов полностью
         st = pipeline.status(d) if os.path.isdir(d) else {}
         if st.get('shown_final') and not st.get('told_done') and pipeline.state(d)['stage_i'] == 5:
@@ -330,6 +330,41 @@ def _glue(ld, i, post):
     except Exception as e:
         post({'desk': 'lanim', 'role': 'bot', 'text': f'⚠️ Склейка лонга «{i["title"]}» не вышла: {e}'})
     finally: GLUING.discard(ld)
+
+
+def check_long_montage(post):
+    """лонг склеен → Ревьюер смотрит весь ролик (монтаж, стыки, звук). Итог — на вкладке «Общий монтаж», решает владелец. Один круг на версию склейки."""
+    for ld in longs.projects():
+        v = longs.glued(ld)
+        if not v or ld in GLUING: continue
+        st = pipeline.status(ld); mt = int(os.path.getmtime(v)); rv = os.path.join(ld, 'review_long.md'); t = longs.title(ld); b = os.path.basename(ld)
+        if st.get('greview_done') == mt or time.time() - mt < 60: continue
+        rvd = st.get('greview_desk') if st.get('greview_desk') in TEAMS['reviewer'] else None
+        fresh = os.path.exists(rv) and os.path.getmtime(rv) >= st.get('greview_t', 0)
+        if st.get('greview_req') != mt or (not fresh and st.get('greview_job') not in jobs() and rvd and idle(rvd) and time.time() - st.get('greview_t', 0) > 300):
+            tries = st.get('greview_tries', 0) + 1 if st.get('greview_req') == mt else 1
+            if tries > 2: pipeline.save_status(ld, greview_done=mt); continue   # Ревьюер не отвечает — пусть смотрит владелец
+            who = next((k for k in ([rvd] if rvd else []) + list(TEAMS['reviewer']) if idle(k)), None)
+            if not who: continue
+            cuts, s = [], 0
+            for k, d in longs.episodes(ld):
+                cuts.append(f'эпизод {k} начинается на {int(s // 60)}:{int(s % 60):02d}'); s += duration(pipeline.final_mp4(d))
+            jid = 'rl%d' % (time.time() * 1000); rel = os.path.relpath(v, V); rrv = os.path.relpath(rv, V)
+            pipeline.save_status(ld, greview_req=mt, greview_t=time.time(), greview_tries=tries, greview_job=jid, greview_desk=who)
+            post({'desk': who, 'role': 'bot', 'text': f'🔍 Лонг «{t}» склеен — смотрю весь ролик до владельца.'})
+            dispatch({'id': jid, 'desk': who, 'text':
+                      f'Общий ревью монтажа лонга «{t}»: посмотри склейку целиком до владельца — {rel}, план stickmen/longs/{b}/план.md. Стыки: ' + '; '.join(cuts) + '. '
+                      f'Видео не открыть глазами — нарежь кадры: ffmpeg -i {rel} -vf fps=1,scale=480:-1 /tmp/rl_{b}/%04d.png и смотри по порядку (листами), на стыках — чаще. '
+                      f'Звук — python3 _shared/_tools/whisper_check.py на этот файл. Эпизоды по отдельности уже проверены, ищи то, что видно только в целом: '
+                      f'стыки между эпизодами (обрыв, чёрный кадр, скачок громкости, музыка рвётся), сюжет читается подряд, повторы, затянутые места, один персонаж выглядит по-разному, предмет из прошлого эпизода пропал. '
+                      f'Итог — {rrv}: первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ», дальше список с мм:сс и что не так. Только заметное зрителю.'}, post)
+            event(f'Лонг «{t}»: общий монтаж — на проверку', 'handoff', desk='lanim', to=who)
+            continue
+        if not fresh or not idle(rvd or 'reviewer'): continue
+        text = open(rv, encoding='utf-8').read().strip(); pipeline.save_status(ld, greview_done=mt)
+        msg = f'🔍 Общий монтаж лонга «{t}» проверен: ' + ('есть правки' if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I) else 'ошибок нет') + '. Итог — вкладка «Общий монтаж» в разделе «Лонг».'
+        post({'desk': rvd or 'reviewer', 'role': 'bot', 'text': msg}); notify(msg)
+        event(f'Лонг «{t}»: общий монтаж проверен', 'done', desk=rvd or 'reviewer')
 
 
 MAX_ACTIVE = 3                                                       # роликов в работе одновременно (озвучка → финал); владелец, 2026-10-31
@@ -1076,8 +1111,10 @@ def render_cmd(m, post):
                     'go': '👍 Предложение одобрено — 3D-дизайнер делает.', 'no': '✕ Предложение отклонено — 3D-дизайнер возьмёт следующее.'}[act]
         elif rq.get('pub'):
             d = os.path.join(DRAFTS, os.path.basename(rq['pub']))
+            is_long = not os.path.isdir(d) and os.path.isdir(os.path.join(pipeline.LONGS, os.path.basename(rq['pub'])))   # склеенный лонг целиком
+            if is_long: d = os.path.join(pipeline.LONGS, os.path.basename(rq['pub']))
             if not os.path.isdir(d): raise ValueError('нет ролика ' + rq['pub'])
-            pipeline.save_status(d, published=time.time() if rq.get('on') else 0); t = pipeline.title_of(d)
+            pipeline.save_status(d, published=time.time() if rq.get('on') else 0); t = longs.title(d) if is_long else pipeline.title_of(d)
             if rq.get('on'):                                               # выпущен — закрыть все его вопросы («начинать?» и т. п.)
                 for a in _load(ASKS, []):
                     if a.get('film') == os.path.basename(d): answered(a['desk'], a['film']); post({'desk': a['desk'], 'close_ask': a['film']})

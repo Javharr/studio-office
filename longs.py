@@ -48,7 +48,12 @@ def glued(ld):
 def info(ld):
     st = pipeline.status(ld); eps = episodes(ld); n = planned(ld) or len(eps)
     done = [k for k, d in eps if pipeline.state(d)['stage_i'] == 5]
-    return {'id': os.path.basename(ld), 'code': os.path.basename(ld).split('_')[0], 'title': title(ld), 'plan': plan_text(ld)[:9000],
+    v = glued(ld); mt = int(os.path.getmtime(v)) if v else 0; rv = os.path.join(ld, 'review_long.md')   # общий монтаж: Ревьюер смотрит склейку целиком
+    fresh = bool(v) and os.path.exists(rv) and os.path.getmtime(rv) >= st.get('greview_t', 0)
+    review = open(rv, encoding='utf-8').read().strip()[:3500] if fresh and st.get('greview_done') == mt else ''
+    rstate = 'done' if review else 'none' if v and st.get('greview_done') == mt else 'checking' if v else ''
+    return {'titles': dict((int(a), b) for a, b in re.findall(r'## Эпизод (\d+)\. «([^»]+)»', plan_text(ld))), 'review': review, 'review_state': rstate, 'published': st.get('published', 0),
+            'id': os.path.basename(ld), 'code': os.path.basename(ld).split('_')[0], 'title': title(ld), 'plan': plan_text(ld)[:9000],
             'plan_ok': bool(st.get('plan_ok')), 'n': n, 'eps': [os.path.basename(d) for _, d in eps], 'done': len(done),
             'ready': bool(n) and len(done) >= n and len(eps) >= n, 'video': glued(ld), 'since': st.get('since', 0)}
 

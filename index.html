@@ -271,6 +271,13 @@
   .pill { flex: none; max-width: 48%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--sunk); color: var(--dim); white-space: nowrap; }
   .pill.wait { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
   .pill.work { background: color-mix(in srgb, var(--ok) 13%, transparent); color: var(--ok); }
+  .fcol > .fcard { min-width: 0; }
+  .ltabs { display: flex; gap: 6px; max-width: 100%; min-width: 0; overflow-x: auto; margin: 14px 0 12px; padding-bottom: 4px; }
+  .ltab { all: unset; cursor: pointer; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; background: var(--sunk); color: var(--dim); white-space: nowrap; }
+  .ltab i { font-style: normal; font-size: 12px; }
+  .ltab.done i { color: var(--ok); } .ltab.work i { color: var(--accent); } .ltab.you i { color: var(--warn); }
+  .ltab.on { background: var(--accent); color: #fff; } .ltab.on i { color: #fff; }
+  .ltab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .steps { display: flex; gap: 4px; }
   .steps span { flex: 1; min-width: 0; padding-top: 6px; border-top: 3px solid var(--sunk); font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .steps span.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--sunk)); color: var(--dim); }
@@ -899,6 +906,37 @@ function rqHTML() {
     ${j.pos ? `<button type="button" class="chipbtn" data-rcancel="${j.id}" data-t="${esc(j.title)}">${STOP.has(j.id) ? (j.state === 'queued' ? 'Точно убрать?' : 'Точно остановить?') : j.state === 'queued' ? '✕ Убрать' : '■ Стоп'}</button>` : ''}</div>`).join('')}</div></section>`;
 }
 const isLongView = () => view === 'long';
+let LTAB = {};                                                       // открытая вкладка у каждого лонга
+const LATERF = f => f.later && !f.taken && f.stage_i <= 1;
+function longTabs(l) {                                                // вкладки эпизодов лонга + «Общий монтаж»
+  const n = l.n || 0, now = Date.now() / 1000, slots = [...Array(n)].map((_, i) => {
+    const k = i + 1, f = ((S && S.films) || []).find(x => x.long && new RegExp('^' + l.code + '_' + k + '_').test(x.id)), t = (f && f.title) || (l.titles || {})[k] || 'Эпизод ' + k;
+    const st = !f ? '' : f.stage_i === 5 ? 'done' : needsYou(f) ? 'you' : LATERF(f) ? '' : 'work';
+    return { k, f, t, st };
+  });
+  const pref = slots.find(s => s.st === 'you') || slots.find(s => s.st === 'work'), def = pref ? 'e' + pref.k : 'final';
+  const cur = LTAB[l.id] && (LTAB[l.id] === 'final' || slots.some(s => 'e' + s.k === LTAB[l.id])) ? LTAB[l.id] : def;
+  const ic = { done: '✓', you: '!', work: '●', '': '○' };
+  const bar = `<div class="ltabs" role="tablist">${slots.map(s => `<button type="button" role="tab" aria-selected="${cur === 'e' + s.k}" class="ltab ${s.st} ${cur === 'e' + s.k ? 'on' : ''}" data-ltab="e${s.k}" data-l="${esc(l.id)}"><i>${ic[s.st]}</i>${s.k}. ${esc(s.t)}</button>`).join('')}
+    <button type="button" role="tab" aria-selected="${cur === 'final'}" class="ltab ${l.published || l.review_state === 'done' ? 'done' : l.ready ? 'work' : ''} ${cur === 'final' ? 'on' : ''}" data-ltab="final" data-l="${esc(l.id)}"><i>${l.published || l.review_state === 'done' ? '✓' : l.ready ? '●' : '○'}</i>Общий монтаж</button></div>`;
+  let body;
+  if (cur === 'final') {
+    const o = PUBO[l.id], pub = o && now - o.t < 180 ? (o.on ? (l.published || o.t) : 0) : l.published, left = slots.filter(s => s.st !== 'done').map(s => s.k + '. ' + s.t);
+    body = !l.ready && !l.video ? `<div class="empty">Откроется, когда будут готовы все эпизоды: готово ${l.done} из ${n}. Осталось: ${esc(left.join(', '))}.</div>`
+      : !l.video ? `<div class="empty">Склеиваю эпизоды в один ролик…</div>`
+      : `${CLOUD ? '' : media(l.video)}<p class="mono">${CLOUD ? 'Файл на Маке: ' : ''}${esc(l.video_path)} · ${Math.floor((l.video_dur || 0) / 60)} мин ${Math.round((l.video_dur || 0) % 60)} с · ${l.video_mb} МБ</p>
+        ${l.review_state === 'done' ? `<h4>Ревью монтажа</h4><pre class="desc2">${esc(l.review)}</pre>` : l.review_state === 'none' ? `<div class="empty">Ревьюер не ответил, посмотри сам.</div>` : `<div class="empty">🔍 Ревьюер смотрит весь ролик: стыки, монтаж, звук.</div>`}
+        ${l.desc ? `<details class="sc" data-k="desc${esc(l.id)}"><summary>Описание для YouTube</summary><pre>${esc(l.desc)}</pre></details>` : ''}
+        ${pub ? `<div class="acts"><small>Выпущен ${new Date(pub * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</small><button type="button" class="chipbtn" data-pub="${esc(l.id)}" data-off="1" data-t="${esc(l.title)}">↩ Вернуть</button></div>`
+          : l.review_state === 'checking' ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(l.id)}" data-t="${esc(l.title)}">▶ Выпустил на YouTube</button>${fixBtn('G' + l.id, '✎ Поправить')}</div>${FIX.has('G' + l.id) ? box('G' + l.id, 'lanim', '', `Поправь общий монтаж лонга stickmen/longs/${l.id}: `, 'Что поправить в монтаже?') : ''}`}`;
+  } else {
+    const s = slots.find(x => 'e' + x.k === cur), f = s.f;
+    body = !f ? `<div class="empty">Эпизод ещё не начат.</div>`
+      : LATERF(f) ? `<div class="empty">Эпизод отложен. <button type="button" class="chipbtn p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button></div>`
+      : needsYou(f) ? actCard(f) : f.stage_i === 5 ? doneCard(f) : workCard(f);
+  }
+  return bar + body;
+}
 function longsHTML() {                                                 // лонги: план (одобрить), прогресс эпизодов, итог-склейка
   const L = (S && S.longs) || [];
   if (!L.length) return `<section class="fsec"><div class="empty">Лонгов пока нет. Напиши в чат «Лонг» Сценаристу лонгов: «Напиши план лонга про …» — план появится здесь.</div></section>`;
@@ -906,9 +944,9 @@ function longsHTML() {                                                 // лон
     <header><div><h4>${esc(l.title)}</h4><small>${esc(l.id)} · эпизодов готово ${l.done} из ${l.n || '?'}</small></div>
       <span class="pill">${l.video ? 'склеен ✓' : !l.plan_ok ? 'план ждёт OK' : l.ready ? 'склеиваю…' : 'эпизоды в работе'}</span></header>
     ${l.n ? `<div class="steps">${[...Array(l.n)].map((_, i) => `<span class="${i < l.done ? 'on' : i === l.done && l.plan_ok ? 'cur' : ''}">${i + 1}</span>`).join('')}</div>` : ''}
-    ${l.video ? media(l.video) + `<p class="mono">${esc(l.video_path)} · ${Math.floor((l.video_dur || 0) / 60)} мин ${Math.round((l.video_dur || 0) % 60)} с · ${l.video_mb} МБ</p>` : ''}
-    ${l.desc ? `<details class="sc"><summary>Описание для YouTube</summary><pre>${esc(l.desc)}</pre></details>` : ''}
+    ${l.video && !l.plan_ok ? media(l.video) : ''}
     ${l.plan ? `<details class="sc"${l.plan_ok ? '' : ' open'} data-k="plan${esc(l.id)}"><summary>${l.plan_ok ? 'План' : 'Читать план'}</summary><pre>${esc(l.plan)}</pre></details>` : ''}
+    ${l.plan_ok && l.n ? longTabs(l) : ''}
     ${!l.plan_ok && l.plan ? `<div class="acts"><button type="button" class="p" data-longok="${esc(l.code)}" data-t="${esc(l.title)}">Одобрить план</button>${fixBtn('L' + l.id, '✎ Поправить план')}</div>
       ${FIX.has('L' + l.id) ? box('L' + l.id, 'lwriter', '', `Поправь план лонга stickmen/longs/${l.id}/план.md: `, 'Что поменять в плане?') : ''}` : ''}
   </article>`).join('')}</div></section>`;
@@ -919,6 +957,7 @@ function filmsHTML() {
   const isLater = f => f.later && !f.taken && f.stage_i <= 1, later = films.filter(isLater);
   const you = films.filter(f => !isLater(f) && needsYou(f)), fin = films.filter(f => !needsYou(f) && f.stage_i === 5), work = films.filter(f => !isLater(f) && !needsYou(f) && f.stage_i < 5);
   fin.forEach(f => { const o = PUBO[f.id]; if (o && now - o.t < 180) f.published = o.on ? (f.published || o.t) : 0; });
+  if (LONG) return `<div class="fhead"><h1>Лонг</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${fin.length} готово</p></div>${longsHTML()}`;
   const done = fin.filter(f => !f.published), arch = fin.filter(f => f.published).sort((a, b) => b.published - a.published);
   return `<div class="fhead"><h1>${LONG ? 'Лонг' : 'Ролики'}</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length ? `<a href="#done" class="golink" data-godone>${done.length} готово ↓</a>` : '0 готово'}${arch.length ? ` · <a href="#arch" class="golink" data-goarch>${arch.length} на YouTube</a>` : ''}</p>${farm()}</div>
     ${LONG ? longsHTML() : rqHTML()}
@@ -1146,6 +1185,7 @@ function renderFilms() {
     if (!STOP.has(id)) { STOP.add(id); redo(); setTimeout(() => { STOP.delete(id); redo(); }, 5000); return; }
     STOP.delete(id); b.disabled = true; await post('/api/render', { cancel: id, title: b.dataset.t });
     if (S && S.renders) S.renders = S.renders.filter(j => j.id !== id); redo(); setTimeout(load, 1500); });
+  q('[data-ltab]', b => { LTAB[b.dataset.l] = b.dataset.ltab; lastFilms = ''; renderFilms(); });
   q('[data-longok]', async b => { b.disabled = true; await post('/api/render', { longok: b.dataset.longok, what: 'plan', title: b.dataset.t }); sent(b, 'План одобрен — Сценарист лонгов пишет эпизоды'); });
   q('[data-take]', async b => { b.disabled = true;
     if (/^L\d+_\d+_/.test(b.dataset.take)) { await post('/api/render', { longok: b.dataset.take, what: 'script', title: b.dataset.t }); return sent(b, 'Эпизод взят — офис начнёт по очереди'); }   // эпизод лонга: в очередь эпизодов (по одному)

@@ -156,6 +156,7 @@ Pro-аккаунт lendo… вошёл в `~/.claude-acc2` (`CLAUDE_CONFIG_DIR=~
 - План: `stickmen/longs/LNN_Latin/план.md` («Эпизодов: N», эпизоды, «## Название / описание»). Вкладка «Лонг» → «Одобрить план» (или `python3 longs.py plan-ok LNN`).
 - Эпизоды — обычные ролики `stickmen/drafts/LNN_K_Latin/` (тот же конвейер и кнопки), «Берём в работу» ставит `script_ok`; офис начинает их по порядку,
   по одному (`LONG_ACTIVE` в worker.py), не занимая места шортов (`MAX_ACTIVE`). Рендер эпизодов — после шортов (renders.tick).
+- Сайт, раздел «Лонг»: у лонга вкладки эпизодов (готов / в работе / ждёт тебя) и вкладка «Общий монтаж»: склейка, ревью Ревьюера (`stickmen/longs/LNN_…/review_long.md`, `worker.check_long_montage`), описание, «Выпустил на YouTube».
 - Финал эпизода — `stickmen/final_longs/LNN_K_…/` (в final/README не пишется, эпизод готов после finalize.json). Все готовы → `longs.glue`:
   склейка в `stickmen/longs/LNN_Latin/<Latin>.mp4` (1920×1080) + описание.txt из плана → видео в чат Аниматора лонгов и в Telegram.
 - `python3 longs.py list` — что с лонгами.
