@@ -38,7 +38,16 @@ try:
         done['stills'] = sum(1 for f in want if 'still_%04d.png' % f in fresh)
         if code or done['stills'] < len(want): done['errors'].append('кадров-превью %d из %d (код %s) — см. checks/stills.log' % (done['stills'], len(want), code))
     if done['stills']:                                                   # лист кадров — сам (Аниматору только посмотреть и скопировать в preview_sheet.png)
-        r = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'sheet.py'), os.path.join(d, 'stills'), os.path.join(ck, 'sheet.png'),
+        src_dir = os.path.join(d, 'stills')
+        try:
+            import pipeline; fixing = pipeline.state(d).get('stage') in ('черновик на исправлении', 'правки черновика ждут OK')
+        except Exception: fixing = False
+        if fixing and rq.get('stills'):                                  # правки черновика: на листе ТОЛЬКО заново снятые кадры (старые путали владельца, 2026-11-08)
+            import shutil; src_dir = os.path.join(ck, 'fixed_stills'); shutil.rmtree(src_dir, ignore_errors=True); os.makedirs(src_dir)
+            for dp, _, fs in os.walk(os.path.join(d, 'stills')):
+                for fn in fs:
+                    if fn in fresh and fn.startswith('still_'): shutil.copy2(os.path.join(dp, fn), os.path.join(src_dir, fn))
+        r = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'sheet.py'), src_dir, os.path.join(ck, 'sheet.png'),
                             '--labels', json.dumps(rq.get('labels') or {}, ensure_ascii=False)], capture_output=True, text=True)
         done['sheet'] = os.path.exists(os.path.join(ck, 'sheet.png')) and r.returncode == 0
     rj = os.path.join(d, 'render.json')                                  # рецепт рендера — черновик, если Аниматор ещё не писал

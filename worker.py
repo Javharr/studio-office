@@ -516,6 +516,11 @@ def requeue_draft(post, d, st, title):
     if not (os.path.exists(sheet) and os.path.exists(mp4)): return
     mt = int(os.path.getmtime(sheet)); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
     if mt <= os.path.getmtime(mp4) or st.get('draft_auto') == mt or time.time() - mt < 120 or not idle(anim): return
+    rq = os.path.join(d, 'checks', 'request.json')                     # Аниматор ещё переснимает кадры через офис — подождать итога
+    if os.path.exists(rq):
+        try: dn = json.load(open(os.path.join(d, 'checks', 'done.json'), encoding='utf-8'))
+        except (OSError, ValueError): dn = {}
+        if dn.get('t_req') != os.path.getmtime(rq) or os.path.getmtime(rq) > mt: return
     url = '/file?p=' + os.path.relpath(sheet, V)
     try:
         if UPLOAD: UPLOAD(url)
