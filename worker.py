@@ -295,10 +295,10 @@ GLUING = set()
 
 
 def long_turn(f, fw):
-    """можно ли начинать эпизод лонга: план одобрен, ни один другой эпизод лонгов не в работе (≥ LONG_ACTIVE), все предыдущие эпизоды этого лонга готовы или в работе."""
+    """можно ли начинать эпизод лонга: план одобрен, ни один другой эпизод лонгов не на озвучке / сцене (≥ LONG_ACTIVE; эпизод на черновике/правках не мешает — владелец 2026-11-08), все предыдущие эпизоды этого лонга готовы или в работе."""
     ld = longs.find(pipeline.long_of(f))
     if not ld or not pipeline.status(ld).get('plan_ok'): return False
-    busy_ = [os.path.basename(d) for d, ps in fw if pipeline.long_of(d) and os.path.basename(d) != f and 2 <= ps['stage_i'] <= 4
+    busy_ = [os.path.basename(d) for d, ps in fw if pipeline.long_of(d) and os.path.basename(d) != f and 2 <= ps['stage_i'] <= 3
              and (pipeline.status(d).get('desk') or pipeline.status(d).get('asked'))]
     if len(busy_) >= LONG_ACTIVE: return False
     k = int(pipeline.LONG_RE.match(f).group(2))
