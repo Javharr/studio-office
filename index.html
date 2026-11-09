@@ -392,13 +392,13 @@ const DEPTS = [
              { id: 'editor3', name: 'Монтажёр 3', map: 'Монт. 3', seat: [346, 164], hair: '#2b2b2b', shirt: '#4fb38a' },
              { id: 'reviewer', name: 'Ревьюер', seat: [246, 220], hair: '#3d2b1f', shirt: '#f2c94c' }, { id: 'reviewer2', name: 'Ревьюер 2', map: 'Ревь. 2', seat: [296, 220], hair: '#a0522d', shirt: '#e0b030' },
              { id: 'reviewer3', name: 'Ревьюер 3', map: 'Ревь. 3', seat: [346, 220], hair: '#1f1f1f', shirt: '#c9a227' },
+             { id: 'pm', name: 'ПМ', seat: [246, 274], hair: '#20242c', shirt: '#e5484d' },
              { id: 'designer', name: '3D-дизайнер', map: '3D-диз.', seat: [76, 330], hair: '#4a2c1a', shirt: '#ff5a8a' },
              { id: 'designer2', name: '3D-дизайнер 2', map: '3D-диз. 2', seat: [116, 330], hair: '#2b2b2b', shirt: '#ff9a3c' }] },   // сидит в «Мастерской 3D», чат — в Студии
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
-    agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' }, { id: 'mail', name: 'Почтальон', seat: [96, 200], hair: '#7a4a2a', shirt: '#e3b23c' },
-             { id: 'tutor', name: 'Репетитор', seat: [118, 152], hair: '#b07040', shirt: '#4fb38a' }] },
+    agents: [{ id: 'curator', name: 'Куратор', seat: [50, 200], hair: '#2b2b2b', shirt: '#2fa36b' } ] },
   { id: 'work', name: 'Работа', lead: 'work', room: [216, 296, 93, 80], label: [262, 306], door: { x: 216, y: 338, side: 'l' },
-    agents: [{ id: 'qa', name: 'Тестировщик', seat: [240, 350], hair: '#1f1f1f', shirt: '#3b6fd8' }, { id: 'docs', name: 'Писатель', seat: [284, 350], hair: '#8a5a32', shirt: '#9aa3b8' }] },
+    agents: [{ id: 'qa', name: 'Тестировщик', seat: [240, 350], hair: '#1f1f1f', shirt: '#3b6fd8' }] },
   { id: 'long', name: 'Лонг', lead: 'lwriter', room: [309, 296, 67, 80], label: [343, 306], door: { x: 309, y: 338, side: 'l' },   // длинные ролики 16:9 (staff.py — lwriter, lanim); вход через «Работу»
     agents: [{ id: 'lwriter', name: 'Сценарист лонгов', map: 'Сцен. Л', seat: [327, 350], hair: '#4a2c1a', shirt: '#d65db1' },
              { id: 'lanim', name: 'Аниматор лонгов', map: 'Аним. Л', seat: [359, 350], hair: '#2b2b2b', shirt: '#00a3a3' }] },
@@ -742,9 +742,10 @@ const QUICK = {                                                       // быс�
   writer: ['Дай 3 идеи для ролика', 'Напиши сценарий: ', 'Ок, сценарий одобряю'], voice: ['Как дела с голосами?', 'Сколько реплик осталось?'],
   animator: ['Сколько осталось?', 'Что сейчас делаешь?', 'Покажи кадры-превью'], editor: ['Как сборка?', 'Покажи коллаж', 'Что осталось?'],
   reviewer: ['Что нашёл?', 'Проверь кадры ещё раз', 'Какие ошибки повторяются?'],
+  pm: ['Что выпускать сегодня?', 'Как идут эксперименты?', 'Что тормозит студию?'],
   designer: ['Что улучшаешь сейчас?', 'Сделай новую локацию: ', 'Найди и добавь в библиотеку: ', 'Что в списке улучшений?'],
 };
-const quickOf = id => QUICK[Object.keys(TEAM).concat('writer', 'editor', 'reviewer', 'designer').find(r => id === r || (TEAM[r] || []).includes(id) || id.startsWith(r))] || null;
+const quickOf = id => QUICK[Object.keys(TEAM).concat('writer', 'editor', 'reviewer', 'designer', 'pm').find(r => id === r || (TEAM[r] || []).includes(id) || id.startsWith(r))] || null;
 function chips() {
   const d = DEPTS.find(x => x.id === thread), t = THREADS.find(x => x.id === thread);
   document.getElementById('thead').innerHTML = `<div><b>${t.title}</b><small>${d.agents.map(a => a.name).join(', ')}</small></div>`;

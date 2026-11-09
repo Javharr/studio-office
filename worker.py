@@ -550,7 +550,7 @@ def requeue_draft(post, d, st, title):
     f = os.path.basename(d); sheet = os.path.join(d, 'preview_sheet.png'); mp4 = os.path.join(d, 'draft.mp4')
     if not (os.path.exists(sheet) and os.path.exists(mp4)): return
     mt = int(os.path.getmtime(sheet)); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
-    if mt <= os.path.getmtime(mp4) or st.get('draft_auto') == mt or time.time() - mt < 120 or not idle(anim): return
+    if mt <= os.path.getmtime(mp4) or st.get('draft_auto') == mt or st.get('fix_draft_sheet') == mt or time.time() - mt < 120 or not idle(anim): return
     rq = os.path.join(d, 'checks', 'request.json')                     # Аниматор ещё переснимает кадры через офис — подождать итога
     if os.path.exists(rq):
         try: dn = json.load(open(os.path.join(d, 'checks', 'done.json'), encoding='utf-8'))
@@ -614,7 +614,10 @@ def owner_fix(film, what):
     d = os.path.join(DRAFTS, film or '-'); p = os.path.join(d, 'preview_sheet.png' if what == 'кадры' else 'draft.mp4')
     if not film or not os.path.exists(p): return
     mt = int(os.path.getmtime(p))
-    pipeline.save_status(d, **({'fix_sheet': mt, 'fix_by': 'owner', 'fix_t': time.time()} if what == 'кадры' else {'fix_draft': mt}))
+    if what == 'кадры': pipeline.save_status(d, fix_sheet=mt, fix_by='owner', fix_t=time.time())
+    else:                                                               # повторное «Поправить»: снять «ждёт OK», показать владельцу только новый лист, не прежний
+        sh = os.path.join(d, 'preview_sheet.png')
+        pipeline.save_status(d, fix_draft=mt, draft_auto=None, fix_draft_sheet=int(os.path.getmtime(sh)) if os.path.exists(sh) else None)
 
 
 def fresh(rv, st):
@@ -1204,6 +1207,21 @@ def dispatch(m, post):
     queues[desk].put(m)
 
 
+PM_STATE = os.path.join(HERE, 'pm_state.json'); PM_HOUR = 9             # ПМ: план дня готовится утром, готовый файл уходит владельцу
+
+
+def pm_tick(post):
+    """утром просим ПМа составить план; когда _pm/план_дня.md обновился и ПМ закончил — присылаем план владельцу в Telegram."""
+    s = _load(PM_STATE, {}); day = time.strftime('%Y-%m-%d'); plan = os.path.join(V, '_pm', 'план_дня.md')
+    save = lambda: json.dump(s, open(PM_STATE, 'w', encoding='utf-8'), ensure_ascii=False)
+    if s.get('day') != day and time.localtime().tm_hour >= PM_HOUR and idle('pm'):
+        s.update(day=day, t=time.time()); save()
+        dispatch({'id': 'pm%d' % (time.time() * 1000), 'desk': 'pm', 'text': 'Составь план на сегодня: _pm/план_дня.md и запись в _pm/журнал.md (правила в твоей роли).'}, post)
+    elif s.get('t') and s.get('sent') != s.get('day') and os.path.exists(plan) and os.path.getmtime(plan) >= s['t'] and idle('pm'):
+        s['sent'] = s.get('day'); save()
+        notify('📋 План ПМа на сегодня\n\n' + open(plan, encoding='utf-8').read().strip()[:3500]); event('ПМ: план дня готов', 'done', desk='pm')
+
+
 def code_mtime():
     return max(os.path.getmtime(f) for f in glob.glob(os.path.join(HERE, '*.py')) + glob.glob(os.path.join(HERE, 'integrations', '*.py')))
 
@@ -1241,6 +1259,8 @@ def loop(get, post):
                 dispatch(m, post)
             if time.time() - last > 30:                                     # файлы могли появиться и без офиса (обычный чат)
                 last = time.time(); advance(post)
+                try: pm_tick(post)
+                except Exception as e: print(time.strftime('%H:%M:%S'), 'pm:', e, flush=True)
                 try: api_refresh()
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'api:', e, flush=True)
                 try: check_runner(post)

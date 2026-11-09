@@ -500,7 +500,6 @@ def staff_state(fl):
             out[k].update(status='wait', task=('черновик «%s» ждёт OK' if f.get('review') == 'draft' else 'кадры «%s» ждут OK') % f['title'])
     dl = [d for d in cv.get('deadlines', []) if d.get('submitted') is False or d.get('overdue')]
     if dl and out['curator']['status'] == 'idle': out['curator']['task'] = 'дедлайн %s: %s' % (dl[0]['due'][8:10] + '.' + dl[0]['due'][5:7], dl[0]['title'][:30])
-    if cv.get('unread') and out['mail']['status'] == 'idle': out['mail']['task'] = 'непрочитанных: %d' % cv['unread']
     return out
 
 
