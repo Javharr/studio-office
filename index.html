@@ -392,7 +392,7 @@ const DEPTS = [
              { id: 'editor3', name: 'Монтажёр 3', map: 'Монт. 3', seat: [346, 164], hair: '#2b2b2b', shirt: '#4fb38a' },
              { id: 'reviewer', name: 'Ревьюер', seat: [246, 220], hair: '#3d2b1f', shirt: '#f2c94c' }, { id: 'reviewer2', name: 'Ревьюер 2', map: 'Ревь. 2', seat: [296, 220], hair: '#a0522d', shirt: '#e0b030' },
              { id: 'reviewer3', name: 'Ревьюер 3', map: 'Ревь. 3', seat: [346, 220], hair: '#1f1f1f', shirt: '#c9a227' },
-             { id: 'pm', name: 'ПМ', seat: [246, 274], hair: '#20242c', shirt: '#e5484d' },
+             { id: 'pm', name: 'ПМ', seat: [284, 350], hair: '#20242c', shirt: '#e5484d' },
              { id: 'designer', name: '3D-дизайнер', map: '3D-диз.', seat: [76, 330], hair: '#4a2c1a', shirt: '#ff5a8a' },
              { id: 'designer2', name: '3D-дизайнер 2', map: '3D-диз. 2', seat: [116, 330], hair: '#2b2b2b', shirt: '#ff9a3c' }] },   // сидит в «Мастерской 3D», чат — в Студии
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 128, 136, 120], label: [76, 158], door: { x: 144, y: 188, side: 'r' },
@@ -414,6 +414,7 @@ const THREADS = [
   { id: 'work', title: 'Работа', quick: ['Составь тест-кейсы для ', 'Оформи протокол тестирования', 'Чек-лист для '] },
 ];
 const AG = {}; DEPTS.forEach(d => d.agents.forEach(a => { AG[a.id] = a; a.dept = d; a.st = 'idle'; a.think = ''; }));
+AG.pm.dept = DEPTS.find(d => d.id === 'work');   // сидит на свободном месте в «Работе» (в Студии снизу стойки машин), чат — в Студии
 AG.designer.dept = DEPTS.find(d => d.id === 'kitchen');   // ходит через дверь Мастерской (чат — в Студии)
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1215,7 +1216,7 @@ async function load() {
 cv.addEventListener('click', e => {
   const rc = cv.getBoundingClientRect(), x = (e.clientX - rc.left) / rc.width * 384, y = (e.clientY - rc.top) / rc.height * 384;
   const p = Object.values(AG).find(a => Math.hypot(a.seat[0] - x, a.seat[1] - y + 4) < 14);
-  if (p) { openThread(p.dept.id, p.dept.agents.length > 1 ? p.id : 'all'); return; }
+  if (p) { if (p.id === 'pm') { openThread('studio', 'pm'); return; } openThread(p.dept.id, p.dept.agents.length > 1 ? p.id : 'all'); return; }
   const d = DEPTS.find(q => { const [rx, ry, w, h] = q.room; return x >= rx && x <= rx + w && y >= ry && y <= ry + h; }); if (d) openThread(d.id === 'kitchen' ? 'studio' : d.id);
 });
 
