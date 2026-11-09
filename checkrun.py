@@ -20,13 +20,25 @@ def run(cmd, log):
     return r.returncode, open(log, encoding='utf-8', errors='replace').read()
 
 
+def gross_of(txt):
+    """грубые находки движения и физики: Ревьюер на стоп-кадрах их не видит, поэтому они идут ему списком (2026-11-10)"""
+    return [ln.strip()[:300] for ln in txt.splitlines() if re.match(r'(SIT|FOOT|PHYSCUT) +ГРУБО', ln)]
+
+
+MOTION = 'phys,arm,held,door,sit,foot'
 try:
     if not os.path.exists(os.path.join(B, scene)): raise FileNotFoundError('нет сцены stickmen/_build/%s' % scene)
+    if rq.get('only_stills') and rq.get('checks', True):               # последние правки: полный круг не нужен, но движение и физику перепроверяем всегда
+        code, txt = run([scene, '--clipcheck', '--dbg', '../../_shared/_tools/allcheck.py', '--only', MOTION, '--out', rel(ck)] + extra, os.path.join(ck, 'motion.log'))
+        done['motion'] = [ln.replace('ALLCHECK ', '', 1) for ln in txt.splitlines() if ln.startswith('ALLCHECK ') and 'отчёты' not in ln and 'ALLCHECK_END' not in ln]
+        m = re.search(r'CLIP frames with hits: (\d+)', txt); done['clip'] = int(m.group(1)) if m else None
+        done['gross'] = gross_of(txt) if 'ALLCHECK ИТОГ' in txt else None
     if rq.get('checks', True) and not rq.get('only_stills'):
         code, txt = run([scene, '--clipcheck', '--dbg', '../../_shared/_tools/allcheck.py', '--out', rel(ck)] + extra
                         + (['--stills', str(rq['stills'])] if rq.get('stills') and rq.get('checks_on_stills') else []), os.path.join(ck, 'allcheck.log'))
         done['summary'] = [ln.replace('ALLCHECK ', '', 1) for ln in txt.splitlines() if ln.startswith('ALLCHECK ') and 'отчёты' not in ln]
         m = re.search(r'CLIP frames with hits: (\d+)', txt); done['clip'] = int(m.group(1)) if m else None
+        done['gross'] = gross_of(txt)
         if 'ALLCHECK ИТОГ' not in txt or code:                          # одна проверка упала — allcheck пишет это в итог и идёт дальше; превью всё равно делаем
             done['errors'].append('проверка не дошла до конца (код %s) — см. checks/allcheck.log: %s' % (code, txt[txt.rfind('Traceback'):][:400] if 'Traceback' in txt else ''))
     if rq.get('stills') and not done['errors']:
@@ -63,5 +75,10 @@ try:
             done['render_json'] = 'черновик'
 except Exception as e:
     done['errors'].append(str(e)[:400])
+try:                                                                     # для Ревьюера: что нашли автопроверки движения после ПОСЛЕДНИХ правок сцены
+    if done.get('gross') is not None:
+        with open(os.path.join(ck, 'gross.txt'), 'w', encoding='utf-8') as f:
+            f.write('Автопроверки движения и физики, сцена %s, %s. Грубых: %d\n' % (scene, time.strftime('%d.%m %H:%M'), len(done['gross'])) + '\n'.join(done['gross']) + '\n')
+except Exception as e: done['errors'].append('gross.txt: %s' % e)
 done['t1'] = time.time()
 json.dump(done, open(os.path.join(ck, 'done.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

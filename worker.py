@@ -150,19 +150,23 @@ def check_runner(post):
             json.dump({'n': rnd, 't': time.time()}, open(rnd_p, 'w'))
             last_round = rnd >= 2
             how = (f'Это {rnd}-й круг проверок — ПОСЛЕДНИЙ. Исправь только ОБЯЗАТЕЛЬНОЕ (заметно зрителю): персонаж сквозь мебель / другого персонажа '
-                   f'(строки CLIP с частями тела) и обрезанный краем кадра ГЛАВНЫЙ герой шутки (FRAMECUT). Остальные находки (предмет мелковат, лицо в профиль, '
+                   f'(строки CLIP с частями тела), обрезанный краем кадра ГЛАВНЫЙ герой шутки (FRAMECUT) и грубые находки движения (SIT / FOOT / PHYSCUT ГРУБО, список выше). Остальные находки (предмет мелковат, лицо в профиль, '
                    f'двери, мелкие касания предметов) — НЕ гоняй по кругу: перечисли, что осталось, в {rel}/fixes_left.md. Потом скопируй checks/sheet.png в preview_sheet.png '
                    f'(свой *_sheet.py не пиши), проверь render.json и закончи ответ — офис отдаст Ревьюеру и владельцу. Новый request.json НЕ клади (только если поправил обязательное и нужны новые кадры: '
-                   f'тогда "only_stills": true).' if last_round else
+                   f'тогда "only_stills": true — офис заодно сам перепроверит движение и физику).' if last_round else
                    f'Это {rnd}-й круг проверок (всего их 2). ОБЯЗАТЕЛЬНО исправь: персонаж сквозь мебель / другого персонажа (CLIP с частями тела) и обрезанный '
-                   f'краем кадра главный герой шутки (FRAMECUT). Остальное — подсказки: поправь, что быстро и заметно, не добивайся нуля. Потом положи request.json заново.')
+                   f'краем кадра главный герой шутки (FRAMECUT), грубые находки движения и физики (SIT / FOOT / PHYSCUT ГРУБО, список выше). Остальное — подсказки: поправь, что быстро и заметно, не добивайся нуля. Потом положи request.json заново.')
+            gross = done.get('gross') or []
+            gtxt = ('\n‼️ Движение и физика — грубых %d (ОБЯЗАТЕЛЬНО исправить, Ревьюер по кадрам их не видит и получит этот список):\n' % len(gross)
+                    + '\n'.join('  ' + x for x in gross[:12]) + ('\n  … ещё %d — checks/gross.txt' % (len(gross) - 12) if len(gross) > 12 else '')
+                    + '\nТак задумано (прыжок, падение, гэг) — не правь, а запиши в сцене SIT_OK / FOOT_OK / PHYS_OK с кадрами и одной строкой причины в fixes_left.md.') if gross else ''
             errs = '\n'.join('⚠️ ' + x for x in done.get('errors') or [])
             dispatch({'id': 'ck%d' % (time.time() * 1000), 'desk': anim, 'film': film, 'kind': 'take', 'text':
                 f'Офис прогнал проверки и кадры-превью «{title}» (заявка {rel}/checks/request.json, {(done.get("t1", 0) - done.get("t0", 0)) / 60:.0f} мин):\n'
                 f'• пересечения (--clipcheck): кадров с касаниями {done.get("clip")}\n{lines}\n'
                 f'• кадров-превью: {done.get("stills", 0)} → {rel}/stills/' + (f'; лист уже собран: {rel}/checks/sheet.png' if done.get('sheet') else '')
-                + (f'; render.json — черновик от офиса, проверь' if done.get('render_json') else '') + f'\n{errs}\n'
-                f'Подробности — {rel}/checks/allcheck.log (строки CLIP, FRAMECUT, PROPCUT, ACTCUT, FACECUT, PHYSCUT, DOOR) и отчёты *.json там же. '
+                + (f'; render.json — черновик от офиса, проверь' if done.get('render_json') else '') + f'{gtxt}\n{errs}\n'
+                f'Подробности — {rel}/checks/allcheck.log (строки CLIP, FRAMECUT, PROPCUT, ACTCUT, FACECUT, PHYSCUT, DOOR, SIT, FOOT) и отчёты *.json там же. '
                 f'{how} Сам vstill не запускай и не жди. Всё обязательное чисто уже сейчас — сразу: посмотри checks/sheet.png и скопируй его в preview_sheet.png (свой *_sheet.py не пиши; подписи — "labels" в request.json), проверь render.json, '
                 f'закончи ответ (офис отдаст Ревьюеру).'}, post)
             done['told'] = time.time(); json.dump(done, open(done_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
@@ -568,6 +572,21 @@ def requeue_draft(post, d, st, title):
     if st.get('dreview_done') == st.get('fix_draft'): notify(f'🎬 «{title}»: черновик до правок. Владелец его ещё не видел: недочёты нашёл Ревьюер.', mp4)   # на сайте видео не играет, только Telegram
 
 
+def motion_note(d, f):
+    """Ревьюер видит только стоп-кадры: движение и физику за него меряют автопроверки (checks/gross.txt, пишет checkrun.py)."""
+    g = os.path.join(d, 'checks', 'gross.txt'); sc = None
+    try: sc = os.path.join(V, 'stickmen', '_build', json.load(open(os.path.join(d, 'render.json'), encoding='utf-8')).get('scene', ''))
+    except (OSError, ValueError): pass
+    if not os.path.exists(g):
+        return ' Автопроверок движения (посадка, ступни, физика) у этого ролика нет — напиши это в review.md отдельной строкой.'
+    lines = open(g, encoding='utf-8').read().strip().splitlines(); n = len(lines) - 1
+    stale = sc and os.path.isfile(sc) and os.path.getmtime(sc) > os.path.getmtime(g) + 60
+    out = f' Движение и физика (ты их на кадрах не видишь) — stickmen/drafts/{f}/checks/gross.txt: грубых {n}.'
+    if n: out += ' Каждая грубая строка — это ПРАВКИ, если её нет в fixes_left.md с понятной причиной «так задумано»: ' + ' | '.join(x[:160] for x in lines[1:5]) + (' …' if n > 4 else '')
+    if stale: out += ' ВНИМАНИЕ: сцену меняли ПОСЛЕ этих проверок — вердикт ПРАВКИ «перезапустить проверки» (request.json с "only_stills": true их прогонит).'
+    return out
+
+
 def check_frames(post, d, st, title):
     """новые кадры-превью → Ревьюер проверяет их до владельца. ПРАВКИ → Аниматору на исправление (без владельца), ОК → показать владельцу.
     Каждую версию листа (mtime) — один раз; после ROUNDS кругов кадры видит владелец с замечаниями."""
@@ -591,7 +610,7 @@ def check_frames(post, d, st, title):
               + (f' (круг {rounds} из {ROUNDS}).' if rounds > 1 else '.')})
         dispatch({'id': jid, 'desk': who, 'film': f, 'text': f'Проверь кадры-превью «{title}» (делал {name(anim)}): кадры в stickmen/drafts/{f}/stills/ ({n} шт.), '
                   f'лист stickmen/drafts/{f}/preview_sheet.png, сценарий stickmen/drafts/{f}/сценарий.md. Итог — stickmen/drafts/{f}/review.md '
-                  f'(первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ»).' + (' Это исправленная версия — проверь, что прошлые ошибки ушли, и всё заново.' if rounds > 1 else '')}, post)
+                  f'(первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ»).' + motion_note(d, f) + (' Это исправленная версия — проверь, что прошлые ошибки ушли, и всё заново.' if rounds > 1 else '')}, post)
         event(f'{name(anim)} → {name(who)}: кадры «{title}» на проверку', 'handoff', desk=anim, to=who)
         return
     if not fresh(rv, st) or not idle(rvd): return                       # ещё проверяет
