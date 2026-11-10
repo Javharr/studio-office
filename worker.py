@@ -1250,6 +1250,27 @@ def pm_tick(post):
     elif s.get('t') and s.get('sent') != s.get('day') and os.path.exists(plan) and os.path.getmtime(plan) >= s['t'] and idle('pm'):
         s['sent'] = s.get('day'); save()
         notify('📋 План ПМа на сегодня\n\n' + open(plan, encoding='utf-8').read().strip()[:3500]); event('ПМ: план дня готов', 'done', desk='pm')
+    pm_remind(post, s, save, plan, day)
+
+
+def pm_remind(post, s, save, plan, day):
+    """ПМ напоминает владельцу: пора выкладывать ролик. Время и ролик — из строк плана дня «1. **12:00 — 105 «Название»**».
+    В назначенное время — напоминание в Telegram и в чат ПМа; через 45 мин ещё одно, если ролик не отмечен «выпущен». Позже 3 ч — молчим."""
+    if s.get('sent') != day or not os.path.exists(plan) or time.strftime('%Y-%m-%d', time.localtime(os.path.getmtime(plan))) != day: return
+    done = s.get('reminded') if s.get('rday') == day else {}
+    now = time.localtime(); mins = now.tm_hour * 60 + now.tm_min
+    for hh, mm, num, title in re.findall(r'^\s*\d+\.\s*\*{0,2}(\d{1,2}):(\d{2})\s*[—–-]\s*(\d+)\s*«(.+?)»', open(plan, encoding='utf-8').read(), re.M):
+        late = mins - (int(hh) * 60 + int(mm)); key = '%s:%s %s' % (hh, mm, num); n = done.get(key, 0)
+        if late < 0 or late > 180 or n >= 2 or (n == 1 and late < 45): continue
+        fd = next((os.path.basename(x) for x in glob.glob(os.path.join(DRAFTS, num + '_*'))), '')
+        if fd and published(fd): continue
+        fin = glob.glob(os.path.join(V, 'stickmen', 'final', num + '_*'))
+        text = ('⏰ Пора выкладывать' if n == 0 else '⏰ Напоминаю: по плану уже должен выйти') + f' ролик {num} «{title}» (по плану {hh}:{mm}).'
+        text += (f'\nФайлы: stickmen/final/{os.path.basename(fin[0])}/' if fin else '\nФинала в stickmen/final/ не нашёл — проверь, готов ли ролик.')
+        text += '\nВыложил — нажми «▶ Выпустил на YouTube» на сайте, и я больше не напомню.'
+        done[key] = n + 1; s.update(rday=day, reminded=done); save()
+        post({'desk': 'pm', 'role': 'bot', 'text': text, **({'film': fd} if fd else {})}); notify(text); event(f'ПМ: пора выкладывать {num} «{title}»', 'info', desk='pm')
+        return                                                          # по одному напоминанию за проход
 
 
 def code_mtime():
