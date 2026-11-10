@@ -594,6 +594,7 @@ def check_frames(post, d, st, title):
     anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
     if st.get('fix_sheet') == mt:                                       # ушло Аниматору на исправление — ждём новый лист
         if (st.get('fix_by') != 'owner' and st.get('fix_job') not in jobs() and idle(anim) and not any(x['desk'] == anim for x in bg().values())
+                and not any(x.get('desk') == anim for x in _load(PAUSED, []))   # стол на паузе по лимиту Claude — правка ещё впереди, старый лист владельцу не показывать
                 and time.time() - st.get('fix_t', 0) > 600): pipeline.save_status(d, reviewed=mt, fix_sheet=None)   # не пересохранил — решает владелец
         return
     if time.time() - mt < 30 or not idle(anim): return                  # аниматор ещё пишет кадры
@@ -987,8 +988,18 @@ def brief(desk, film):
     return t
 
 
+def fix_film(desk, text):
+    """«Поправь кадры «Название»: …» пришло без ролика (кнопка в чате, а не на карточке) → ролик по названию из вопроса владельцу."""
+    m = re.match(r'\s*Поправь (?:кадры|черновик) «(.+?)»', text or '')
+    if not m: return ''
+    hit = [x.get('film') for x in _load(ASKS, []) if x.get('ask') == m.group(1) and x.get('film')]
+    mine = [x.get('film') for x in _load(ASKS, []) if x.get('ask') == m.group(1) and x.get('film') and x.get('desk') == desk]
+    return (mine or hit or [''])[-1]
+
+
 def run_job(msg, post):
     desk = msg['desk']
+    if not msg.get('film') and fix_film(desk, msg.get('text')): msg['film'] = fix_film(desk, msg.get('text'))
     if desk not in DESKS: return post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': '⚠️ Нет такого сотрудника.', 'final': True})
     nm, dept, cwd, _, chrome = DESKS[desk]
     os.makedirs(cwd, exist_ok=True); os.makedirs(LOGS, exist_ok=True)
