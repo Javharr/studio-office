@@ -212,7 +212,8 @@ DESKS['pm'] = ('ПМ', 'studio', VIDEOS, PM, True)
 # На нём столы полегче, чтобы не тратить лимит основного; Аниматоры и Озвучка — на основном (у Pro лимит в разы меньше).
 ACC2 = os.path.expanduser('~/.claude-acc2')
 ACC2_DESKS = {'animator3', 'designer', 'designer2'}       # Ревьюеры и Монтажёры — на основном (владелец, 2026-11-01) if os.path.exists(os.path.join(ACC2, '.claude.json')) else set()
-MODELS = {'writer': ('opus', 'medium'), 'pm': ('opus', 'medium'), 'lwriter': ('opus', 'medium'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids}}   # стол → (модель, усилие); остальные — по умолчанию
+MODELS = {'writer': ('opus', 'medium'), 'pm': ('opus', 'medium'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids},
+          'lwriter': ('claude-fable-5-2', 'medium'), 'lanim': ('claude-fable-5-2', 'high')}   # лонг: сценарист и аниматор на Fable 5.2 (владелец, 2026-11-11)   # стол → (модель, усилие); остальные — по умолчанию
 NEXT = {k: 'editor' for k in TEAMS['animator']}           # конвейер; сценарий → Озвучка и голоса → Аниматор офис передаёт сам (pipeline.py)
 HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa',)}
 
