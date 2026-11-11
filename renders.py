@@ -101,16 +101,47 @@ def cancel(jid):
         j = get(jid)
         if not j or j['state'] not in ACTIVE + ('queued',): return None
         update(jid, state='cancelled', t_end=time.time())
-    if j['state'] == 'running':
-        try: os.killpg(j['pid'], signal.SIGTERM)
-        except Exception: pass
-        rc = recipe(j['film']) or {}; out = out_dir(rc, j['kind']) if rc else ''
-        if out:
-            subprocess.run(['pkill', '-f', '[-]-out %s ' % out], capture_output=True)   # только Blender этого ролика (не все, как vrender stop mac)
-            for host in ('winrender', 'laprender'):
-                subprocess.run([os.path.join(T, 'winps'), 'Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "blender.exe" -and $_.CommandLine -like "*%s *" } '
-                                '| ForEach-Object { Stop-Process -Id $_.ProcessId -Force }' % out], env=dict(os.environ, WINHOST=host), capture_output=True, timeout=60)
+    if j['state'] == 'running': kill(j)
     return j
+
+
+def kill(j):
+    """остановить vqueue и Blender этого ролика на всех машинах."""
+    try: os.killpg(j['pid'], signal.SIGTERM)
+    except Exception: pass
+    rc = recipe(j['film']) or {}; out = out_dir(rc, j['kind']) if rc else ''
+    if out:
+        subprocess.run(['pkill', '-f', '[-]-out %s ' % out], capture_output=True)   # только Blender этого ролика (не все, как vrender stop mac)
+        for host in ('winrender', 'laprender'):
+            subprocess.run([os.path.join(T, 'winps'), 'Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "blender.exe" -and $_.CommandLine -like "*%s *" } '
+                            '| ForEach-Object { Stop-Process -Id $_.ProcessId -Force }' % out], env=dict(os.environ, WINHOST=host), capture_output=True, timeout=60)
+
+
+MARK = '=== vqueue start'
+
+
+def crashed(j):
+    """все машины, что брали куски, бросили их после 3 падений и ни один кусок не готов → сцена падает (было: «Собрание» 1 ч 46 мин на 0 кадров,
+    Мак ждал свободы, а очередь рендера стояла). Возвращает (машины, хвост лога с ошибкой) или None."""
+    try: txt = open(log_of(j), encoding='utf-8', errors='replace').read()
+    except OSError: return None
+    txt = txt[txt.rfind(MARK) + 1:] if MARK in txt else txt
+    if 'finished' in txt: return None
+    started = set(re.findall(r'(\w+) start \d', txt))
+    stopped = set(re.findall(r'(\w+) FAILED .*(?:worker stops|mac stops)', txt))
+    if not started or not started <= stopped: return None
+    rc = recipe(j['film']) or {}; out = out_dir(rc, j['kind']); tail = ''
+    for tag in sorted(started):
+        try:
+            if tag == 'mac': tail = open(os.path.join(B, out + '.log'), encoding='utf-8', errors='replace').read()[-4000:]
+            else:
+                sys.path.insert(0, os.path.join(V, '_shared', '_tools')); import vstill
+                host, root = ('laprender', 'C:\\Videos') if tag == 'lap' else ('winrender', 'D:\\Videos')
+                tail = vstill.ps(host, "Get-Content '%s\\stickmen\\_build\\%s_%s.log' -Tail 30" % (root, out, tag), 60)[-4000:]
+        except Exception: continue
+        if 'Error' in tail or 'Traceback' in tail: break
+    i = tail.rfind('Traceback'); tail = tail[i:] if i >= 0 else tail
+    return ', '.join(sorted(started)), tail.strip()[-900:]
 
 
 def alive(pid):
@@ -200,6 +231,7 @@ def start_vqueue(j, rc, only=None):
     env = dict(os.environ, VDEV=','.join(j['devs']), VCTL=ctl_of(j), VARGS=rc.get(j['kind'] + '_args') or ('--res 40 --samples 6' if j['kind'] == 'draft' else '--samples 24'),
                VSUB=rc.get('sub', ''), VWAIT='')                     # VWAIT='' — машина подключается, только когда на ней нет НИКАКОГО Blender
     if only: env['VRANGES'] = only
+    with open(log_of(j), 'a') as fh: fh.write('%s %s\n' % (MARK, time.strftime('%H:%M:%S')))
     pr = subprocess.Popen([sys.executable, '-u', VQ, rc['scene'], out, str(rc['end']), str(rc.get('chunk', 120))], cwd=B, env=env,
                           stdin=subprocess.DEVNULL, stdout=open(log_of(j), 'a'), stderr=subprocess.STDOUT, start_new_session=True)
     PROCS[pr.pid] = pr
@@ -225,6 +257,19 @@ def run(jid, ctx):
                         if not j.get('t_start'): ctx['event'](f'Рендер: {kind} «{title}» начат — {devs_text(j["devs"])}', 'start', desk='editor')
                         continue
                     update(jid, state='fetching'); continue                 # vqueue закончил (или умер) — забираем кадры и смотрим, чего нет
+                cr = crashed(j)
+                if cr:
+                    kill(j); scene = os.path.join(B, rc['scene'])
+                    if not j.get('crash_retry') and os.path.getmtime(scene) > j.get('t_start', 0):     # сцену уже поправили после запуска — ещё раз, с новой
+                        update(jid, crash_retry=True, relaunch=True)
+                        ctx['event'](f'Рендер: {kind} «{title}» — сцена падала ({cr[0]}), её уже поправили, перезапуск', 'info', desk='editor')
+                        time.sleep(5); continue
+                    update(jid, state='failed', t_end=time.time(), note='сцена падает: ' + cr[1][-200:])
+                    ctx['dispatch']({'id': 'cr%d' % (time.time() * 1000), 'desk': anim, 'film': film, 'text':
+                        f'Рендер ({kind}) «{title}» остановлен: сцена stickmen/_build/{rc["scene"]} падает в Blender на всех машинах ({cr[0]}), кадров 0.\n'
+                        f'Хвост лога:\n```\n{cr[1]}\n```\nПоправь сцену, проверь её на паре кадров (vstill) и поставь {kind} в очередь заново.'})
+                    ctx['event'](f'Рендер: {kind} «{title}» — сцена падает, вернул {ctx["name"](anim)}', 'info', desk='editor')
+                    return
                 update(jid, done=done_frames(j)); time.sleep(20); continue
             if j['state'] == 'fetching':
                 STEP.add(jid)
