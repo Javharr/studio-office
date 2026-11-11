@@ -23,9 +23,15 @@ def make(d, fin, mp4, title):
     except (OSError, ValueError): rc = {}
     dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4], capture_output=True, text=True).stdout or 0)
     t = (int(rc['frame']) - 1) / FPS if rc.get('frame') else dur * 0.35
-    tmp = os.path.join(fin, '_cover.png')
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % min(t, max(dur - 0.1, 0)), '-i', mp4, '-frames:v', '1', tmp], check=True)
-    im = Image.open(tmp).convert('RGB'); os.remove(tmp)
+    try: rj = json.load(open(os.path.join(d, 'render.json'), encoding='utf-8'))
+    except (OSError, ValueError): rj = {}
+    raw = os.path.join(V, 'stickmen', '_build', rj.get('out') or '-', '%04d.png' % (int(rc['frame']) if rc.get('frame') else max(1, round(t * FPS) + 1)))
+    if rj.get('out') and os.path.isfile(raw):                            # чистый кадр рендера: в видео поверх уже есть свои надписи — они слипались с надписью обложки
+        im = Image.open(raw).convert('RGB')
+    else:
+        tmp = os.path.join(fin, '_cover.png')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % min(t, max(dur - 0.1, 0)), '-i', mp4, '-frames:v', '1', tmp], check=True)
+        im = Image.open(tmp).convert('RGB'); os.remove(tmp)
     k = max(W / im.width, H / im.height); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
     x, y = (im.width - W) // 2, (im.height - H) // 2; im = im.crop((x, y, x + W, y + H))
     im = ImageEnhance.Color(im).enhance(1.15)                            # на маленькой картинке цвета должны быть ярче
