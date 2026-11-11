@@ -97,7 +97,8 @@ def state(d):
             if os.path.exists(sh) and st.get('draft_auto') == int(os.path.getmtime(sh)):   # правки сделаны, кадры исправленных мест показаны владельцу
                 out.update(stage='правки черновика ждут OK', owner='you', next='Посмотреть кадры исправленных мест', needs_ok=True, fixed_sheet=True)
         else:
-            if long_of(d) and st.get('dreview_done') != int(os.path.getmtime(os.path.join(d, 'draft.mp4'))):   # эпизод лонга: черновик сначала смотрит Ревьюер
+            dm = int(os.path.getmtime(os.path.join(d, 'draft.mp4')))
+            if st.get('dreview_done') != dm and st.get('shown_draft') != dm:   # черновик сначала смотрит Ревьюер (лонги — с 2026-11-08, шорты — с 2026-11-11); уже показанный владельцу — не забирать
                 out.update(stage='черновик на проверке', stage_i=4, owner=st.get('dreview_desk') or 'reviewer', next='Посмотреть черновое видео до владельца', review='draft', dcheck=True)
             else:
                 out.update(stage='черновик ждёт OK', stage_i=4, owner='you', next='Посмотреть черновое видео', needs_ok=True, review='draft')
