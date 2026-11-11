@@ -211,7 +211,7 @@ DESKS['pm'] = ('ПМ', 'studio', VIDEOS, PM, True)
 # второй аккаунт Claude (Pro, lendo…) — вход в отдельной папке настроек (CLAUDE_CONFIG_DIR=~/.claude-acc2 claude → /login, 2026-10-31).
 # На нём столы полегче, чтобы не тратить лимит основного; Аниматоры и Озвучка — на основном (у Pro лимит в разы меньше).
 ACC2 = os.path.expanduser('~/.claude-acc2')
-ACC2_DESKS = {'animator3', 'designer', 'designer2'}       # Ревьюеры и Монтажёры — на основном (владелец, 2026-11-01) if os.path.exists(os.path.join(ACC2, '.claude.json')) else set()
+ACC2_DESKS = set()       # подписка второго аккаунта закончилась — все столы на основном (владелец, 2026-11-12); было {'animator3', 'designer', 'designer2'} if os.path.exists(os.path.join(ACC2, '.claude.json')) else set()
 MODELS = {'writer': ('opus', 'medium'), 'pm': ('opus', 'medium'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids},
           'lwriter': ('opus', 'high'), 'lanim': ('opus', 'high')}   # лонг: сценарист и аниматор — Opus high (владелец, 2026-11-11)   # стол → (модель, усилие); остальные — по умолчанию
 NEXT = {k: 'editor' for k in TEAMS['animator']}           # конвейер; сценарий → Озвучка и голоса → Аниматор офис передаёт сам (pipeline.py)
