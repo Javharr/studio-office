@@ -973,7 +973,7 @@ def resume(e, post):
     background(e, post)
 
 
-CTX_MAX = 200_000                                                    # длиннее — следующая задача в новой сессии (каждый шаг читает всю историю: 1M токенов на шаг съедал лимиты)
+CTX_MAX = 120_000                                                    # (было 200k; 2026-11-12: 70 % токенов уходило на шаги с историей >100k, свежая сессия ~30k) длиннее — следующая задача в новой сессии (каждый шаг читает всю историю: 1M токенов на шаг съедал лимиты)
 CHAT = os.path.join(HERE, 'chat.json')                               # копия переписки (её пишет pusher.py)
 SMETA = os.path.join(HERE, 'session_meta.json')                     # стол → {sid, film, ctx}
 
@@ -985,7 +985,7 @@ def brief(desk, film):
     last = [m['text'] for m in ms if m.get('desk') == desk and m.get('role') == 'bot' and not m.get('ask') and m.get('text') != '✅ Готово.'
             and m.get('film', film) == film and not m.get('text', '').startswith(('▶ Лимит', '🔁', '🎙', '🎬'))][-4:]
     t = '\n\nЭто новая сессия Claude: прошлую переписку ты не видишь (длинная история съедала лимиты).'
-    if film: t += f' Всё о ролике — в файлах stickmen/drafts/{film}/ (сценарий.md, office.json, review.md, render.json, stills/) и в _docs проекта.'
+    if film: t += f' Всё о ролике — в файлах stickmen/drafts/{film}/ (сценарий.md, office.json, review.md, review_draft.md, fixes_left.md, render.json, checks/, stills/) и в _docs проекта. Сначала прочитай fixes_left.md и последний review*.md — что уже исправлено и что осталось, заново не переделывай.'
     if last: t += ' Твои последние ответы владельцу:\n' + '\n---\n'.join(x[:500] for x in last)[:2200]
     return t
 
