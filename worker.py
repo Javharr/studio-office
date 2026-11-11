@@ -1253,6 +1253,37 @@ def pm_tick(post):
     pm_remind(post, s, save, plan, day)
 
 
+YT_FEED = 'https://www.youtube.com/feeds/videos.xml?channel_id=UCgIxoTj8SFZI1PvKIh6_Uyw'; _YT = {'t': 0, 'titles': None}
+
+
+def _norm(t):
+    return ' '.join(re.sub(r'[^\w ]+', ' ', re.sub(r'#\w+', ' ', t.lower().replace('ё', 'е'))).split())
+
+
+def yt_titles():
+    """названия последних роликов канала из публичной ленты YouTube (раз в 10 мин; лента бывает недоступна — тогда None)."""
+    if time.time() - _YT['t'] < 600: return _YT['titles']
+    _YT['t'] = time.time()
+    try:
+        import urllib.request, html
+        x = urllib.request.urlopen(urllib.request.Request(YT_FEED, headers={'User-Agent': 'Mozilla/5.0'}), timeout=15).read().decode('utf-8', 'ignore')
+        ts = [_norm(html.unescape(t)) for t in re.findall(r'<entry>.*?<title>([^<]*)</title>', x, re.S)]
+        _YT['titles'] = set(ts) if ts else None
+    except Exception: _YT['titles'] = None
+    return _YT['titles']
+
+
+def yt_out(num):
+    """ролик уже на канале? по первой строке stickmen/final/<num>_*/описание.txt. Нашёл — сам ставит отметку «выпущен»."""
+    ts = yt_titles(); fin = glob.glob(os.path.join(V, 'stickmen', 'final', num + '_*', 'описание.txt'))
+    if not ts or not fin: return False
+    t = _norm(open(fin[0], encoding='utf-8').readline())
+    if not t or t not in ts: return False
+    d = os.path.join(DRAFTS, os.path.basename(os.path.dirname(fin[0])))
+    if os.path.isdir(d) and not pipeline.status(d).get('published'): pipeline.save_status(d, published=time.time())
+    return True
+
+
 def pm_remind(post, s, save, plan, day):
     """ПМ напоминает владельцу: пора выкладывать ролик. Время и ролик — из строк плана дня «1. **12:00 — 105 «Название»**».
     В назначенное время — напоминание в Telegram и в чат ПМа; через 45 мин ещё одно, если ролик не отмечен «выпущен». Позже 3 ч — молчим."""
@@ -1263,7 +1294,7 @@ def pm_remind(post, s, save, plan, day):
         late = mins - (int(hh) * 60 + int(mm)); key = '%s:%s %s' % (hh, mm, num); n = done.get(key, 0)
         if late < 0 or late > 180 or n >= 2 or (n == 1 and late < 45): continue
         fd = next((os.path.basename(x) for x in glob.glob(os.path.join(DRAFTS, num + '_*'))), '')
-        if fd and published(fd): continue
+        if fd and published(fd) or yt_out(num): continue                 # отмечен на сайте или уже есть в ленте канала
         fin = glob.glob(os.path.join(V, 'stickmen', 'final', num + '_*'))
         text = ('⏰ Пора выкладывать' if n == 0 else '⏰ Напоминаю: по плану уже должен выйти') + f' ролик {num} «{title}» (по плану {hh}:{mm}).'
         text += (f'\nФайлы: stickmen/final/{os.path.basename(fin[0])}/' if fin else '\nФинала в stickmen/final/ не нашёл — проверь, готов ли ролик.')
