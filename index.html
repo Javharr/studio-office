@@ -137,6 +137,8 @@
   .composer { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
   .covers { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 8px 0; }
   .covers figure { margin: 0; display: grid; gap: 6px; } .covers img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 2px solid transparent; display: block; }
+  .covers button { all: unset; cursor: pointer; padding: 6px 16px; border-radius: 999px; background: var(--sunk); color: var(--ink); font-size: 13px; font-weight: 600; }
+  .covers button.p { background: var(--accent); color: #14151c; } .covers button:hover { filter: brightness(1.1); } .covers button:focus-visible { outline: 2px solid var(--accent); }
   .covers figure.on img { border-color: var(--ok); } .covers figcaption { display: flex; justify-content: center; } .covers b { color: var(--ok); font-size: 13px; }
   .quick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
   .quick::-webkit-scrollbar { display: none; }
