@@ -42,19 +42,23 @@ def style(im, text):
     im = ImageEnhance.Color(im).enhance(1.2); im = ImageEnhance.Contrast(im).enhance(1.06)
     im = im.filter(ImageFilter.UnsharpMask(2, 60, 2))
     text = re.sub(r'[^\w\s?!.,…—-]', '', text).strip().upper()
-    d = ImageDraw.Draw(im); size = 158
-    while True:
+    d = ImageDraw.Draw(im)
+    def best(n):                                                    # самый крупный размер, при котором надпись влезает в n строк
+        for size in range(170, 64, -6):
+            font = ImageFont.truetype(FONT, size); ls = lines_of(d, text, font, W - 150)
+            if len(ls) <= n and all(d.textlength(l, font=font) <= W - 150 for l in ls): return size, font, ls
+        return size, font, ls
+    s2, s3 = best(2), best(3)
+    size, font, ls = s2 if s2[0] >= 0.8 * s3[0] else s3              # 2 строки, если они не сильно мельче трёх
+    size = min(size, 158); m = skin(im)                             # куда ставить надпись: где нет лиц (кожа, белки глаз)
+    while True:                                                     # лицо на весь кадр — надпись мельче, пока не найдёт свободное место
         font = ImageFont.truetype(FONT, size); ls = lines_of(d, text, font, W - 150)
-        fits = all(d.textlength(l, font=font) <= W - 150 for l in ls)
-        if size <= 70 or (fits and (len(ls) <= 2 or (len(ls) <= 3 and size <= 112))): break      # лучше 2 строки покрупнее, чем 3
-        size -= 6
-    lh = round(size * 1.26); bh = lh * len(ls) + 40
-    m = skin(im)                                                    # куда ставить надпись: где меньше лиц
-    cands = list(range(SAFE_TOP, SAFE_BOT - bh, 40))
-    def score(y0):
-        s = m[y0 // 10:(y0 + bh) // 10].mean()
-        return s + 0.0001 * abs(y0 - 220)                           # при равенстве — повыше
-    y0 = min(cands, key=score)
+        lh = round(size * 1.26); bh = lh * len(ls) + 40
+        tw = max(d.textlength(l, font=font) for l in ls) + 80; x0, x1 = int((W - tw) / 20), int((W + tw) / 20)
+        def score(y0): return m[y0 // 10:(y0 + bh) // 10, x0:x1].mean() + 0.0001 * abs(y0 - 220)   # при равенстве — повыше
+        y0 = min(range(SAFE_TOP, SAFE_BOT - bh, 20), key=score)
+        if score(y0) < 0.10 or size <= 118: break
+        size -= 8
     # плашки: по строке, тёмная + жёлтая на последней (вопрос / поворот)
     layer = Image.new('RGBA', (W, H), (0, 0, 0, 0)); ld = ImageDraw.Draw(layer)
     yy = y0 + 20
