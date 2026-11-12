@@ -910,7 +910,7 @@ function rqHTML() {
 const isLongView = () => view === 'long';
 let LTAB = {};                                                       // открытая вкладка у каждого лонга
 const LATERF = f => f.later && !f.taken && f.stage_i <= 1;
-function enBlock(l, n) {                                              // «Общий монтаж»: вторая звуковая дорожка — английская (основная русская)
+function enBlock(l, n) {                                              // под вкладками лонга: вторая звуковая дорожка — английская (основная русская)
   const have = l.en_n || 0, st = l.en_state || '';
   const inner = st === 'ready' ? `${CLOUD ? '' : `<audio class="enaudio" src="${l.en}" controls preload="none"></audio>`}
       <p class="mono">${CLOUD ? 'Файл на Маке: ' : ''}${esc(l.en_path)} · ${Math.floor((l.en_dur || 0) / 60)} мин ${Math.round((l.en_dur || 0) % 60)} с</p>
@@ -941,14 +941,13 @@ function longTabs(l) {                                                // вкл�
         ${l.desc ? `<details class="sc" data-k="desc${esc(l.id)}"><summary>Описание для YouTube</summary><pre>${esc(l.desc)}</pre></details>` : ''}
         ${pub ? `<div class="acts"><small>Выпущен ${new Date(pub * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</small><button type="button" class="chipbtn" data-pub="${esc(l.id)}" data-off="1" data-t="${esc(l.title)}">↩ Вернуть</button></div>`
           : l.review_state === 'checking' ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(l.id)}" data-t="${esc(l.title)}">▶ Выпустил на YouTube</button>${fixBtn('G' + l.id, '✎ Поправить')}</div>${FIX.has('G' + l.id) ? box('G' + l.id, 'lanim', '', `Поправь общий монтаж лонга stickmen/longs/${l.id}: `, 'Что поправить в монтаже?') : ''}`}`;
-    body += enBlock(l, n);
   } else {
     const s = slots.find(x => 'e' + x.k === cur), f = s.f;
     body = !f ? `<div class="empty">Эпизод ещё не начат.</div>`
       : LATERF(f) ? `<div class="empty">Эпизод отложен. <button type="button" class="chipbtn p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button></div>`
       : needsYou(f) ? actCard(f) : f.stage_i === 5 ? doneCard(f) : workCard(f);
   }
-  return bar + body;
+  return bar + body + enBlock(l, n);                                   // английская дорожка — под любой вкладкой лонга
 }
 function longsHTML() {                                                 // лонги: план (одобрить), прогресс эпизодов, итог-склейка
   const L = (S && S.longs) || [];
