@@ -407,7 +407,9 @@ def covers(post):
                 md_ = os.path.join(fd, 'cover.md'); note = open(md_, encoding='utf-8').read().strip()[:1200] if os.path.exists(md_) else ''
                 text = f'🖼 Обложка «{title}» — варианты.\n\n{note}\n\nНапиши «беру 1» (2, 3) или что поправить.'
             else: text = f'✅ Обложка «{title}» готова: {rel}'
-            post({'desk': 'cover', 'role': 'bot', 'text': text, 'media': url + '&v=%d' % mt})
+            msg = {'desk': 'cover', 'role': 'bot', 'text': text, 'media': url + '&v=%d' % mt, 'film': os.path.basename(par)}
+            if name == 'sheet.jpg': ask(post, msg)                     # варианты ждут ответа: после перезапуска облака офис пришлёт их снова (repost)
+            else: answered('cover', os.path.basename(par)); post(msg)
             notify(text.split('\n')[0] + (' Ответь в чате Художника обложек.' if name == 'sheet.jpg' else ''), p)
             event(f'Художник обложек: «{title}» — ' + ('варианты ждут тебя' if name == 'sheet.jpg' else 'обложка готова'), 'ask' if name == 'sheet.jpg' else 'done', desk='cover')
             cs['shown'].append(key); del cs['shown'][:-200]; save()
