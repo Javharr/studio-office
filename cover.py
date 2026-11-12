@@ -1,21 +1,74 @@
 """cover — обложка шорта (cover.jpg, 1080×1920): кадр финала + крупная надпись. Вызывает finalize.py; можно и вручную.
-Кадр и надпись выбирает Аниматор в render.json: "cover": {"frame": <номер кадра>, "text": "2–4 слова"}. Нет — кадр на 35 % ролика и название.
+Кадр и надпись выбирает Аниматор (оформление — style(): плашки, надпись вне лиц, с 2026-11-12) в render.json: "cover": {"frame": <номер кадра>, "text": "2–4 слова"}. Нет — кадр на 35 % ролика и название.
 usage: python3 cover.py <папка ролика в drafts> [--out ПАПКА]"""
 import json, os, re, subprocess, sys
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+import numpy as np
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 V = os.path.expanduser('~/projects/Videos'); FONT = os.path.join(V, '_shared', 'fonts', 'RussoOne-Regular.ttf')
 W, H = 1080, 1920; FPS = 30
 
 
-def wrap(draw, text, font, width):
-    lines = []
+SAFE_TOP, SAFE_BOT = 150, 1500          # снизу шорт закрывают название, подпись и кнопки
+
+def skin(im):
+    a = np.asarray(im.resize((108, 192))).astype(int); r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    return (r > 150) & (g > 105) & (b < 120) & (r - b > 85) & (g - b > 50) | ((r + g + b > 690) & (abs(r - g) < 25) & (abs(g - b) < 25))   # жёлтая кожа (и в тени) и белки глаз        # жёлтая кожа Blocky Life
+
+def frame_crop(im):
+    k = max(W / im.width, H / im.height); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    x, y = (im.width - W) // 2, (im.height - H) // 2; im = im.crop((x, y, x + W, y + H))
+    m = skin(im); frac = m.mean()
+    if frac < 0.06 and m.sum() > 20:                                # общий план, лица мелкие — приблизить к ним
+        ys, xs = np.nonzero(m); cx, cy = xs.mean() * 10, ys.mean() * 10
+        z = 1.35; cw, ch = W / z, H / z
+        x0 = min(max(cx - cw / 2, 0), W - cw); y0 = min(max(cy - ch * 0.45, 0), H - ch)
+        im = im.crop((round(x0), round(y0), round(x0 + cw), round(y0 + ch))).resize((W, H), Image.LANCZOS)
+    return im
+
+def lines_of(draw, text, font, width):
+    out = []
     for w in text.split():
-        t = (lines[-1] + ' ' + w) if lines else w
-        if lines and draw.textlength(t, font=font) <= width: lines[-1] = t
-        else: lines.append(w)
-    return lines
+        t = (out[-1] + ' ' + w) if out else w
+        if out and draw.textlength(t, font=font) <= width: out[-1] = t
+        else: out.append(w)
+    return out
+
+def style(im, text):
+    """оформление (2026-11-12): кадр ярче и резче; общий план — приблизить к лицам; надпись на плашках (тёмная + жёлтая на последней строке),
+    крупно, до 2 строк, наклон −2,5°; место — там, где нет лиц (жёлтая кожа, белки глаз), между верхом и интерфейсом YouTube снизу."""
+    im = frame_crop(im.convert('RGB'))
+    im = ImageEnhance.Color(im).enhance(1.2); im = ImageEnhance.Contrast(im).enhance(1.06)
+    im = im.filter(ImageFilter.UnsharpMask(2, 60, 2))
+    text = re.sub(r'[^\w\s?!.,…—-]', '', text).strip().upper()
+    d = ImageDraw.Draw(im); size = 158
+    while True:
+        font = ImageFont.truetype(FONT, size); ls = lines_of(d, text, font, W - 150)
+        fits = all(d.textlength(l, font=font) <= W - 150 for l in ls)
+        if size <= 70 or (fits and (len(ls) <= 2 or (len(ls) <= 3 and size <= 112))): break      # лучше 2 строки покрупнее, чем 3
+        size -= 6
+    lh = round(size * 1.26); bh = lh * len(ls) + 40
+    m = skin(im)                                                    # куда ставить надпись: где меньше лиц
+    cands = list(range(SAFE_TOP, SAFE_BOT - bh, 40))
+    def score(y0):
+        s = m[y0 // 10:(y0 + bh) // 10].mean()
+        return s + 0.0001 * abs(y0 - 220)                           # при равенстве — повыше
+    y0 = min(cands, key=score)
+    # плашки: по строке, тёмная + жёлтая на последней (вопрос / поворот)
+    layer = Image.new('RGBA', (W, H), (0, 0, 0, 0)); ld = ImageDraw.Draw(layer)
+    yy = y0 + 20
+    for i, l in enumerate(ls):
+        last = i == len(ls) - 1
+        tw = d.textlength(l, font=font); pad = 34
+        box = (W / 2 - tw / 2 - pad, yy, W / 2 + tw / 2 + pad, yy + lh - 14)
+        ld.rounded_rectangle((box[0] + 8, box[1] + 10, box[2] + 8, box[3] + 10), 26, fill=(0, 0, 0, 110))
+        ld.rounded_rectangle(box, 26, fill=(255, 214, 0, 255) if last else (22, 22, 30, 235))
+        ld.text((W / 2, yy + (lh - 14) / 2), l, font=font, anchor='mm', fill=(20, 20, 25) if last else (255, 255, 255))
+        yy += lh
+    layer = layer.rotate(-2.5, resample=Image.BICUBIC, center=(W / 2, y0 + bh / 2))
+    im = Image.alpha_composite(im.convert('RGBA'), layer).convert('RGB')
+    return im
 
 
 def make(d, fin, mp4, title):
@@ -32,20 +85,7 @@ def make(d, fin, mp4, title):
         tmp = os.path.join(fin, '_cover.png')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', '%.3f' % min(t, max(dur - 0.1, 0)), '-i', mp4, '-frames:v', '1', tmp], check=True)
         im = Image.open(tmp).convert('RGB'); os.remove(tmp)
-    k = max(W / im.width, H / im.height); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
-    x, y = (im.width - W) // 2, (im.height - H) // 2; im = im.crop((x, y, x + W, y + H))
-    im = ImageEnhance.Color(im).enhance(1.15)                            # на маленькой картинке цвета должны быть ярче
-
-    text = re.sub(r'[^\w\s?!.,…—-]', '', str(rc.get('text') or title)).strip().upper()
-    draw = ImageDraw.Draw(im); size = 150
-    while True:                                                          # самая крупная надпись: до 3 строк по ширине кадра
-        font = ImageFont.truetype(FONT, size); lines = wrap(draw, text, font, W - 120)
-        if size <= 70 or (len(lines) <= 3 and all(draw.textlength(l, font=font) <= W - 120 for l in lines)): break
-        size -= 6
-    yy = 210                                                             # сверху: снизу шорт закрывает интерфейс YouTube
-    for l in lines:
-        draw.text((W / 2, yy), l, font=font, fill=(255, 221, 40), anchor='ma', stroke_width=max(8, size // 11), stroke_fill=(15, 15, 20))
-        yy += round(size * 1.14)
+    im = style(im, str(rc.get('text') or title))
     out = os.path.join(fin, 'cover.jpg'); im.save(out, quality=92)
     return out
 
