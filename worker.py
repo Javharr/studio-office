@@ -286,6 +286,8 @@ def _advance(post):
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
     designer(post)
     long_glue(post); check_long_montage(post); long_en(post)
+    try: covers(post)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'covers:', e, flush=True)
     for d in glob.glob(os.path.join(DRAFTS, '*')):                      # Монтажёр дописал строку в README → ролик готов полностью
         st = pipeline.status(d) if os.path.isdir(d) else {}
         if st.get('shown_final') and not st.get('told_done') and pipeline.state(d)['stage_i'] == 5:
@@ -378,6 +380,49 @@ def long_en(post):
             pipeline.save_status(ld, en_done=mt, en_req=0)
             post({'desk': st.get('en_desk') or 'voice', 'role': 'bot', 'text': text}); event(f'Лонг «{t}»: английская дорожка готова', 'done', desk=st.get('en_desk') or 'voice'); notify(text, en)
         except Exception as e: print('long_en:', e, flush=True)
+
+
+CSTATE = os.path.join(HERE, 'cover_state.json')
+
+
+def covers(post):
+    """Художник обложек (стол cover): <папка лонга или ролика>/cover/sheet.jpg (варианты с номерами) → владельцу в чат; cover.jpg (выбранная) → «готова».
+    Лонг, у которого готовы все эпизоды, кроме одного, а обложки нет, — сам просит обложку у Художника (один раз)."""
+    cs = _load(CSTATE, {}); cs.setdefault('shown', []); cs.setdefault('asked', []); now = time.time()
+    def save(): json.dump(cs, open(CSTATE, 'w', encoding='utf-8'), ensure_ascii=False)
+    S_ = os.path.join(V, 'stickmen')
+    for fd in sorted(glob.glob(os.path.join(S_, 'longs', '*', 'cover')) + glob.glob(os.path.join(S_, 'drafts', '*', 'cover'))):
+        par = os.path.dirname(fd); lg = os.path.basename(os.path.dirname(par)) == 'longs'
+        title = longs.title(par) if lg else pipeline.title_of(par)
+        for name in ('sheet.jpg', 'cover.jpg'):
+            p = os.path.join(fd, name)
+            if not os.path.exists(p) or now - os.path.getmtime(p) < 45: continue          # ещё пишет
+            mt = int(os.path.getmtime(p)); rel = os.path.relpath(p, V); key = '%s:%d' % (rel, mt)
+            if key in cs['shown']: continue
+            url = '/file?p=' + rel
+            try:
+                if UPLOAD: UPLOAD(url)
+            except Exception as e: print('upload:', e, flush=True)
+            if name == 'sheet.jpg':
+                md_ = os.path.join(fd, 'cover.md'); note = open(md_, encoding='utf-8').read().strip()[:1200] if os.path.exists(md_) else ''
+                text = f'🖼 Обложка «{title}» — варианты.\n\n{note}\n\nНапиши «беру 1» (2, 3) или что поправить.'
+            else: text = f'✅ Обложка «{title}» готова: {rel}'
+            post({'desk': 'cover', 'role': 'bot', 'text': text, 'media': url + '&v=%d' % mt})
+            notify(text.split('\n')[0] + (' Ответь в чате Художника обложек.' if name == 'sheet.jpg' else ''), p)
+            event(f'Художник обложек: «{title}» — ' + ('варианты ждут тебя' if name == 'sheet.jpg' else 'обложка готова'), 'ask' if name == 'sheet.jpg' else 'done', desk='cover')
+            cs['shown'].append(key); del cs['shown'][:-200]; save()
+    for ld in longs.projects():                                                           # лонг почти готов, обложки нет → задача Художнику
+        cid = os.path.basename(ld)
+        if cid in cs['asked'] or os.path.isdir(os.path.join(ld, 'cover')) or not idle('cover'): continue
+        try: i = longs.info(ld)
+        except Exception: continue
+        if not i['plan_ok'] or not i['n'] or i['done'] < i['n'] - 1 or i.get('published'): continue
+        cs['asked'].append(cid); save()
+        dispatch({'id': 'cv%d' % (time.time() * 1000), 'desk': 'cover',
+                  'text': f'Сделай обложку для лонга «{i["title"]}» (stickmen/longs/{cid}/, план — план.md; эпизоды: {", ".join(i["eps"])}; кадры эпизодов — '
+                          f'stickmen/_build/<out из render.json эпизода>/). Формат 1280×720. Три разные идеи → stickmen/longs/{cid}/cover/ (v1.jpg, v2.jpg, v3.jpg, cover.md, sheet.jpg) — как в твоих правилах.'}, post)
+        event(f'Лонг «{i["title"]}»: обложка — в работу', 'handoff', desk='lanim', to='cover')
+        break
 
 
 def check_long_montage(post):
