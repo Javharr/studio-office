@@ -135,6 +135,9 @@
   .acts button.p { background: var(--accent); border-color: var(--accent); color: #fff; }
   .acts button:disabled { opacity: .45; cursor: default; }
   .composer { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .covers { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 8px 0; }
+  .covers figure { margin: 0; display: grid; gap: 6px; } .covers img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 2px solid transparent; display: block; }
+  .covers figure.on img { border-color: var(--ok); } .covers figcaption { display: flex; justify-content: center; } .covers b { color: var(--ok); font-size: 13px; }
   .quick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
   .quick::-webkit-scrollbar { display: none; }
   .quick button { all: unset; cursor: pointer; white-space: nowrap; font-size: 13px; padding: 5px 10px; border-radius: 999px; background: var(--sunk); color: var(--dim); }
@@ -912,6 +915,15 @@ function rqHTML() {
 const isLongView = () => view === 'long';
 let LTAB = {};                                                       // открытая вкладка у каждого лонга
 const LATERF = f => f.later && !f.taken && f.stage_i <= 1;
+function coverBlock(l) {                                              // под вкладками лонга: обложка — варианты Художника, выбрать кнопкой
+  const cs = l.covers || [], pk = l.cover_pick || 0, key = 'C' + l.id;
+  const inner = !cs.length ? `<div class="acts"><button type="button" data-cmake="${esc(l.id)}" data-t="${esc(l.title)}">🖼 Сделать обложку</button><small>Художник обложек пришлёт три варианта сюда.</small></div>`
+    : `<div class="covers">${cs.map(c => `<figure class="${pk === c.n ? 'on' : ''}"><a href="${c.img}" target="_blank" rel="noopener"><img src="${c.img}" alt="Вариант ${c.n}" loading="lazy"></a>
+        <figcaption>${pk === c.n ? '<b>✓ Выбран</b>' : `<button type="button" class="${pk ? '' : 'p'}" data-cpick="${c.n}" data-l="${esc(l.id)}">Выбрать ${c.n}</button>`}</figcaption></figure>`).join('')}</div>
+      ${l.cover_note ? `<details class="sc" data-k="cov${esc(l.id)}"><summary>Что на вариантах</summary><pre>${esc(l.cover_note)}</pre></details>` : ''}
+      <div class="acts">${fixBtn(key, '✎ Поправить обложку')}</div>${FIX.has(key) ? box(key, 'cover', '', `Поправь обложку лонга «${l.title}» (stickmen/longs/${l.id}/cover): `, 'Что поменять? Например: «вариант 3 сделай через Nano Banana»') : ''}`;
+  return `<h4>Обложка${pk ? ' · выбран вариант ' + pk : cs.length ? ' · выбери вариант' : ''}</h4>${inner}`;
+}
 function enBlock(l, n) {                                              // под вкладками лонга: вторая звуковая дорожка — английская (основная русская)
   const have = l.en_n || 0, st = l.en_state || '';
   const inner = st === 'ready' ? `${CLOUD ? '' : `<audio class="enaudio" src="${l.en}" controls preload="none"></audio>`}
@@ -949,7 +961,7 @@ function longTabs(l) {                                                // вкл�
       : LATERF(f) ? `<div class="empty">Эпизод отложен. <button type="button" class="chipbtn p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button></div>`
       : needsYou(f) ? actCard(f) : f.stage_i === 5 ? doneCard(f) : workCard(f);
   }
-  return bar + body + enBlock(l, n);                                   // английская дорожка — под любой вкладкой лонга
+  return bar + body + coverBlock(l) + enBlock(l, n);                                   // английская дорожка — под любой вкладкой лонга
 }
 function longsHTML() {                                                 // лонги: план (одобрить), прогресс эпизодов, итог-склейка
   const L = (S && S.longs) || [];
@@ -1200,6 +1212,8 @@ function renderFilms() {
     STOP.delete(id); b.disabled = true; await post('/api/render', { cancel: id, title: b.dataset.t });
     if (S && S.renders) S.renders = S.renders.filter(j => j.id !== id); redo(); setTimeout(load, 1500); });
   q('[data-ltab]', b => { LTAB[b.dataset.l] = b.dataset.ltab; lastFilms = ''; renderFilms(); });
+  q('[data-cpick]', async b => { b.disabled = true; await post('/api/chat', { desk: 'cover', text: `Беру ${b.dataset.cpick} (stickmen/longs/${b.dataset.l}/cover)` }); sent(b, 'Обложка выбрана: вариант ' + b.dataset.cpick); });
+  q('[data-cmake]', async b => { b.disabled = true; await post('/api/chat', { desk: 'cover', text: `Сделай обложку для лонга «${b.dataset.t}» (stickmen/longs/${b.dataset.cmake}/, план — план.md). Формат 1280×720, три варианта.` }); sent(b, 'Художник обложек делает варианты'); });
   q('[data-longen]', async b => { b.disabled = true; await post('/api/render', { longen: b.dataset.longen, title: b.dataset.t }); sent(b, 'Озвучка записывает английскую дорожку'); });
   q('[data-longok]', async b => { b.disabled = true; await post('/api/render', { longok: b.dataset.longok, what: 'plan', title: b.dataset.t }); sent(b, 'План одобрен — Сценарист лонгов пишет эпизоды'); });
   q('[data-take]', async b => { b.disabled = true;

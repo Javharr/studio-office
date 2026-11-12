@@ -101,6 +101,8 @@ def main():
                     if f.get(k): upload(f[k])
             for it in st.get('improve', {}).get('items', []):            # Мастерская: картинки «было / стало»
                 if it.get('img'): upload(it['img'])
+            for l_ in st.get('longs', []):                               # обложки лонгов (варианты Художника)
+                for c_ in l_.get('covers', []): upload(c_['img'])
             boot = (post('/api/push', json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json') or b'').decode()
             if boot and boot != 'ok' and boot != BOOT[0]:                 # облако перезапустилось (или передатчик): картинки, переписку, открытые вопросы
                 sent.clear(); BOOT[0] = boot
@@ -109,6 +111,8 @@ def main():
                         if f.get(k): upload(f[k])
                 for it in st.get('improve', {}).get('items', []):
                     if it.get('img'): upload(it['img'])
+                for l_ in st.get('longs', []):
+                    for c_ in l_.get('covers', []): upload(c_['img'])
                 restore(); worker.repost(api_reply)
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'push failed:', e, flush=True)

@@ -606,6 +606,13 @@ def snapshot():
             if v: i.update(video='/file?p=' + os.path.relpath(v, V), video_path=os.path.relpath(v, V), video_t=os.path.getmtime(v), video_mb=round(os.path.getsize(v) / 1e6), video_dur=_dur(v))
             e = i.pop('en', None)
             if e: i.update(en='/file?p=' + os.path.relpath(e, V) + '&v=%d' % os.path.getmtime(e), en_path=os.path.relpath(e, V), en_dur=_dur(e))
+            cd_ = os.path.join(longs.LONGS, i['id'], 'cover'); vs = sorted(glob.glob(os.path.join(cd_, 'v[0-9].jpg')))   # обложки от Художника: выбрать прямо в карточке лонга
+            if vs:
+                i['covers'] = [{'n': int(os.path.basename(x)[1]), 'img': '/file?p=%s&v=%d' % (os.path.relpath(x, V), os.path.getmtime(x))} for x in vs]
+                cj, pk, md_ = (os.path.join(cd_, n_) for n_ in ('cover.jpg', '.pick', 'cover.md'))
+                ok_ = os.path.exists(cj) and os.path.exists(pk) and os.path.getmtime(cj) >= max(os.path.getmtime(x) for x in vs)
+                i['cover_pick'] = int(re.sub(r'\D', '', open(pk).read()) or 0) if ok_ else 0
+                i['cover_note'] = open(md_, encoding='utf-8').read().strip()[:1500] if os.path.exists(md_) else ''
             p = os.path.join(longs.LONGS, i['id'], 'описание.txt')
             if os.path.exists(p): i['desc'] = open(p, encoding='utf-8').read().strip()[:3000]
     except Exception as e: lg = []; print('longs:', e, flush=True)

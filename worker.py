@@ -427,6 +427,23 @@ def covers(post):
         break
 
 
+def cover_pick(cp, post):
+    """владелец выбрал вариант обложки: vN.jpg → cover.jpg (у шорта ещё и в final/<папка>/cover.jpg), отметка .pick."""
+    n = cp.group(1); fd = os.path.join(V, cp.group(2)); src = os.path.join(fd, 'v%s.jpg' % n); par = os.path.dirname(fd)
+    if not os.path.exists(src): post({'desk': 'cover', 'role': 'bot', 'text': f'⚠️ Варианта {n} нет в {cp.group(2)}.'}); return
+    dst = os.path.join(fd, 'cover.jpg'); shutil.copyfile(src, dst); open(os.path.join(fd, '.pick'), 'w').write(n)
+    fin = os.path.join(V, 'stickmen', 'final', os.path.basename(par))
+    if '/drafts/' in fd and os.path.isdir(fin): shutil.copyfile(src, os.path.join(fin, 'cover.jpg'))
+    lg = os.path.basename(os.path.dirname(par)) == 'longs'; title = longs.title(par) if lg else pipeline.title_of(par)
+    cs = _load(CSTATE, {}); cs.setdefault('shown', []).append('%s:%d' % (os.path.relpath(dst, V), int(os.path.getmtime(dst)))); json.dump(cs, open(CSTATE, 'w', encoding='utf-8'), ensure_ascii=False)
+    answered('cover', os.path.basename(par)); url = '/file?p=' + os.path.relpath(dst, V)
+    try:
+        if UPLOAD: UPLOAD(url)
+    except Exception as e: print('upload:', e, flush=True)
+    post({'desk': 'cover', 'role': 'bot', 'text': f'✅ Обложка «{title}»: выбран вариант {n}. Файл: {os.path.relpath(dst, V)}', 'media': url + '&v=%d' % os.path.getmtime(dst)})
+    event(f'Обложка «{title}»: выбран вариант {n}', 'done', desk='cover')
+
+
 def check_long_montage(post):
     """лонг склеен → Ревьюер смотрит весь ролик (монтаж, стыки, звук). Итог — на вкладке «Общий монтаж», решает владелец. Один круг на версию склейки."""
     for ld in longs.projects():
@@ -1316,6 +1333,8 @@ def dispatch(m, post):
         open(os.path.join(IMPROVE, fx.group(1), '.fix'), 'w').close()   # Мастерская: карточка → «переделывает»
         own = (_load(DSTATE, {}).get('owner') or {}).get(fx.group(1))
         if own in DESKS and own != m.get('desk'): m = dict(m, desk=own)  # правку — тому, кто делал это улучшение
+    cp = m.get('desk') == 'cover' and re.match(r'\s*Беру (\d)\s*\((stickmen/(?:longs|drafts)/[\w.-]+/cover)\)', m.get('text') or '')
+    if cp: return cover_pick(cp, post)                                  # кнопка «Выбрать N» в карточке лонга — копируем сами, без Claude
     if m.get('rq'): return render_cmd(m, post)                          # рендер — сразу, без Claude
     desk = m.get('desk')
     if held(desk) and (m.get('kind') or m.get('role') != 'user'):     # стол на паузе: задачи офиса откладываем (твои сообщения в чат — идут)
