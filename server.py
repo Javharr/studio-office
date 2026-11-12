@@ -119,13 +119,16 @@ def _dur(p):
 def films():
     """ролики по папкам drafts/ и final/ → этап (по готовым файлам, pipeline.py)."""
     import pipeline
-    res = []
+    res = []; LPUB = {}
     for i, d in enumerate(sorted([d for d in glob.glob(os.path.join(DRAFTS, '*')) if os.path.isdir(d) and not os.path.basename(d).startswith('_')], key=os.path.getmtime, reverse=True)):
         base = os.path.basename(d); st = pipeline.status(d) or {}
         mp4_ = pipeline.final_mp4(d) if i >= 12 else None
         fresh_ = bool(mp4_) and time.time() - os.path.getmtime(mp4_) < 4 * 86400   # готовый финал за 4 дня (старые 07–32 выпущены без отметки)
         inwork_ = (os.path.exists(os.path.join(d, 'office.json')) or os.path.exists(os.path.join(d, '.later')) or pipeline.long_of(base)) and not mp4_   # эпизоды лонга — всегда (2026-11-06: «Команду» вытеснили новые шорты)
-        if i >= 12 and (st.get('published') or not (fresh_ or inwork_)):
+        lc_ = pipeline.long_of(base)                                    # эпизод лонга, который ещё не выпущен, — всегда, даже с финалом старше 4 дней (2026-11-13: у L01 пропали эпизоды 1–3)
+        if lc_ and lc_ not in LPUB:
+            import longs; ld_ = longs.find(lc_); LPUB[lc_] = bool(ld_ and pipeline.status(ld_).get('published'))
+        if i >= 12 and not (lc_ and not LPUB[lc_]) and (st.get('published') or not (fresh_ or inwork_)):
             # старые — только выпущенные (для архива); готовые, те, что в работе, и «на потом» показываем всегда (их сдвигали новые сценарии — 2026-11-01)
             if st.get('published'): res.append({'id': base, 'title': pipeline.title_of(d), 'stage_i': 5, 'published': st['published']})
             continue
