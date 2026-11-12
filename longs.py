@@ -81,10 +81,22 @@ def en_state(ld, st=None):
     return ('recorded' if full else 'work' if st.get('en_req') else ''), len(have)
 
 
+MASTER = os.path.join(V, 'stickmen', '_build', 'long_master.py')    # мастер-монтаж: переходы с номером главы, фон в тихих местах, концовка «лайк и подпишись» (2026-11-13)
+
+
+def master(ld):
+    """long_master.py собирает и видео, и <Имя>_en.m4a (заставки и концовка в обеих дорожках — длины совпадают)."""
+    r = subprocess.run([sys.executable, MASTER, ld], capture_output=True, text=True, timeout=3 * 3600, cwd=os.path.dirname(MASTER))
+    out = os.path.join(ld, re.sub(r'^L\d+_', '', os.path.basename(ld)) + '.mp4')
+    if r.returncode or not os.path.exists(out): raise RuntimeError('мастер-монтаж: ' + (r.stderr or r.stdout)[-500:])
+    return out
+
+
 def glue_en(ld):
     """audio_en.wav всех эпизодов подряд → <Имя>_en.m4a (та же громкость, что у склейки); длина должна совпасть с видео, если лонг уже склеен."""
     ens = en_parts(ld)
     if not ens or not all(ens): raise RuntimeError('английская дорожка записана не для всех эпизодов')
+    if os.path.exists(MASTER) and glued(ld): master(ld); return en_file(ld)      # с заставками и концовкой дорожку собирает мастер-монтаж (иначе длины разойдутся)
     en = en_file(ld); tmp = os.path.join(ld, '_glue_en.txt')
     open(tmp, 'w').write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in ens))
     r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', en], capture_output=True, text=True, timeout=1800)
@@ -101,6 +113,11 @@ def glue(ld):
     eps = episodes(ld); mp4s = [pipeline.final_mp4(d) for _, d in eps]
     if not eps or not all(mp4s): raise RuntimeError('не все эпизоды собраны')
     name = re.sub(r'^L\d+_', '', os.path.basename(ld)); out = os.path.join(ld, name + '.mp4'); tmp = os.path.join(ld, '_glue.txt')
+    if os.path.exists(MASTER):
+        out = master(ld)
+        m = re.search(r'## Название / описание\s*```\s*(.+?)```', plan_text(ld), re.S)
+        if m: open(os.path.join(ld, 'описание.txt'), 'w', encoding='utf-8').write(m.group(1).strip() + '\n')
+        pipeline.save_status(ld, glued=int(os.path.getmtime(out))); return out
     open(tmp, 'w').write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in mp4s))
     r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp, '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30',
                         '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out],
