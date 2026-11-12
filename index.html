@@ -910,6 +910,16 @@ function rqHTML() {
 const isLongView = () => view === 'long';
 let LTAB = {};                                                       // открытая вкладка у каждого лонга
 const LATERF = f => f.later && !f.taken && f.stage_i <= 1;
+function enBlock(l, n) {                                              // «Общий монтаж»: вторая звуковая дорожка — английская (основная русская)
+  const have = l.en_n || 0, st = l.en_state || '';
+  const inner = st === 'ready' ? `${CLOUD ? '' : `<audio class="enaudio" src="${l.en}" controls preload="none"></audio>`}
+      <p class="mono">${CLOUD ? 'Файл на Маке: ' : ''}${esc(l.en_path)} · ${Math.floor((l.en_dur || 0) / 60)} мин ${Math.round((l.en_dur || 0) % 60)} с</p>
+      <small>YouTube Studio → Языки → Дублировать → загрузить этот файл. Основная дорожка остаётся русской.${l.video ? '' : ' Лонг ещё не склеен: после склейки файл пересоберётся.'}</small>`
+    : st === 'recorded' ? `<div class="empty">Записана для всех эпизодов — собираю файл…</div>`
+    : st === 'work' ? `<div class="empty">🎙 Озвучка записывает английские реплики: готово эпизодов ${have} из ${n}.</div>`
+    : `<div class="acts"><button type="button" class="p" data-longen="${esc(l.code)}" data-t="${esc(l.title)}">🇬🇧 Сделать английскую дорожку</button><small>${have ? `Записано эпизодов: ${have} из ${n}. ` : ''}Те же музыка и звуки, реплики по-английски; основная дорожка остаётся русской.</small></div>`;
+  return `<h4>Английская дорожка</h4>${inner}`;
+}
 function longTabs(l) {                                                // вкладки эпизодов лонга + «Общий монтаж»
   const n = l.n || 0, now = Date.now() / 1000, slots = [...Array(n)].map((_, i) => {
     const k = i + 1, f = ((S && S.films) || []).find(x => x.long && new RegExp('^' + l.code + '_' + k + '_').test(x.id)), t = (f && f.title) || (l.titles || {})[k] || 'Эпизод ' + k;
@@ -931,6 +941,7 @@ function longTabs(l) {                                                // вкл�
         ${l.desc ? `<details class="sc" data-k="desc${esc(l.id)}"><summary>Описание для YouTube</summary><pre>${esc(l.desc)}</pre></details>` : ''}
         ${pub ? `<div class="acts"><small>Выпущен ${new Date(pub * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</small><button type="button" class="chipbtn" data-pub="${esc(l.id)}" data-off="1" data-t="${esc(l.title)}">↩ Вернуть</button></div>`
           : l.review_state === 'checking' ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(l.id)}" data-t="${esc(l.title)}">▶ Выпустил на YouTube</button>${fixBtn('G' + l.id, '✎ Поправить')}</div>${FIX.has('G' + l.id) ? box('G' + l.id, 'lanim', '', `Поправь общий монтаж лонга stickmen/longs/${l.id}: `, 'Что поправить в монтаже?') : ''}`}`;
+    body += enBlock(l, n);
   } else {
     const s = slots.find(x => 'e' + x.k === cur), f = s.f;
     body = !f ? `<div class="empty">Эпизод ещё не начат.</div>`
@@ -1188,6 +1199,7 @@ function renderFilms() {
     STOP.delete(id); b.disabled = true; await post('/api/render', { cancel: id, title: b.dataset.t });
     if (S && S.renders) S.renders = S.renders.filter(j => j.id !== id); redo(); setTimeout(load, 1500); });
   q('[data-ltab]', b => { LTAB[b.dataset.l] = b.dataset.ltab; lastFilms = ''; renderFilms(); });
+  q('[data-longen]', async b => { b.disabled = true; await post('/api/render', { longen: b.dataset.longen, title: b.dataset.t }); sent(b, 'Озвучка записывает английскую дорожку'); });
   q('[data-longok]', async b => { b.disabled = true; await post('/api/render', { longok: b.dataset.longok, what: 'plan', title: b.dataset.t }); sent(b, 'План одобрен — Сценарист лонгов пишет эпизоды'); });
   q('[data-take]', async b => { b.disabled = true;
     if (/^L\d+_\d+_/.test(b.dataset.take)) { await post('/api/render', { longok: b.dataset.take, what: 'script', title: b.dataset.t }); return sent(b, 'Эпизод взят — офис начнёт по очереди'); }   // эпизод лонга: в очередь эпизодов (по одному)

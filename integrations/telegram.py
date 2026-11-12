@@ -38,6 +38,9 @@ def send_media(path, caption=''):
         if path.lower().endswith('.mp4'):
             data = open(path, 'rb').read(); method, field, fname, ctype = 'sendVideo', 'video', 'draft.mp4', 'video/mp4'
             if len(data) > 49_000_000: raise ValueError('видео больше 50 МБ')
+        elif path.lower().endswith(('.m4a', '.mp3')):                # звуковая дорожка (английская дорожка лонга)
+            data = open(path, 'rb').read(); method, field, fname, ctype = 'sendAudio', 'audio', os.path.basename(path), 'audio/mp4' if path.lower().endswith('.m4a') else 'audio/mpeg'
+            if len(data) > 49_000_000: raise ValueError('звук больше 50 МБ')
         else:
             from PIL import Image
             im = Image.open(path).convert('RGB'); im.thumbnail((2560, 2560)); buf = io.BytesIO(); im.save(buf, 'JPEG', quality=88)

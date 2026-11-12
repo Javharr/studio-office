@@ -285,7 +285,7 @@ def _advance(post):
                     threading.Thread(target=finalize_film, args=(d, f, title, who, mp4, post), daemon=True).start()
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
     designer(post)
-    long_glue(post); check_long_montage(post)
+    long_glue(post); check_long_montage(post); long_en(post)
     for d in glob.glob(os.path.join(DRAFTS, '*')):                      # Монтажёр дописал строку в README → ролик готов полностью
         st = pipeline.status(d) if os.path.isdir(d) else {}
         if st.get('shown_final') and not st.get('told_done') and pipeline.state(d)['stage_i'] == 5:
@@ -334,6 +334,50 @@ def _glue(ld, i, post):
     except Exception as e:
         post({'desk': 'lanim', 'role': 'bot', 'text': f'⚠️ Склейка лонга «{i["title"]}» не вышла: {e}'})
     finally: GLUING.discard(ld)
+
+
+def long_en_ask(ld, post):
+    """кнопка «Английская дорожка» на вкладке «Общий монтаж»: Озвучка записывает EN-реплики всех эпизодов и сводит audio_en.wav; файл для YouTube офис соберёт сам (long_en)."""
+    t = longs.title(ld); b = os.path.basename(ld); code = b.split('_')[0]; state, have = longs.en_state(ld)
+    if state == 'ready': return f'Английская дорожка лонга «{t}» уже готова: stickmen/longs/{b}/{os.path.basename(longs.en_file(ld))}.'
+    if state == 'recorded': return f'Английская дорожка лонга «{t}» записана для всех эпизодов — собираю файл.'
+    eps = longs.episodes(ld); n = longs.planned(ld) or len(eps)
+    if len(eps) < n or any(not os.path.exists(os.path.join(d, 'golosa.wav')) for _, d in eps):
+        return f'Английскую дорожку «{t}» пока рано: русские голоса есть не у всех эпизодов (длина английских реплик меряется по русским).'
+    who = next((k for k in TEAMS['voice'] if idle(k)), TEAMS['voice'][0]); jid = 'le%d' % (time.time() * 1000)
+    todo = ', '.join(os.path.basename(d) for (_, d), p in zip(eps, longs.en_parts(ld)) if not p)
+    pipeline.save_status(ld, en_req=time.time(), en_desk=who, en_job=jid)
+    dispatch({'id': jid, 'desk': who, 'text':
+              f'Английская дорожка лонга «{t}» (владелец нажал кнопку на сайте): основная дорожка русская, английская — вторая, для YouTube (Studio → Языки → Дублировать). '
+              f'Нужны эпизоды: {todo}. Порядок и приёмы — _docs/05_голоса_и_звук.md, абзац «английская дорожка всего лонга», образец — stickmen/_build/l01_en/ (STATUS.md, lines.json, dialogs.json). '
+              f'1) Рабочая папка stickmen/_build/{code.lower()}_en/: lines.json из «## Реплики EN» сценариев (голоса — те же, что у русских реплик). '
+              f'2) Запись: сначала python3 _shared/_tools/en_gen.py (API, 10 запросов в день), остальное — AI Studio диалогами по 10 блоков, все блоки и только потом один Run; нарезка и проверка — _shared/_tools/en_cut.py. '
+              f'Голос не ускорять и не менять тон; реплика не длиннее русской или хотя бы не наезжает на следующую. Готовые — stickmen/_build/voice_<эпизод>/en/lineN.wav. '
+              f'3) Сведение каждого эпизода: python3 stickmen/_build/lNN_K_mix.py <папка>/audio_en.wav --lang en, где <папка> — stickmen/final_longs/<эпизод>/, а если финала ещё нет — stickmen/drafts/<эпизод>/. '
+              f'Длина audio_en.wav должна совпасть с русским миксом; talk.json и русские файлы не трогать. '
+              f'4) Проверка: python3 _shared/_tools/whisper_check.py <audio_en.wav> --lang en — все реплики распознаны. '
+              f'Итоговый файл stickmen/longs/{b}/…_en.m4a офис соберёт сам, когда audio_en.wav будет у всех эпизодов. В конце напиши коротко: сколько реплик, что отдать владельцу на слух.'}, post)
+    event(f'Лонг «{t}»: английская дорожка — в работу', 'handoff', desk='lanim', to=who)
+    return f'🇬🇧 Английская дорожка лонга «{t}»: {name(who)} записывает реплики (готово эпизодов {have} из {n}). Файл появится на вкладке «Общий монтаж».'
+
+
+def long_en(post):
+    """у всех эпизодов есть audio_en.wav, а <Имя>_en.m4a нет или старее → собрать (без Claude) и показать владельцу."""
+    for ld in longs.projects():
+        try:
+            if ld in GLUING or longs.en_state(ld)[0] != 'recorded': continue
+            st = pipeline.status(ld); mt = int(max(os.path.getmtime(p) for p in longs.en_parts(ld)))
+            if st.get('en_fail') == mt: continue                        # эта версия дорожек уже не собралась — ждём новых файлов
+            t = longs.title(ld)
+            try: en = longs.glue_en(ld)
+            except Exception as e:
+                pipeline.save_status(ld, en_fail=mt); post({'desk': st.get('en_desk') or 'voice', 'role': 'bot', 'text': f'⚠️ Английская дорожка лонга «{t}» не собралась: {e}'}); continue
+            sec = duration(en); rel = os.path.relpath(en, V)
+            text = (f'🇬🇧 Английская дорожка лонга «{t}» готова — {sec // 60:.0f} мин {sec % 60:.0f} с.\nФайл: {rel}\nYouTube Studio → Языки → Дублировать → загрузить этот файл. Основная дорожка остаётся русской.'
+                    + ('' if longs.glued(ld) else '\nЛонг ещё не склеен: после склейки файл пересоберётся и сверится с длиной видео.'))
+            pipeline.save_status(ld, en_done=mt, en_req=0)
+            post({'desk': st.get('en_desk') or 'voice', 'role': 'bot', 'text': text}); event(f'Лонг «{t}»: английская дорожка готова', 'done', desk=st.get('en_desk') or 'voice'); notify(text, en)
+        except Exception as e: print('long_en:', e, flush=True)
 
 
 def check_long_montage(post):
@@ -1170,6 +1214,10 @@ def render_cmd(m, post):
                 os.makedirs(os.path.join(DRAFTS, '_otkaz'), exist_ok=True); t = pipeline.title_of(src)
                 shutil.move(src, os.path.join(DRAFTS, '_otkaz', os.path.basename(src)))
                 text = f'🗑 «{t}» убрал из роликов (лежит в stickmen/drafts/_otkaz/, если передумаешь).'
+        elif rq.get('longen'):                                          # вкладка «Общий монтаж»: «Английская дорожка»
+            ld = longs.find(rq['longen'])
+            if not ld: raise ValueError('нет лонга ' + rq['longen'])
+            text = long_en_ask(ld, post); desk = pipeline.status(ld).get('en_desk') or 'voice'
         elif rq.get('longok'):                                          # вкладка «Лонг»: «Одобрить план» / «Берём в работу» эпизод
             if rq.get('what') == 'plan':
                 ld = longs.find(rq['longok'])

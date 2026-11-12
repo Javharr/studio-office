@@ -2,7 +2,7 @@
 stickmen/longs/LNN_Latin/: план.md (пишет Сценарист лонгов: «# LNN. «Название» — план лонга», «Эпизодов: N», эпизоды, «## Название / описание»),
 office.json (plan_ok, glued), итог — <Latin>.mp4 (склейка эпизодов) и описание.txt.
 Эпизод — обычный ролик stickmen/drafts/LNN_K_Latin/ (тот же конвейер, Аниматор — lanim), финал эпизода — stickmen/final_longs/LNN_K_…/.
-usage: python3 longs.py list | plan-ok LNN | glue LNN"""
+usage: python3 longs.py list | plan-ok LNN | glue LNN | en LNN (собрать <Имя>_en.m4a из audio_en.wav эпизодов)"""
 import glob, json, os, re, subprocess, sys, time
 
 import pipeline
@@ -46,7 +46,7 @@ def glued(ld):
 
 
 def info(ld):
-    st = pipeline.status(ld); eps = episodes(ld); n = planned(ld) or len(eps)
+    st = pipeline.status(ld); eps = episodes(ld); n = planned(ld) or len(eps); ens = en_state(ld, st)
     done = [k for k, d in eps if pipeline.state(d)['stage_i'] == 5]
     v = glued(ld); mt = int(os.path.getmtime(v)) if v else 0; rv = os.path.join(ld, 'review_long.md')   # общий монтаж: Ревьюер смотрит склейку целиком
     fresh = bool(v) and os.path.exists(rv) and os.path.getmtime(rv) >= st.get('greview_t', 0)
@@ -55,7 +55,45 @@ def info(ld):
     return {'titles': dict((int(a), b) for a, b in re.findall(r'## Эпизод (\d+)\. «([^»]+)»', plan_text(ld))), 'review': review, 'review_state': rstate, 'published': st.get('published', 0),
             'id': os.path.basename(ld), 'code': os.path.basename(ld).split('_')[0], 'title': title(ld), 'plan': plan_text(ld)[:9000],
             'plan_ok': bool(st.get('plan_ok')), 'n': n, 'eps': [os.path.basename(d) for _, d in eps], 'done': len(done),
-            'ready': bool(n) and len(done) >= n and len(eps) >= n, 'video': glued(ld), 'since': st.get('since', 0)}
+            'ready': bool(n) and len(done) >= n and len(eps) >= n, 'video': glued(ld), 'since': st.get('since', 0),
+            'en_state': ens[0], 'en_n': ens[1], 'en': en_file(ld) if ens[0] == 'ready' else None}
+
+
+def en_parts(ld):
+    """audio_en.wav каждого эпизода по порядку (рядом с финалом, а пока финала нет — в drafts/<эпизод>/); нет — None."""
+    out = []
+    for _, d in episodes(ld):
+        mp4 = pipeline.final_mp4(d); c = ([os.path.join(os.path.dirname(mp4), 'audio_en.wav')] if mp4 else []) + [os.path.join(d, 'audio_en.wav')]
+        out.append(next((p for p in c if os.path.exists(p)), None))
+    return out
+
+
+def en_file(ld):
+    return os.path.join(ld, re.sub(r'^L\d+_', '', os.path.basename(ld)) + '_en.m4a')
+
+
+def en_state(ld, st=None):
+    """английская дорожка лонга: ('ready' | 'recorded' | 'work' | '', записано эпизодов). ready — <Имя>_en.m4a собран и не старше дорожек эпизодов;
+    recorded — у всех эпизодов есть audio_en.wav, файл соберётся при склейке; work — владелец нажал кнопку, Озвучка пишет."""
+    st = st if st is not None else pipeline.status(ld); parts = en_parts(ld); have = [p for p in parts if p]; n = planned(ld) or len(parts); en = en_file(ld)
+    full = bool(parts) and len(have) == len(parts) and len(parts) >= n
+    if full and os.path.exists(en) and os.path.getmtime(en) >= max(os.path.getmtime(p) for p in have): return 'ready', len(have)
+    return ('recorded' if full else 'work' if st.get('en_req') else ''), len(have)
+
+
+def glue_en(ld):
+    """audio_en.wav всех эпизодов подряд → <Имя>_en.m4a (та же громкость, что у склейки); длина должна совпасть с видео, если лонг уже склеен."""
+    ens = en_parts(ld)
+    if not ens or not all(ens): raise RuntimeError('английская дорожка записана не для всех эпизодов')
+    en = en_file(ld); tmp = os.path.join(ld, '_glue_en.txt')
+    open(tmp, 'w').write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in ens))
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', en], capture_output=True, text=True, timeout=1800)
+    os.remove(tmp)
+    if r.returncode: raise RuntimeError('ffmpeg en: ' + r.stderr[-400:])
+    dur = lambda f: float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout or 0)
+    v = glued(ld)
+    if v and abs(dur(en) - dur(v)) > 0.5: raise RuntimeError('английская дорожка %.1f с, видео %.1f с — длины должны совпадать' % (dur(en), dur(v)))
+    return en
 
 
 def glue(ld):
@@ -71,15 +109,7 @@ def glue(ld):
     if r.returncode or not os.path.exists(out): raise RuntimeError('ffmpeg: ' + r.stderr[-400:])
     m = re.search(r'## Название / описание\s*```\s*(.+?)```', plan_text(ld), re.S)
     if m: open(os.path.join(ld, 'описание.txt'), 'w', encoding='utf-8').write(m.group(1).strip() + '\n')
-    ens = [os.path.join(os.path.dirname(p), 'audio_en.wav') for p in mp4s]              # вторая дорожка: Studio → Языки → Дублировать
-    if all(os.path.exists(p) for p in ens):
-        en = os.path.join(ld, name + '_en.m4a'); tmp = os.path.join(ld, '_glue_en.txt')
-        open(tmp, 'w').write(''.join("file '%s'\n" % p.replace("'", "'\\''") for p in ens))
-        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', en], capture_output=True, text=True, timeout=1800)
-        os.remove(tmp)
-        if r.returncode: raise RuntimeError('ffmpeg en: ' + r.stderr[-400:])
-        dur = lambda f: float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout or 0)
-        if abs(dur(en) - dur(out)) > 0.5: raise RuntimeError('английская дорожка %.1f с, видео %.1f с — длины должны совпадать' % (dur(en), dur(out)))
+    if all(en_parts(ld)): glue_en(ld)                                                   # вторая дорожка: Studio → Языки → Дублировать
     pipeline.save_status(ld, glued=int(os.path.getmtime(out)))
     return out
 
@@ -92,6 +122,8 @@ if __name__ == '__main__':
         ld = find(a[1])
         if not ld or not plan_text(ld): sys.exit('нет лонга или план.md: ' + a[1])
         pipeline.save_status(ld, plan_ok=True, since=time.time()); print('отмечено: план «%s» одобрен — пиши сценарии эпизодов' % title(ld))
+    elif len(a) == 2 and a[0] == 'en':
+        ld = find(a[1]) or sys.exit('нет лонга ' + a[1]); print('английская дорожка:', en_state(ld), '→', glue_en(ld))
     elif len(a) == 2 and a[0] == 'glue':
         ld = find(a[1])
         if not ld: sys.exit('нет лонга ' + a[1])

@@ -251,6 +251,8 @@ class H(BaseHTTPRequestHandler):
                 text = ('Сценарий на потом — ' if rq['on'] else 'Сценарий снова ждёт решения — ') + str(d.get('title') or rq['later'])[:80]
             elif d.get('drop'):                                            # «Не надо» на сценарии — в drafts/_otkaz/ (не удаляем)
                 rq = {'drop': re.sub(r'[^\w-]', '', str(d['drop']))[:80]}; text = 'Сценарий не нужен — ' + str(d.get('title') or rq['drop'])[:80]
+            elif d.get('longen'):                                          # вкладка «Общий монтаж»: записать английскую дорожку лонга
+                rq = {'longen': re.sub(r'[^\w-]', '', str(d['longen']))[:80]}; text = 'Лонг: английская дорожка — ' + str(d.get('title') or rq['longen'])[:80]
             elif d.get('longok'):                                          # вкладка «Лонг»: одобрить план / взять эпизод в работу
                 rq = {'longok': re.sub(r'[^\w-]', '', str(d['longok']))[:80], 'what': 'plan' if d.get('what') == 'plan' else 'script'}
                 text = ('Лонг: план одобрен — ' if rq['what'] == 'plan' else 'Лонг: эпизод в работу — ') + str(d.get('title') or rq['longok'])[:80]
@@ -468,9 +470,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(body, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/file':
             p = os.path.realpath(os.path.join(V, unquote(parse_qs(u.query).get('p', [''])[0])))
-            ok = not CLOUD and p.startswith(os.path.realpath(os.path.join(V, 'stickmen')) + os.sep) and p.lower().endswith(('.png', '.jpg', '.mp4'))
+            ok = not CLOUD and p.startswith(os.path.realpath(os.path.join(V, 'stickmen')) + os.sep) and p.lower().endswith(('.png', '.jpg', '.mp4', '.m4a'))
             if not ok or not os.path.isfile(p): return self.send(404, b'not found', 'text/plain')
-            return self.send(200, open(p, 'rb').read(), mimetypes.guess_type(p)[0] or 'application/octet-stream')
+            return self.send(200, open(p, 'rb').read(), 'audio/mp4' if p.lower().endswith('.m4a') else mimetypes.guess_type(p)[0] or 'application/octet-stream')
         if u.path == '/manifest.json':
             m = {'name': 'Офис', 'short_name': 'Офис', 'start_url': '/', 'display': 'standalone', 'background_color': '#1d1b2e', 'theme_color': '#1d1b2e'}
             return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/manifest+json')
@@ -599,6 +601,8 @@ def snapshot():
         for i in lg:                                                    # итог лонга — видео (в облаке оно уходит только в Telegram)
             v = i.pop('video')
             if v: i.update(video='/file?p=' + os.path.relpath(v, V), video_path=os.path.relpath(v, V), video_t=os.path.getmtime(v), video_mb=round(os.path.getsize(v) / 1e6), video_dur=_dur(v))
+            e = i.pop('en', None)
+            if e: i.update(en='/file?p=' + os.path.relpath(e, V) + '&v=%d' % os.path.getmtime(e), en_path=os.path.relpath(e, V), en_dur=_dur(e))
             p = os.path.join(longs.LONGS, i['id'], 'описание.txt')
             if os.path.exists(p): i['desc'] = open(p, encoding='utf-8').read().strip()[:3000]
     except Exception as e: lg = []; print('longs:', e, flush=True)
