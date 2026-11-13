@@ -585,11 +585,13 @@ def stalled(fl, jobs):
     """ролик стоит, а на сайте «ход за Аниматором» (владелец 2026-11-13: «почему это не показывается?»): над ним никто не работает больше 2 часов —
     значит, ждёт владельца. Финал убрали из очереди → «поставить снова?»; правки не идут → «напиши, что делать» (+ разбор Аниматора, если есть)."""
     now = time.time(); busy = {j.get('film') for j in jobs.values() if j.get('film')}; rq = _j('renders.json', [])
+    jt = ' '.join(str(j.get('text') or (j.get('m') or {}).get('text') or '') for j in jobs.values())      # задание уже у стола (в работе или в очереди стола) — ролик не стоит
     fmt = lambda t: time.strftime('%d.%m в %H:%M', time.localtime(t))
     for f in fl:
         if f.get('stage_i') != 4 or f['id'] in busy or f.get('rjob') or f.get('checking') or f.get('queued') or f.get('needs_ok') or f.get('owner') == 'you': continue
         d = os.path.join(V, 'stickmen', 'drafts', f['id']); oj = os.path.join(d, 'office.json')
-        last = max(f.get('since') or 0, os.path.getmtime(oj) if os.path.exists(oj) else 0)
+        if ('drafts/%s/' % f['id']) in jt: continue
+        last = max([f.get('since') or 0] + [os.path.getmtime(x) for x in glob.glob(os.path.join(d, '*'))])   # любая свежая работа в папке: кадры, проверки, разборы
         if any(x.get('film') == f['id'] and x.get('state') in ('queued', 'running', 'fetching', 'assembling') for x in rq) or now - last < 2 * 3600: continue
         if f.get('stage') == 'рендер и сборка':
             c = max((x.get('t_end') or 0 for x in rq if x.get('film') == f['id'] and x.get('kind') == 'final' and x.get('state') in ('cancelled', 'failed')), default=0)
