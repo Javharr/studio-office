@@ -918,6 +918,7 @@ function rqHTML() {
     ${j.pos ? `<button type="button" class="chipbtn" data-rcancel="${j.id}" data-t="${esc(j.title)}">${STOP.has(j.id) ? (j.state === 'queued' ? 'Точно убрать?' : 'Точно остановить?') : j.state === 'queued' ? '✕ Убрать' : '■ Стоп'}</button>` : ''}</div>`).join('')}</div></section>`;
 }
 const isLongView = () => view === 'long';
+const mmss = d => { const t = Math.round(d || 0); return `${Math.floor(t / 60)} мин ${t % 60} с`; };   // 359,6 с → «6 мин 0 с», а не «5 мин 60 с»
 let LTAB = {};                                                       // открытая вкладка у каждого лонга
 const LATERF = f => f.later && !f.taken && f.stage_i <= 1;
 function coverBlock(l) {                                              // под вкладками лонга: обложка — варианты Художника, выбрать кнопкой
@@ -932,7 +933,7 @@ function coverBlock(l) {                                              // под 
 function enBlock(l, n) {                                              // под вкладками лонга: вторая звуковая дорожка — английская (основная русская)
   const have = l.en_n || 0, st = l.en_state || '';
   const inner = st === 'ready' ? `${CLOUD ? '' : `<audio class="enaudio" src="${l.en}" controls preload="none"></audio>`}
-      <p class="mono">${CLOUD ? 'Файл на Маке: ' : ''}${esc(l.en_path)} · ${Math.floor((l.en_dur || 0) / 60)} мин ${Math.round((l.en_dur || 0) % 60)} с</p>
+      <p class="mono">${CLOUD ? 'Файл на Маке: ' : ''}${esc(l.en_path)} · ${mmss(l.en_dur)}</p>
       <small>YouTube Studio → Языки → Дублировать → загрузить этот файл. Основная дорожка остаётся русской.${l.video ? '' : ' Лонг ещё не склеен: после склейки файл пересоберётся.'}</small>`
     : st === 'recorded' ? `<div class="empty">Записана для всех эпизодов — собираю файл…</div>`
     : st === 'work' ? `<div class="empty">🎙 Озвучка записывает английские реплики: готово эпизодов ${have} из ${n}.</div>`
@@ -955,7 +956,7 @@ function longTabs(l) {                                                // вкл�
     const o = PUBO[l.id], pub = o && now - o.t < 180 ? (o.on ? (l.published || o.t) : 0) : l.published, left = slots.filter(s => s.st !== 'done').map(s => s.k + '. ' + s.t);
     body = !l.ready && !l.video ? `<div class="empty">Откроется, когда будут готовы все эпизоды: готово ${l.done} из ${n}. Осталось: ${esc(left.join(', '))}.</div>`
       : !l.video ? `<div class="empty">Склеиваю эпизоды в один ролик…</div>`
-      : `${CLOUD ? '' : media(l.video)}<p class="mono">${CLOUD ? 'Файл на Маке: ' : ''}${esc(l.video_path)} · ${Math.floor((l.video_dur || 0) / 60)} мин ${Math.round((l.video_dur || 0) % 60)} с · ${l.video_mb} МБ</p>
+      : `${CLOUD ? '' : media(l.video)}<p class="mono">${CLOUD ? 'Файл на Маке: ' : ''}${esc(l.video_path)} · ${mmss(l.video_dur)} · ${l.video_mb} МБ</p>
         ${l.review_state === 'done' ? `<h4>Ревью монтажа</h4><pre class="desc2">${esc(l.review)}</pre>` : l.review_state === 'none' ? `<div class="empty">Ревьюер не ответил, посмотри сам.</div>` : `<div class="empty">🔍 Ревьюер смотрит весь ролик: стыки, монтаж, звук.</div>`}
         ${l.desc ? `<details class="sc" data-k="desc${esc(l.id)}"><summary>Описание для YouTube</summary><pre>${esc(l.desc)}</pre></details>` : ''}
         ${pub ? `<div class="acts"><small>Выпущен ${new Date(pub * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</small><button type="button" class="chipbtn" data-pub="${esc(l.id)}" data-off="1" data-t="${esc(l.title)}">↩ Вернуть</button></div>`
@@ -985,7 +986,7 @@ function longsHTML() {                                                 // лон
   const act = L.filter(l => !pubOf(l)), arch = L.filter(pubOf).sort((x, y) => pubOf(y) - pubOf(x));   // выпущенные — в свёрнутый архив (владелец 2026-11-14: «одно выпущенное — целый лист»)
   return `<section class="fsec"><h3>Лонги${act.length ? ` <em>${act.length}</em>` : ''}</h3>${act.length ? `<div class="fcol">${act.map(card).join('')}</div>` : '<div class="empty">В работе лонгов нет. Новый — в чате «Лонг»: «Напиши план лонга про …».</div>'}</section>
     ${arch.length ? `<details class="fsec arch" data-k="larch"><summary><h3>Выпущено на YouTube <em>${arch.length}</em></h3></summary><div class="archl">${arch.map(l => `<details class="lpub" data-k="lp${esc(l.id)}">
-      <summary class="ai"><span class="yt">▶</span><div><b>${esc(l.title)}</b><small>выпущен ${new Date(pubOf(l) * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · эпизодов ${l.n || '?'}${l.video_dur ? ` · ${Math.floor(l.video_dur / 60)} мин ${Math.round(l.video_dur % 60)} с` : ''}</small></div><span class="more">открыть</span></summary>
+      <summary class="ai"><span class="yt">▶</span><div><b>${esc(l.title)}</b><small>выпущен ${new Date(pubOf(l) * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · эпизодов ${l.n || '?'}${l.video_dur ? ` · ${mmss(l.video_dur)}` : ''}</small></div><span class="more">открыть</span></summary>
       ${card(l)}</details>`).join('')}</div></details>` : ''}`;
 }
 function filmsHTML() {
