@@ -579,7 +579,7 @@ def designer(post):
         for ln in lines:
             ln = ln.strip()
             if ln.startswith('Повторяется') and ln[:200] not in ds['seen'] and ln not in (x[1] for x in new): new.append((os.path.basename(os.path.dirname(rv)), ln))
-    if (new and any(idle(d) and not busy(d) for d in TEAMS.get('designer', ('designer',))) and now - ds.get('last', 0) > 1800
+    if (new and any(idle(d) and not busy(d) for d in TEAMS.get('designer', ('designer',))) and now - ds.get('last', 0) > 24 * 3600
             and not (pending and now - ds.get('shown_t', 0) < 12 * 3600)):    # ждёт твоего ответа в Мастерской (не ответил — через 12 ч)
         ds['seen'] += [ln[:200] for _, ln in new]; ds['last'] = now; save()
         task = ('Ревьюер снова и снова находит одни и те же ошибки:\n' + '\n'.join(f'- {ln} ({f})' for f, ln in new[:30]) +

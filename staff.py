@@ -168,7 +168,7 @@ TEAMS = {'voice': ('voice', 'voice2'), 'animator': ('animator', 'animator2', 'an
          'reviewer': ('reviewer', 'reviewer2', 'reviewer3'), 'designer': ('designer', 'designer2')}
 ROLE = {'voice': ('Озвучка', VOICE, True, ('opus', 'medium')), 'animator': ('Аниматор', ANIM, False, ('opus', 'high')),
         'editor': ('Монтажёр', EDIT, False, ('opus', 'medium')), 'reviewer': ('Ревьюер', REVIEW, False, ('opus', 'high')),
-        'designer': ('3D-дизайнер', DESIGN, False, ('opus', 'medium'))}      # роль → (имя, правила, нужен ли браузер, (модель, усилие))
+        'designer': ('3D-дизайнер', DESIGN, False, ('claude-opus-5-5', 'medium'))}   # Opus 5.5 на основном аккаунте (владелец, 2026-11-14)      # роль → (имя, правила, нужен ли браузер, (модель, усилие))
 
 
 def team(role):
