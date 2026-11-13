@@ -597,7 +597,19 @@ def autopilot(post):
     (владелец 2026-11-14: «пусть „Ждёт тебя“ отвечает он… черновые пусть он, финальные я сам»). Без Claude. Черновик потом смотрит Ревьюер, финал — только владелец.
     Не трогает: лонги, «на потом», лист старше сцены (кадры ещё не пересняты), ролик со старыми версиями (v2check)."""
     ap = _load(os.path.join(HERE, 'autopilot.json'), {})
-    if time.time() > ap.get('until', 0): return
+    if time.time() > ap.get('until', 0):
+        if ap.get('until') and not ap.get('reported'):                  # режим кончился — утренний список владельцу (Telegram + чат ПМ), один раз
+            try: rows = [x.strip() for x in open(os.path.join(V, '_pm', 'ночь.md'), encoding='utf-8') if x.strip()]
+            except OSError: rows = []
+            t0 = ap.get('t0', ap['until'] - 11 * 3600); yr = time.strftime('%Y')
+            mine = [x for x in rows if time.mktime(time.strptime(yr + ' ' + x[:11], '%Y %d.%m %H:%M')) >= t0 - 60]
+            wait = [(pipeline.title_of(d), ps['stage']) for d, ps in pipeline.films_in_work() if ps.get('needs_ok')]
+            txt = ('☀️ Доброе утро. Пока ты спал, ПМ одобрил кадры и отправил в черновик: %d.\n' % len(mine) + '\n'.join('• ' + x[13:] for x in mine[:20])
+                   + ('\n\nЖдёт тебя сейчас (%d):\n' % len(wait) + '\n'.join('• «%s» — %s' % w for w in wait[:15]) if wait else '\n\nСейчас от тебя ничего не ждёт.')
+                   + '\n\nНочной режим выключен — дальше кадры одобряешь ты.')
+            ap['reported'] = time.time(); json.dump(ap, open(os.path.join(HERE, 'autopilot.json'), 'w'), ensure_ascii=False)
+            post({'desk': 'pm', 'role': 'bot', 'text': txt}); notify(txt)
+        return
     for d, ps in list(pipeline.films_in_work()):
         f = os.path.basename(d)
         if pipeline.long_of(d) or not (ps.get('needs_ok') and ps.get('review') == 'preview'): continue
