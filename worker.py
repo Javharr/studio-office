@@ -290,6 +290,8 @@ def _advance(post):
                     threading.Thread(target=finalize_film, args=(d, f, title, who, mp4, post), daemon=True).start()
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
     designer(post)
+    try: lessons()
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'lessons:', e, flush=True)
     long_glue(post); check_long_montage(post); long_en(post)
     try: covers(post)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'covers:', e, flush=True)
@@ -586,6 +588,27 @@ def designer(post):
         post({'desk': 'designer', 'role': 'bot', 'text': f'🔁 Ревьюер нашёл {len(new)} повторяющихся ошибок — готовлю предложение, что с ними сделать.'})
         dispatch({'id': 'ds%d' % (now * 1000), 'desk': pick_designer(), 'text': task}, post)
         event(f'Ревьюер → 3D-дизайнер: {len(new)} повторяющихся ошибок', 'handoff', desk='reviewer', to='designer')
+
+
+def lessons():
+    """уроки Аниматора без Claude: раз в сутки свежие «Повторяется: …» из отчётов Ревьюера → в конец _docs/УРОКИ_АНИМАТОРА.md
+    (раздел «Новое от Ревьюера», последние 15). Аниматор читает файл перед каждой сценой (владелец 2026-11-14: «чтобы с каждым видео делали быстрее и лучше»)."""
+    fn = os.path.join(V, '_docs', 'УРОКИ_АНИМАТОРА.md'); stp = os.path.join(HERE, 'lessons_state.json'); st = _load(stp, {})
+    if time.time() - st.get('t', 0) < 24 * 3600 or not os.path.exists(fn): return
+    rows = []
+    for rv in sorted(glob.glob(os.path.join(DRAFTS, '*', 'review*.md')), key=os.path.getmtime):
+        try: lines = open(rv, encoding='utf-8').read().splitlines()
+        except OSError: continue
+        for ln in lines:
+            ln = ln.strip()
+            if ln.startswith('Повторяется') and time.time() - os.path.getmtime(rv) < 7 * 86400:
+                rows.append('- %s: %s' % (os.path.basename(os.path.dirname(rv)).split('_')[0], ln.split(':', 1)[-1].strip()[:240]))
+    src = open(fn, encoding='utf-8').read(); mark = '<!-- AUTO'
+    if mark not in src: return
+    head = src[:src.index(mark)] + src[src.index(mark):].split('\n', 1)[0] + '\n'
+    uniq = list(dict.fromkeys(rows))[-15:]
+    open(fn, 'w', encoding='utf-8').write(head + '\n'.join(uniq) + ('\n' if uniq else ''))
+    json.dump({'t': time.time(), 'n': len(uniq)}, open(stp, 'w'))
 
 
 def duration(path):
