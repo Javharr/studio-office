@@ -581,6 +581,26 @@ def takes():
     return {j['m']['film']: j['desk'] for j in js.values() if (j.get('m') or {}).get('kind') == 'take' and j['m'].get('film')}
 
 
+def stalled(fl, jobs):
+    """ролик стоит, а на сайте «ход за Аниматором» (владелец 2026-11-13: «почему это не показывается?»): над ним никто не работает больше 2 часов —
+    значит, ждёт владельца. Финал убрали из очереди → «поставить снова?»; правки не идут → «напиши, что делать» (+ разбор Аниматора, если есть)."""
+    now = time.time(); busy = {j.get('film') for j in jobs.values() if j.get('film')}; rq = _j('renders.json', [])
+    fmt = lambda t: time.strftime('%d.%m в %H:%M', time.localtime(t))
+    for f in fl:
+        if f.get('stage_i') != 4 or f['id'] in busy or f.get('rjob') or f.get('checking') or f.get('queued') or f.get('needs_ok') or f.get('owner') == 'you': continue
+        d = os.path.join(V, 'stickmen', 'drafts', f['id']); oj = os.path.join(d, 'office.json')
+        last = max(f.get('since') or 0, os.path.getmtime(oj) if os.path.exists(oj) else 0)
+        if any(x.get('film') == f['id'] and x.get('state') in ('queued', 'running', 'fetching', 'assembling') for x in rq) or now - last < 2 * 3600: continue
+        if f.get('stage') == 'рендер и сборка':
+            c = max((x.get('t_end') or 0 for x in rq if x.get('film') == f['id'] and x.get('kind') == 'final' and x.get('state') in ('cancelled', 'failed')), default=0)
+            f.update(owner='you', needs_ok=True, review='draft',
+                     stall=('Черновик одобрен, но финала нет в очереди рендера: его убрали %s. Поставить финал снова?' % fmt(c)) if c else 'Черновик одобрен, но финал не запущен. Поставить финал в очередь?')
+        elif 'на исправлении' in (f.get('stage') or ''):
+            np_ = os.path.join(d, 'правки_черновика.md'); note = open(np_, encoding='utf-8').read().strip()[:4000] if os.path.exists(np_) and os.path.getmtime(np_) >= last - 3 * 3600 else ''
+            f.update(owner='you', stall='Над правками никто не работает с %s%s. Напиши, что делать: переделывать, отложить или убрать.' % (fmt(last), ' — Аниматор разобрал черновик и ждёт твоего ответа' if note else ''), stall_note=note)
+            f['next'] = f['stall']
+
+
 def snapshot():
     """локальное состояние целиком (для страницы и для pusher.py)."""
     with lock:
@@ -597,6 +617,8 @@ def snapshot():
     except Exception: rem = []
     cv = _j('canvas_cache.json', {})
     jobs = live_jobs(fl); desks = staff_state(fl)
+    try: stalled(fl, jobs)
+    except Exception as e: print('stalled:', e, flush=True)
     for k, j in jobs.items():                                           # живой процесс на Маке — «работает», даже если отметка старше 40 мин
         if k in desks and desks[k]['status'] != 'work': desks[k].update(status='work', task=desks[k]['task'] or ('ролик ' + j['film'] if j.get('film') else 'работает'))
     try:
