@@ -290,6 +290,8 @@ def _advance(post):
                     threading.Thread(target=finalize_film, args=(d, f, title, who, mp4, post), daemon=True).start()
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
     designer(post)
+    try: autopilot(post)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'autopilot:', e, flush=True)
     try: lessons()
     except Exception as e: print(time.strftime('%H:%M:%S'), 'lessons:', e, flush=True)
     long_glue(post); check_long_montage(post); long_en(post)
@@ -588,6 +590,49 @@ def designer(post):
         post({'desk': 'designer', 'role': 'bot', 'text': f'🔁 Ревьюер нашёл {len(new)} повторяющихся ошибок — готовлю предложение, что с ними сделать.'})
         dispatch({'id': 'ds%d' % (now * 1000), 'desk': pick_designer(), 'text': task}, post)
         event(f'Ревьюер → 3D-дизайнер: {len(new)} повторяющихся ошибок', 'handoff', desk='reviewer', to='designer')
+
+
+def autopilot(post):
+    """владелец спит (autopilot.json {"until": время}): кадры-превью ШОРТОВ, дошедшие до «ждёт тебя», одобряет ПМ → черновое видео в очередь рендера
+    (владелец 2026-11-14: «пусть „Ждёт тебя“ отвечает он… черновые пусть он, финальные я сам»). Без Claude. Черновик потом смотрит Ревьюер, финал — только владелец.
+    Не трогает: лонги, «на потом», лист старше сцены (кадры ещё не пересняты), ролик со старыми версиями (v2check)."""
+    ap = _load(os.path.join(HERE, 'autopilot.json'), {})
+    if time.time() > ap.get('until', 0): return
+    for d, ps in list(pipeline.films_in_work()):
+        f = os.path.basename(d)
+        if pipeline.long_of(d) or not (ps.get('needs_ok') and ps.get('review') == 'preview'): continue
+        sheet = os.path.join(d, 'preview_sheet.png'); mt = os.path.getmtime(sheet); st = pipeline.status(d)
+        if time.time() - mt < 120 or st.get('later') or st.get('auto_skip') == int(mt): continue
+        why = ''
+        try: scene = json.load(open(os.path.join(d, 'checks', 'request.json'), encoding='utf-8')).get('scene') or ''
+        except (OSError, ValueError): scene = ''
+        sp = os.path.join(V, 'stickmen', '_build', os.path.basename(scene)) if scene else ''
+        if sp and os.path.exists(sp):
+            if os.path.getmtime(sp) > mt + 60: why = 'сцена менялась после листа кадров — жду новые кадры'
+            else:
+                r = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'v2check.py'), sp], capture_output=True, text=True, timeout=30)
+                old = [x for x in r.stdout.splitlines() if x.startswith('OLDVER')]
+                if old: why = 'в сцене старые версии (%d) — вернул Аниматору' % len(old)
+        title = pipeline.title_of(d); anim = renders.anim_of(f)
+        if why:
+            set_film(f, auto_skip=int(mt))
+            post({'desk': 'pm', 'role': 'bot', 'film': f, 'text': f'🌙 ПМ (пока владелец спит): кадры «{title}» не одобрил — {why}.'})
+            if 'старые' in why:
+                dispatch({'id': 'ap%d' % (time.time() * 1000), 'desk': anim, 'film': f, 'kind': 'take',
+                          'text': f'ПМ не одобрил кадры «{title}»: в сцене {os.path.basename(sp)} старые версии кукол / вещей / комнат:\n' + '\n'.join(old[:12])
+                                  + '\nЗамени на v2 (_docs/АНИМАТОРУ.md, «Только версии v2») и отдай на новые кадры.'}, post)
+            continue
+        rv = os.path.join(d, 'review.md'); verdict = ''
+        try: verdict = open(rv, encoding='utf-8').readline().strip()
+        except OSError: pass
+        set_film(f, approved=True, auto_ok='pm'); answered(anim, f)
+        j, n = renders.add(f, 'draft', renders.parse_devs(''))
+        post({'desk': anim, 'close_ask': f, 'review': 'preview'})
+        post({'desk': 'pm', 'role': 'bot', 'film': f, 'text': f'🌙 ПМ (пока владелец спит): кадры «{title}» одобрил → черновое видео в очереди рендера, №{n}. '
+              + (f'Ревьюер: {verdict}. ' if verdict else '') + 'Черновик посмотрит Ревьюер, финал — за владельцем.'})
+        event(f'ПМ одобрил кадры «{title}» → черновик в очереди №{n}', 'handoff', desk='pm', to=RENDER_DESK)
+        try: open(os.path.join(V, '_pm', 'ночь.md'), 'a', encoding='utf-8').write('%s  %s — кадры одобрены, черновик №%d в очереди. %s\n' % (time.strftime('%d.%m %H:%M'), title, n, verdict))
+        except OSError: pass
 
 
 def lessons():
