@@ -7,7 +7,7 @@
 """
 import json, os, re, subprocess, threading, time, glob, mimetypes, hmac
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs, unquote
+from urllib.parse import urlparse, parse_qs, parse_qsl, unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 V = os.path.expanduser(os.environ.get('OFFICE_VIDEOS', '~/projects/Videos'))   # студия видео (отдел «Видео») — отдельный проект
@@ -21,6 +21,7 @@ CLOUD = os.environ.get('OFFICE_MODE') == 'cloud'
 TOKEN = os.environ.get('OFFICE_TOKEN', ''); USER = os.environ.get('OFFICE_USER', ''); PASS = os.environ.get('OFFICE_PASS', '')
 import hashlib, gzip
 SESSION = hmac.new(TOKEN.encode(), ('%s:%s' % (USER, PASS)).encode(), hashlib.sha256).hexdigest()   # смена пароля → все сессии недействительны
+TG = {}                              # вход из мини-приложения Telegram: key — производный ключ проверки подписи (не токен бота), uid — владелец; присылает Мак с /api/push
 FAILS = {}                           # ip → (число неудач, время) — притормаживаем подбор пароля
 BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты); порядок — от старых к новым
 BLOBS_MAX = 80 * 1024 * 1024          # память Railway платная: больше — выкидываем самые старые (было до 400 файлов, с видео — сотни МБ)
@@ -193,6 +194,18 @@ def PAGE():                          # читаем при каждом запр
 LOGIN = open(os.path.join(HERE, 'login.html'), encoding='utf-8').read()
 
 
+def tg_ok(init):
+    """initData мини-приложения: подпись Telegram верна, не старше суток, открыл владелец бота."""
+    try:
+        kv = dict(parse_qsl(init, keep_blank_values=True)); h = kv.pop('hash', '')
+        if not (TG.get('key') and TG.get('uid') and USER and PASS and h): return False
+        dcs = '\n'.join('%s=%s' % (k, kv[k]) for k in sorted(kv))
+        good = hmac.new(bytes.fromhex(TG['key']), dcs.encode('utf-8'), hashlib.sha256).hexdigest()
+        return (hmac.compare_digest(good, h) and time.time() - int(kv.get('auth_date', 0)) < 86400
+                and str(json.loads(kv.get('user') or '{}').get('id')) == str(TG['uid']))
+    except Exception: return False
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -231,6 +244,14 @@ class H(BaseHTTPRequestHandler):
             FAILS.pop(ip, None)
             self.send_response(303); self.send_header('Set-Cookie', 'office_s=%s; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Lax' % SESSION)
             self.send_header('Location', '/'); self.end_headers(); return
+        if u.path == '/tg-auth' and CLOUD:                             # мини-приложение Telegram: вход по подписи initData, только владелец (2026-11-15)
+            ip = self.headers.get('X-Forwarded-For', self.client_address[0]).split(',')[0].strip()
+            n, t = FAILS.get(ip, (0, 0))
+            if n >= 5 and time.time() - t < 300: return self.send(429, b'wait', 'text/plain')
+            if tg_ok(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 8192)).decode('utf-8', 'replace')):
+                self.send_response(200); self.send_header('Set-Cookie', 'office_s=%s; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=None' % SESSION)
+                self.send_header('Content-Length', '2'); self.end_headers(); self.wfile.write(b'ok'); return
+            FAILS[ip] = (n + 1, time.time()); return self.send(403, b'forbidden', 'text/plain')
         if u.path == '/api/chat' and CLOUD:
             if not self.authed(): return self.send(401, b'login required', 'text/plain')
             d = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 20000)) or b'{}')
@@ -373,7 +394,9 @@ class H(BaseHTTPRequestHandler):
                 MSGS[:0] = sorted(old, key=lambda m: m['t'])
             return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/push':
-            PUSHED['state'] = json.loads(body); PUSHED['at'] = time.time(); return self.send(200, BOOT.encode(), 'text/plain')
+            st_ = json.loads(body); tg_ = st_.pop('_tg', None)
+            if tg_: TG.update(tg_)
+            PUSHED['state'] = st_; PUSHED['at'] = time.time(); return self.send(200, BOOT.encode(), 'text/plain')
         if u.path == '/api/upload':
             p = parse_qs(u.query).get('p', [''])[0]
             if self.headers.get('Content-Type', '').startswith('video/'): return self.send(200, b'skip', 'text/plain')   # видео — только в Telegram

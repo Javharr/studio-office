@@ -15,4 +15,13 @@
   <input name="p" type="password" placeholder="Пароль" autocomplete="current-password" required>
   <div class="err">{{err}}</div>
   <button>Войти</button>
-</form></body></html>
+</form>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+  // открыто из Telegram (мини-приложение) — вход без пароля: сервер проверяет подпись Telegram и что это владелец
+  (function () { var tg = window.Telegram && Telegram.WebApp; if (!tg || !tg.initData) return;
+    tg.ready(); tg.expand(); var p = document.querySelector('p'); p.textContent = 'Вхожу через Telegram…';
+    fetch('/tg-auth', { method: 'POST', body: tg.initData, credentials: 'same-origin' })
+      .then(function (r) { if (r.ok) location.replace('/' + location.hash); else p.textContent = 'Через Telegram не вышло — войди паролем.'; })
+      .catch(function () { p.textContent = 'Нет связи — войди паролем.'; }); })();
+</script></body></html>

@@ -1259,6 +1259,12 @@ cv.addEventListener('click', e => {
   const d = DEPTS.find(q => { const [rx, ry, w, h] = q.room; return x >= rx && x <= rx + w && y >= ry && y <= ry + h; }); if (d) openThread(d.id === 'kitchen' ? 'studio' : d.id);
 });
 
+// Мини-приложение Telegram (2026-11-15): открыто кнопкой бота — на весь экран, сразу «Ролики» (там «ждёт тебя»), цвет шапки под сайт, свайп вниз не закрывает
+if (/tgWebApp/.test(location.hash) || LS.get('tgapp', 0) > Date.now() - 6e5) { const sc = document.createElement('script'); sc.src = 'https://telegram.org/js/telegram-web-app.js';
+  sc.onload = () => { const tg = window.Telegram && Telegram.WebApp; if (!tg || !tg.initData) return; LS.set('tgapp', Date.now());
+    try { tg.ready(); tg.expand(); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      tg.setHeaderColor && tg.setHeaderColor(bg); tg.setBackgroundColor && tg.setBackgroundColor(bg); tg.setBottomBarColor && tg.setBottomBarColor(bg); } catch (e) {}
+    setView('films'); }; document.head.appendChild(sc); }
 drawBuffer(); people(); chips(); strip(); load().then(() => { chips(); loadChat(true); });
 setInterval(() => { if (!document.hidden) load(); }, 5000); setInterval(() => { if (!document.hidden) loadChat(); }, 3000);   // скрытая вкладка не качает
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadChat(); } });
