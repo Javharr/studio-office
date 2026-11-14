@@ -737,12 +737,27 @@ def check_long_draft(post, d, st, title):
         dispatch({'id': 'fd%d' % (time.time() * 1000), 'desk': anim, 'film': f,
                   'text': f'🔍 Ревьюер посмотрел черновик «{title}» и нашёл недочёты (stickmen/drafts/{f}/review_draft.md):\n{body[:3500]}\n\n'
                           f'Исправь, пересними кадры-превью ТОЛЬКО исправленных мест (stills + preview_sheet.png), черновик заново не рендери — '
-                          f'офис покажет владельцу черновик и кадры исправлений.'}, post)
+                          f'офис покажет владельцу черновик и кадры исправлений. В конце перезапиши stickmen/drafts/{f}/fixed.md: по строке на каждую правку «секунда (кадры) — что было → что стало», коротко, без путей — этот список владелец увидит на карточке.'}, post)
         post({'desk': anim, 'role': 'bot', 'film': f, 'text': f'🔍 Ревьюер вернул черновик «{title}» на исправление:\n{body[:1500]}'})
         event(f'{name(rvd or "reviewer")} → {name(anim)}: черновик «{title}» — на исправление', 'handoff', desk=rvd or 'reviewer', to=anim)
         return False
     event(f'{name(rvd or "reviewer")}: черновик «{title}» проверен — ошибок нет', 'done', desk=rvd or 'reviewer')
     return True
+
+
+def fixed_list(d, mp4):
+    """что исправлено — для карточки владельцу (владелец 2026-11-14: «почему во всех видео не пишется про исправленные места»).
+    fixed.md Аниматора (свежее черновика); нет — что нашёл Ревьюер в review_draft.md (строки «- …» до «Сделано» / «Мелочи»)."""
+    fx = os.path.join(d, 'fixed.md'); rv = os.path.join(d, 'review_draft.md'); rows, head = [], ''
+    if os.path.exists(fx) and os.path.getmtime(fx) > os.path.getmtime(mp4):
+        rows = [x.strip().lstrip('-•* ').strip() for x in open(fx, encoding='utf-8', errors='replace') if x.strip() and not x.startswith('#')]; head = 'Что исправлено:'
+    elif os.path.exists(rv):
+        for x in open(rv, encoding='utf-8', errors='replace').read().splitlines()[1:]:
+            if re.match(r'\s*(Сделано|Мелочи|Проверено)', x): break
+            if x.strip().startswith('-'): rows.append(x.strip().lstrip('- ').strip())
+        head = 'Что нашёл Ревьюер (Аниматор список исправлений не записал):'
+    rows = [r if len(r) <= 220 else r[:217] + '…' for r in rows[:8]]
+    return ('\n\n' + head + '\n' + '\n'.join('• ' + r for r in rows) + '\n') if rows else ''
 
 
 def requeue_draft(post, d, st, title):
@@ -761,7 +776,7 @@ def requeue_draft(post, d, st, title):
     try:
         if UPLOAD: UPLOAD(url)
     except Exception as e: print('upload:', e, flush=True)
-    q = f'🛠 Правки черновика «{title}» готовы — кадры исправленных мест.' + (' Недочёты в видео нашёл Ревьюер (review_draft.md).' if st.get('dreview_done') == st.get('fix_draft') else ''); after = 'Нажми «Ок» — запущу финальный рендер. Нужны ещё правки — «Поправить».'
+    q = f'🛠 Правки черновика «{title}» готовы — кадры исправленных мест.' + fixed_list(d, mp4) + (' Недочёты в видео нашёл Ревьюер (review_draft.md).' if st.get('dreview_done') == st.get('fix_draft') else ''); after = 'Нажми «Ок» — запущу финальный рендер. Нужны ещё правки — «Поправить».'
     ask(post, {'desk': anim, 'role': 'bot', 'text': q + '\n' + after, 'ask': title, 'from': anim, 'film': f, 'review': 'draft', 'media': url + '&v=%d' % mt})
     pipeline.save_status(d, draft_auto=mt)
     event(f'{name(anim)}: правки черновика «{title}» ждут твой OK', 'ask', desk=anim)
