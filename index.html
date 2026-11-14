@@ -868,7 +868,7 @@ function actCard(f) {
   if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
     body = `<div class="ask rev">${who(desk)}<div class="say">${f.stall ? esc(f.stall) : f.fixed_sheet ? `🛠 Правки черновика (${f.long ? 'недочёты нашёл Ревьюер в видео' : 'по твоим замечаниям'}) сделаны — кадры исправленных мест (${when(f.sheet_t)}). Черновик целиком — кнопка «▶ Черновик».` : `${dr ? 'Черновое видео' : 'Кадры-превью'} (версия ${when(dr ? f.draft_t : f.sheet_t)}) ${dr ? 'ждёт' : 'ждут'} твоего решения.`}</div><div class="mw">${media(dr && !f.fixed_sheet ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
     ${devsHTML()}<div class="acts">${dr ? `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="final" data-dr="1">✓ Ок → финал</button>`
-      : `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="draft">✓ Ок → черновик</button><button type="button" data-okf="${esc(f.id)}" data-rk="final">⚡ Ок → сразу финал</button>`}${fixBtn('k' + f.id, '✎ Поправить')}</div>
+      : `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="draft">✓ Ок → черновик</button><button type="button" data-okf="${esc(f.id)}" data-rk="final">⚡ Ок → сразу финал</button>`}${fixBtn('k' + f.id, '✎ Поправить')}${f.stall ? `<button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button>` : ''}</div>
     ${FIX.has('k' + f.id) ? box('k' + f.id, desk, f.id, `Поправь ${dr ? 'черновик' : 'кадры'} «${f.title}»: `, 'Что поправить?') : ''}</div>`; }
   if (!body) body = `<div class="say">${esc(f.next || f.stage)}</div>${f.stall_note ? `<details class="sc" data-k="st${esc(f.id)}"><summary>Разбор Аниматора</summary><pre>${esc(f.stall_note)}</pre></details>` : ''}${talk(f)}`
     + (f.stall ? `<div class="acts"><button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button></div>` : '');
@@ -920,7 +920,7 @@ function rqHTML() {
 const isLongView = () => view === 'long';
 const mmss = d => { const t = Math.round(d || 0); return `${Math.floor(t / 60)} мин ${t % 60} с`; };   // 359,6 с → «6 мин 0 с», а не «5 мин 60 с»
 let LTAB = {};                                                       // открытая вкладка у каждого лонга
-const LATERF = f => f.later && !f.taken && f.stage_i <= 1;
+const LATERF = f => f.later && (!f.taken && f.stage_i <= 1 || f.stage_i === 4);   // + отложенные с одобренными кадрами (2026-11-15, Попкорн)
 function coverBlock(l) {                                              // под вкладками лонга: обложка — варианты Художника, выбрать кнопкой
   const cs = l.covers || [], pk = l.cover_pick || 0, key = 'C' + l.id;
   const inner = !cs.length ? `<div class="acts"><button type="button" data-cmake="${esc(l.id)}" data-t="${esc(l.title)}">🖼 Сделать обложку</button><small>Художник обложек пришлёт три варианта сюда.</small></div>`
@@ -992,7 +992,7 @@ function longsHTML() {                                                 // лон
 function filmsHTML() {
   const LONG = isLongView(), films = ((S && S.films) || []).filter(f => !!f.long === LONG), now = Date.now() / 1000;   // вкладка «Лонг» — эпизоды лонгов, «Ролики» — шорты
   Object.keys(SENT).forEach(k => { if (now - SENT[k].t > 90) delete SENT[k]; });
-  const isLater = f => f.later && !f.taken && f.stage_i <= 1, later = films.filter(isLater);
+  const isLater = LATERF, later = films.filter(isLater);
   const you = films.filter(f => !isLater(f) && needsYou(f)), fin = films.filter(f => !needsYou(f) && f.stage_i === 5), work = films.filter(f => !isLater(f) && !needsYou(f) && f.stage_i < 5);
   fin.forEach(f => { const o = PUBO[f.id]; if (o && now - o.t < 180) f.published = o.on ? (f.published || o.t) : 0; });
   if (LONG) return `<div class="fhead"><h1>Лонг</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${fin.length} готово</p></div>${longsHTML()}`;
@@ -1004,7 +1004,7 @@ function filmsHTML() {
     ${done.length ? `<section class="fsec" id="done"><h3>Готово — видео, описание, коллаж</h3><div class="fgrid w2">${done.map(doneCard).join('')}</div></section>` : ''}
     ${later.length ? `<details class="fsec arch" id="later"${LATER_OPEN ? ' open' : ''}><summary data-lateropen><h3>На потом <em>${later.length}</em></h3></summary><div class="archl">${later.map(f => `<div class="ai">
       <span class="yt">🕓</span><div><b>${esc(f.title)}</b><small>${esc(f.id)}</small>${f.script ? `<details class="sc"><summary>Читать сценарий</summary><pre>${esc(f.script)}</pre></details>` : ''}</div>
-      <span class="acts"><button type="button" class="chipbtn p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button><button type="button" class="chipbtn" data-later="${esc(f.id)}" data-off="1" data-t="${esc(f.title)}">↩ Вернуть</button></span></div>`).join('')}</div></details>` : ''}
+      <span class="acts">${f.taken ? '' : `<button type="button" class="chipbtn p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>`}<button type="button" class="chipbtn" data-later="${esc(f.id)}" data-off="1" data-t="${esc(f.title)}">↩ Вернуть</button></span></div>`).join('')}</div></details>` : ''}
     ${arch.length ? `<details class="fsec arch" id="arch"${ARCH_OPEN ? ' open' : ''}><summary data-arch><h3>Архив — выпущено на YouTube <em>${arch.length}</em></h3></summary><div class="archl">${arch.map(f => `<div class="ai">
       <span class="yt">▶</span><div><b>${esc(f.title)}</b><small>выпущен ${new Date(f.published * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</small></div>
       <button type="button" class="chipbtn" data-pub="${esc(f.id)}" data-off="1" data-t="${esc(f.title)}">↩ Вернуть</button></div>`).join('')}</div></details>` : ''}`;
