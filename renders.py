@@ -317,7 +317,10 @@ def rendered(j):
     try: txt = open(log_of(j), encoding='utf-8', errors='replace').read()
     except OSError: return False
     i = txt.rfind('ALL CHUNKS DONE')                                    # после повторного запуска (докрутка недостающих) старая строка не считается
-    return i >= 0 and not re.search(r' start \d|synced', txt[i:])
+    if i >= 0 and not re.search(r' start \d|synced', txt[i:]): return True
+    k = txt.rfind(MARK); tail = txt[k:] if k >= 0 else txt               # раздавать больше нечего: какой-то машине уже не досталось куска,
+    m = list(re.finditer(r'^\S+ \w+ (?:done|not needed|offline, not needed)$', tail, re.M))   # а остальные досчитывают свои — свободные машины берут
+    return bool(m) and not re.search(r'back in the queue', tail[m[-1].end():])   # следующий ролик (владелец 2026-11-14: «че они просто так сидят»)
 
 
 def tick(ctx):
@@ -328,7 +331,7 @@ def tick(ctx):
         for j in act:
             if not (THREADS.get(j['id']) and THREADS[j['id']].is_alive()):
                 THREADS[j['id']] = threading.Thread(target=run, args=(j['id'], ctx), daemon=True); THREADS[j['id']].start()
-        if any(j['state'] == 'running' and not rendered(j) for j in act): return            # рендерит по одному ролику; пока прошлый забирает кадры / собирается — ПК и ноутбук уже берут следующий
+        if any(j['state'] == 'running' and not rendered(j) for j in act): return            # рендерит по одному ролику; как только кусков на раздачу не осталось (одна машина досчитывает, кадры докачиваются, сборка) — свободные машины берут следующийт следующий
         for j in sorted(q, key=lambda x: bool(pipeline.long_of(x['film']))):   # эпизоды лонгов — после шортов (лонг — бонус)
             if j['state'] != 'queued': continue
             if not recipe(j['film']):                                   # нет рецепта — просим Аниматора, следующий ролик идёт
