@@ -268,6 +268,24 @@ MODELS = {'writer': ('opus', 'medium'), 'pm': ('opus', 'medium'), 'cover': ('opu
 NEXT = {k: 'editor' for k in TEAMS['animator']}           # конвейер; сценарий → Озвучка и голоса → Аниматор офис передаёт сам (pipeline.py)
 HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa',)}
 
+# ── второй офис: ноутбук (владелец, 2026-11-15: «на ноутбуке отдельно, брат будет делать; рендер и остальное те же») ──
+# Офис один (сайт, бот, Сценарист и ПМ — на Маке). Ролик, который при «Берём в работу» отдали ноутбуку, целиком ведут столы lap_*:
+# их процессы claude, Blender и Chrome работают на ноутбуке (pusher.py там запущен с OFFICE_NODE=lap). Облако раздаёт сообщения по столу.
+NODE = os.environ.get('OFFICE_NODE', 'mac')               # где запущен этот офис: mac | lap
+LAP = {'voice': 'lap_voice', 'animator': 'lap_anim', 'reviewer': 'lap_rev', 'editor': 'lap_edit'}   # роль → стол ноутбука
+DEPTS['lap'] = ('Ноутбук', 'lap_anim')
+LAP_NOTE = ('\n\nТЫ РАБОТАЕШЬ НА НОУТБУКЕ (Windows, второй офис студии). Проект — C:\\Videos (структура та же, что на Маке: stickmen/, _shared/, _docs/), '
+            'офис — C:\\office; вместо python3 пиши py -3.12, вместо ~/projects/office — C:/office, вместо ~/projects/Videos — C:/Videos. '
+            'Команды оболочки — Git Bash. Библиотеку _shared/ и общие скрипты stickmen/_build/*_lib.py НЕ меняй: их правят только на Маке, сюда приходит копия. '
+            'Рендер черновика и финала — общая очередь на Маке, ставит её офис; сам рендер не запускай.')
+for _r, _k in LAP.items():
+    DESKS[_k] = (ROLE[_r][0] + ' · ноутбук', 'lap', VIDEOS, ROLE[_r][1] + LAP_NOTE, ROLE[_r][2])
+    MODELS[_k] = ROLE[_r][3]
+if NODE == 'lap':                                         # на ноутбуке команда — только его столы; Сценариста, ПМ, дизайнеров, обложек и лонгов там нет
+    TEAMS = {r: (k,) for r, k in LAP.items()}; TEAMS['designer'] = ()
+    NEXT = {LAP['animator']: LAP['editor']}
+is_lap = lambda desk: str(desk or '').startswith('lap_')
+
 
 def dept_desks(dept):
     return [k for k, v in DESKS.items() if v[1] == dept]

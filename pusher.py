@@ -12,6 +12,7 @@ if os.path.exists(env):
 import server                                            # те же сборщики, что и у локального сайта
 
 URL = os.environ['OFFICE_URL'].rstrip('/'); TOKEN = os.environ['OFFICE_TOKEN']
+NODE = os.environ.get('OFFICE_NODE', 'mac')               # mac | lap (второй офис на ноутбуке: только свои столы и ролики)
 import ssl
 try:
     import certifi; CTX = ssl.create_default_context(cafile=certifi.where())
@@ -23,7 +24,7 @@ hlock = threading.Lock()
 
 
 def post(path, data, ctype, t=30):
-    rq = urllib.request.Request(URL + path, data=data, method='POST', headers={'Content-Type': ctype, 'X-Office-Token': TOKEN})
+    rq = urllib.request.Request(URL + path, data=data, method='POST', headers={'Content-Type': ctype, 'X-Office-Token': TOKEN, 'X-Office-Node': NODE})
     with urllib.request.urlopen(rq, timeout=t, context=CTX) as r: return r.read()
 
 
@@ -87,7 +88,7 @@ def main():
     import worker
     worker.UPLOAD = upload
     threading.Thread(target=worker.loop, args=(api_get, api_reply), daemon=True).start()   # чат с сайта → Claude Code
-    if os.environ.get('TELEGRAM_TOKEN') and os.environ.get('CANVAS_TOKEN'):                 # Секретарь: Canvas → напоминания в Telegram
+    if NODE == 'mac' and os.environ.get('TELEGRAM_TOKEN') and os.environ.get('CANVAS_TOKEN'):                 # Секретарь: Canvas → напоминания в Telegram
         sys.path.insert(0, os.path.join(HERE, 'integrations')); import secretary
         threading.Thread(target=secretary.loop, daemon=True).start(); threading.Thread(target=secretary.commands, args=(api_reply,), daemon=True).start()
     while True:
@@ -103,7 +104,7 @@ def main():
                 if it.get('img'): upload(it['img'])
             for l_ in st.get('longs', []):                               # обложки лонгов (варианты Художника)
                 for c_ in l_.get('covers', []): upload(c_['img'])
-            if os.environ.get('TELEGRAM_TOKEN') and os.environ.get('TELEGRAM_CHAT_ID'):   # мини-приложение Telegram: облаку — производный ключ проверки подписи (сам токен не уходит) и id владельца
+            if NODE == 'mac' and os.environ.get('TELEGRAM_TOKEN') and os.environ.get('TELEGRAM_CHAT_ID'):   # мини-приложение Telegram: облаку — производный ключ проверки подписи (сам токен не уходит) и id владельца
                 import hmac, hashlib
                 st['_tg'] = {'key': hmac.new(b'WebAppData', os.environ['TELEGRAM_TOKEN'].encode(), hashlib.sha256).hexdigest(), 'uid': os.environ['TELEGRAM_CHAT_ID'], 'uids': [x.strip() for x in os.environ.get('TELEGRAM_EXTRA_IDS', '').split(',') if x.strip()]}
             boot = (post('/api/push', json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json') or b'').decode()

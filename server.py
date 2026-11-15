@@ -26,10 +26,12 @@ FAILS = {}                           # ip → (число неудач, врем
 BLOBS = {}                            # облако: картинки, присланные Маком  путь → (тип, байты); порядок — от старых к новым
 BLOBS_MAX = 80 * 1024 * 1024          # память Railway платная: больше — выкидываем самые старые (было до 400 файлов, с видео — сотни МБ)
 MSGS = []                             # облако: чат с сотрудниками  {id, desk, role: user|bot|tool, text, t, state: queued|taken|done}
-RESTORED = [False]                    # переписку с Мака возвращаем один раз за запуск облака
+RESTORED = [False]; RESTORED_N = set()                    # переписку с Мака возвращаем один раз за запуск облака
 from staff import DESKS as STAFF, DEPTS as STAFF_DEPTS, TEAMS, dept_desks
 CHAT_DESKS = tuple(STAFF)
 PUSHED = {'state': None, 'at': 0}
+PUSHED_N = {}                         # второй офис (ноутбук): узел → {'state', 'at'}; Мак — в PUSHED как раньше
+NODE_OF = lambda desk: 'lap' if str(desk or '').startswith('lap_') else 'mac'   # чей стол → какой машине отдать сообщение
 BOOT = '%x' % int(time.time() * 1000)     # меняется при каждом перезапуске облака → Мак заново присылает открытые вопросы
 DEVN = {'mac': 'Mac', 'pc': 'ПК', 'lap': 'ноутбук'}   # машины рендера
 STALE = 40 * 60                      # чат не отмечался 40 мин → считаем, что отдыхает
@@ -349,7 +351,8 @@ class H(BaseHTTPRequestHandler):
             for m in MSGS:
                 if m['id'] in ack and m['state'] == 'taken': m['state'] = 'working'
             # ответ мог потеряться по дороге (обрыв связи) — без подтверждения через 20 с отдаём сообщение ещё раз; Мак отсеет повтор по id
-            new = [m for m in MSGS if m['role'] == 'user' and (m['state'] == 'queued' or (resend and m['state'] == 'taken' and now - m.get('taken_at', 0) > 20))]
+            node = self.headers.get('X-Office-Node') or 'mac'            # сообщения столам ноутбука забирает только ноутбук, остальное — Мак
+            new = [m for m in MSGS if m['role'] == 'user' and NODE_OF(m['desk']) == node and (m['state'] == 'queued' or (resend and m['state'] == 'taken' and now - m.get('taken_at', 0) > 20))]
             for m in new: m['state'] = 'taken'; m['taken_at'] = now
             return self.send(200, json.dumps(new, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/reply':                                     # Мак присылает ход работы / ответ
@@ -383,6 +386,17 @@ class H(BaseHTTPRequestHandler):
                 MSGS.append(m)
                 del MSGS[:-600]
             return self.send(200, b'ok', 'text/plain')
+        if u.path == '/api/restore' and (self.headers.get('X-Office-Node') or 'mac') != 'mac':   # ноутбук возвращает переписку своих столов
+            nd = self.headers.get('X-Office-Node')
+            if nd not in RESTORED_N:
+                RESTORED_N.add(nd); old = []
+                for i, h in enumerate(json.loads(body)[-250:]):
+                    if isinstance(h, dict) and NODE_OF(h.get('desk')) == nd and h.get('desk') in CHAT_DESKS and h.get('text'):
+                        old.append({'id': 'h%s%d' % (nd, i), 'desk': h['desk'], 'role': 'user' if h.get('role') == 'user' else 'bot', 'text': str(h['text'])[:8000],
+                                    't': float(h.get('t') or 0), 'state': 'done', **({'final': True} if h.get('final') else {}),
+                                    **({'media': str(h['media'])[:300]} if str(h.get('media', '')).startswith('/file?p=') else {})})
+                MSGS[:0] = old; MSGS.sort(key=lambda m: m['t'])
+            return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/restore':                                   # облако перезапустилось — Мак возвращает переписку
             if not RESTORED[0]:
                 RESTORED[0] = True; old = []
@@ -396,6 +410,8 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/api/push':
             st_ = json.loads(body); tg_ = st_.pop('_tg', None)
             if tg_: TG.update(tg_)
+            nd = self.headers.get('X-Office-Node') or 'mac'
+            if nd != 'mac': PUSHED_N[nd] = {'state': st_, 'at': time.time()}; return self.send(200, BOOT.encode(), 'text/plain')
             PUSHED['state'] = st_; PUSHED['at'] = time.time(); return self.send(200, BOOT.encode(), 'text/plain')
         if u.path == '/api/upload':
             p = parse_qs(u.query).get('p', [''])[0]
@@ -418,6 +434,14 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/api/state' and CLOUD:
             st = dict(PUSHED['state'] or {'agents': [], 'films': [], 'render': None})
             st['pushed_at'] = PUSHED['at']
+            st['nodes'] = {'mac': PUSHED['at']}
+            for nd, pn in PUSHED_N.items():                               # второй офис: его ролики, столы и задачи — поверх состояния Мака
+                ns = pn['state'] or {}; st['nodes'][nd] = pn['at']; ids = {f['id'] for f in ns.get('films') or []}
+                st['films'] = [f for f in st.get('films') or [] if f['id'] not in ids] + [dict(f, node=nd) for f in ns.get('films') or []]
+                for k in ('desks', 'jobs', 'acc'):
+                    st[k] = dict(st.get(k) or {}, **{d: v for d, v in (ns.get(k) or {}).items() if NODE_OF(d) == nd})
+                st['takes'] = dict(st.get('takes') or {}, **(ns.get('takes') or {}))
+                st['events'] = sorted((st.get('events') or []) + [dict(e, node=nd) for e in ns.get('events') or []], key=lambda e: e.get('t') or 0)[-40:]
             st['takes'] = dict(st.get('takes') or {}, **{m['film']: m['desk'] for m in MSGS if m['role'] == 'user' and m.get('kind') == 'take' and m.get('film') and m['state'] != 'done'})   # + ещё не дошедшие до Мака
             chat = {}
             for k in CHAT_DESKS:
