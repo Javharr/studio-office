@@ -187,6 +187,9 @@ def check_runner(post):
         if run.get('t_req') == t_req:                                    # гонял и умер без итога — не крутим по кругу, сообщим Аниматору
             json.dump({'t_req': t_req, 't0': run.get('t', 0), 't1': time.time(), 'errors': ['checkrun.py упал — см. checks/checkrun.out']},
                       open(done_p, 'w', encoding='utf-8'), ensure_ascii=False); continue
+        if run.get('pid') and run.get('t_req') != t_req and pid_alive(run['pid']):               # заявка новее, а старый прогон ещё в очереди — снять, чтобы не занимал её дважды
+            try: plat.kill(run['pid'], tree=True)
+            except Exception as e: print(time.strftime('%H:%M:%S'), 'checkrun kill:', e, flush=True)
         anim = renders.anim_of(film)
         pr = subprocess.Popen([sys.executable, os.path.join(HERE, 'checkrun.py'), d], cwd=HERE, **plat.NEWGRP,
                               env=dict(os.environ, OFFICE_DESK=anim, OFFICE_FILM=film), stdout=open(os.path.join(ck, 'checkrun.out'), 'w'), stderr=subprocess.STDOUT)
