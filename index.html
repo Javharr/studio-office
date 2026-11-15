@@ -834,7 +834,7 @@ const rjobHTML = j => !j ? '' : `<div class="rj ${j.state === 'queued' ? '' : 'o
 const devsName = ds => (ds || []).map(d => DEVN[d] || d).join(' + ');
 const fixBtn = (key, label) => FIX.has(key) ? '' : `<button type="button" data-fixo="${key}">${label}</button>`;
 function askHTML(a, f) {
-  const say = `<div class="say">${fold({ id: 'a' + a.id, text: a.text }, md(a.text), 320)}</div>`, key = 'f' + a.id;
+  const say = `<div class="say">${fold({ id: 'a' + a.id, text: a.text }, md(a.text), a.review ? 900 : 320)}</div>`, key = 'f' + a.id;
   if (a.review) { const dr = a.review === 'draft';
     return `<div class="ask rev">${who(a.desk, a.t)}${say}<div class="mw">${media(a.media || (dr ? (f.draft_up ? f.draft : '') : f.sheet))}</div>
       ${devsHTML()}<div class="acts">${dr ? `<button type="button" class="p" data-ans="${a.id}" data-choice="ok" data-rk="final">✓ Ок → финал</button>`
