@@ -1591,9 +1591,33 @@ def lap_code():
         files = [os.path.relpath(f, HERE) for f in glob.glob(os.path.join(HERE, '*.py')) + glob.glob(os.path.join(HERE, 'integrations', '*.py'))]
         subprocess.run('COPYFILE_DISABLE=1 tar -cf - %s | ssh -o BatchMode=yes -o ConnectTimeout=8 %s "tar -xf - -C C:/office"' % (' '.join(files), LAP_SSH),
                        shell=True, cwd=HERE, capture_output=True, timeout=120)
-        subprocess.run('COPYFILE_DISABLE=1 tar -cf - _docs CLAUDE.md "_pm/что_залетает.md" stickmen/final/README.md | ssh -o BatchMode=yes -o ConnectTimeout=8 %s "tar -xf - -C C:/Videos"' % LAP_SSH,
+        subprocess.run('COPYFILE_DISABLE=1 tar -cf - _docs CLAUDE.md "_pm/что_залетает.md" | ssh -o BatchMode=yes -o ConnectTimeout=8 %s "tar -xf - -C C:/Videos"' % LAP_SSH,
                        shell=True, cwd=V, capture_output=True, timeout=120)   # что читает Сценарист ноутбука: правила студии, сводка ПМ, список выпущенного
     except Exception as e: print(time.strftime('%H:%M:%S'), 'код на ноутбук:', e, flush=True)
+
+
+SYNC_HOUR = 22; SYNC_STATE = os.path.join(HERE, 'sync_state.json'); SYNCING = [0]
+
+
+def night_sync(post):
+    """вечерний обмен Мак ↔ ноутбук (sync_lap.py), раз в сутки после SYNC_HOUR; ноутбук не в сети — снова через 15 мин, до конца суток."""
+    st = _load(SYNC_STATE, {}); day = time.strftime('%Y-%m-%d')
+    if time.localtime().tm_hour < SYNC_HOUR or st.get('day') == day or SYNCING[0] or time.time() - st.get('tried', 0) < 900: return
+    SYNCING[0] = 1
+    def go():
+        try:
+            import sync_lap; rep = sync_lap.run()
+            json.dump({'day': day, 't': time.time(), 'rep': rep}, open(SYNC_STATE, 'w', encoding='utf-8'), ensure_ascii=False)
+            try: os.remove(os.path.join(HERE, 'lessons_state.json'))       # правки с ноутбука — сразу в уроки Аниматоров
+            except OSError: pass
+            text = '🔄 Вечерний обмен Мак ↔ ноутбук: ' + ('\n• ' + '\n• '.join(rep) if rep else 'всё одинаковое, обновлять нечего.')
+            post({'desk': 'studio', 'role': 'bot', 'text': text}); event('Вечерний обмен Мак ↔ ноутбук — готово', 'done', desk='studio')
+        except ConnectionError:
+            json.dump(dict(st, tried=time.time()), open(SYNC_STATE, 'w', encoding='utf-8'))
+        except Exception as e:
+            json.dump(dict(st, tried=time.time()), open(SYNC_STATE, 'w', encoding='utf-8')); print(time.strftime('%H:%M:%S'), 'обмен с ноутбуком:', e, flush=True)
+        finally: SYNCING[0] = 0
+    threading.Thread(target=go, daemon=True).start()
 
 
 def code_mtime():
@@ -1637,6 +1661,9 @@ def loop(get, post):
                 try:
                     if not LAPNODE: pm_tick(post)
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'pm:', e, flush=True)
+                try:
+                    if not LAPNODE: night_sync(post)
+                except Exception as e: print(time.strftime('%H:%M:%S'), 'sync:', e, flush=True)
                 try: api_refresh()
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'api:', e, flush=True)
                 try: check_runner(post)
