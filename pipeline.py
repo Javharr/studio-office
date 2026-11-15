@@ -110,6 +110,11 @@ def state(d):
         if st.get('fix_sheet') == mt:                                   # ушли на исправление (Ревьюер или ты) — ждём новый лист
             out.update(stage='кадры на исправлении', stage_i=3, owner=anim, review='preview',
                        next='Исправить кадры по твоим замечаниям' if st.get('fix_by') == 'owner' else 'Исправить ошибки Ревьюера (review.md)')
+            rq = os.path.join(d, 'checks', 'request.json')             # уже исправил и отдал офису проверки с новыми кадрами — кнопки «Исправить» нет, ждём итога
+            if os.path.exists(rq) and os.path.getmtime(rq) > mt:
+                try: dn = json.load(open(os.path.join(d, 'checks', 'done.json'), encoding='utf-8'))
+                except (OSError, ValueError): dn = {}
+                if dn.get('t_req') != os.path.getmtime(rq): out.update(stage='проверка', owner='', next='', checking=os.path.getmtime(rq))
         elif mt in (st.get('reviewed'), st.get('shown_preview')):
             out.update(stage='кадры ждут OK', stage_i=3, owner='you', next='Посмотреть кадры-превью', needs_ok=True, review='preview')
         else:
