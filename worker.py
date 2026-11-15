@@ -15,6 +15,7 @@ import renders
 import longs
 import plat
 from staff import NODE, is_lap as staff_is_lap
+STUDIO_DEPTS = ('studio', 'long', 'lap')                               # комнаты, где делают ролики (ноутбук — та же студия, другая машина)
 LAPNODE = NODE == 'lap'                                                # второй офис (ноутбук): только конвейер ролика — без Сценариста, ПМ, дизайнеров, обложек, лонгов и очереди рендера
 
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
@@ -913,7 +914,7 @@ def stage_ready(desk, film):
 def system_prompt(desk):
     nm, dept, cwd, rules, _ = DESKS[desk]
     targets = HANDOFF_TO.get(desk) or ((NEXT[desk],) if desk in NEXT else ())
-    studio = dept in ('studio', 'long')                                  # «Лонг» — комната той же студии
+    studio = dept in STUDIO_DEPTS                                  # «Лонг» — комната той же студии
     p = f"""Ты — сотрудник «{nm}» в личном офисе владельца. Он пишет тебе с сайта офиса или из Telegram (часто с телефона).
 Отвечай по-русски, коротко и по делу: что сделал, что дальше, что нужно от владельца. Работай в своей папке ({cwd}).
 Владелец не видит твой экран и файлы — называй, где лежит результат.
@@ -1129,7 +1130,7 @@ def follow(e, alive, post, until_answer):
 def after_turn(desk, handoffs, renderq, post):
     """после хода сотрудника: офис двигает ролики, спрашивает «где рендерить» (только после «Ок»), передаёт работу дальше."""
     nm = name(desk)
-    if DESKS[desk][1] in ('studio', 'long'):
+    if DESKS[desk][1] in STUDIO_DEPTS:
         try: advance(post)
         except Exception as ex: print('advance:', ex, flush=True)
     for f, kind, what in renderq[-1:]:                                 # где рендерить — решает владелец, но только после «Ок»
@@ -1227,21 +1228,21 @@ def run_job(msg, post):
     os.makedirs(cwd, exist_ok=True); os.makedirs(LOGS, exist_ok=True)
     sid, fresh = msg.get('sid'), ''                                     # продолжение после лимита — та самая сессия
     if not sid:
-        sid = _load(SESS, {}).get(desk); meta = _load(SMETA, {}).get(desk) or {}; cur = msg.get('film') or (desk_film(desk) if dept in ('studio', 'long') else '')
+        sid = _load(SESS, {}).get(desk); meta = _load(SMETA, {}).get(desk) or {}; cur = msg.get('film') or (desk_film(desk) if dept in STUDIO_DEPTS else '')
         if sid and meta.get('acc', 'main') != acc_of(desk): fresh = 'другой аккаунт Claude'   # сессию другого аккаунта не продолжить
         elif sid and meta.get('sid') != sid: fresh = 'сессия без учёта длины'                # старая бесконечная сессия (до 2026-10-28)
-        elif sid and dept in ('studio', 'long') and cur and meta.get('film') and meta['film'] != cur: fresh = 'другой ролик'
+        elif sid and dept in STUDIO_DEPTS and cur and meta.get('film') and meta['film'] != cur: fresh = 'другой ролик'
         elif sid and meta.get('ctx', 0) > CTX_MAX: fresh = 'длинная история (%dk)' % (meta['ctx'] // 1000)
         if fresh: sid = None; print(time.strftime('%H:%M:%S'), desk, 'новая сессия:', fresh, flush=True)
     waiting = [x for x in bg().values() if x['desk'] == desk and x.get('answered') and pid_alive(x['pid'])]
     note = ('\nТвоя прошлая задача («%s») ещё ждёт фоновую работу и продолжит сама, когда та закончится. Не делай её работу второй раз — '
             'ответь на это сообщение (ход фоновой работы смотри в её логе).' % waiting[-1].get('text', '')[:70]) if waiting else ''
-    if fresh: note += brief(desk, msg.get('film') or (desk_film(desk) if dept in ('studio', 'long') else ''))
+    if fresh: note += brief(desk, msg.get('film') or (desk_film(desk) if dept in STUDIO_DEPTS else ''))
     exe = shutil.which('claude') or os.path.expanduser('~/.local/bin/claude')
     cmd = [exe, '-p', msg['text'], '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto',
            '--append-system-prompt', system_prompt(desk) + note, '--disallowedTools', *(DENY + ([] if chrome else ['mcp__claude-in-chrome__*']))]
     cmd += ['--chrome'] if chrome else ['--no-chrome']
-    if cwd != V and dept in ('studio', 'long'): cmd += ['--add-dir', V]
+    if cwd != V and dept in STUDIO_DEPTS: cmd += ['--add-dir', V]
     if desk in MODELS: cmd += ['--model', MODELS[desk][0], '--effort', MODELS[desk][1]]
     if sid: cmd += ['--resume', sid] + (['--fork-session'] if waiting and not fresh else [])   # та сессия ещё занята фоновой задачей — продолжаем её копию
     film = msg.get('film', '')
@@ -1250,13 +1251,13 @@ def run_job(msg, post):
     if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец нажал «Ок» под кадрами-превью
     if film and msg.get('kind') == 'draft_ok': set_film(film, draft_ok=True)    # … под черновым видео
     fx = re.match(r'\s*Поправь (кадры|черновик)', msg['text'])                 # «Поправить» под кадрами / черновиком
-    if fx and dept in ('studio', 'long'): owner_fix(film or desk_film(desk), fx.group(1))
-    env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept in ('studio', 'long') else '',
+    if fx and dept in STUDIO_DEPTS: owner_fix(film or desk_film(desk), fx.group(1))
+    env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept in STUDIO_DEPTS else '',
                CLAUDE_CODE_AUTO_COMPACT_WINDOW='300000')
     if acc_of(desk) == 'acc2': env['CLAUDE_CONFIG_DIR'] = ACC2                # второй аккаунт Claude — его лимит (staff.ACC2_DESKS)                 # история длиннее ~300k — Claude сам сжимает (каждое пробуждение перечитывает её целиком)   # vrender: рендер только после «Ок»
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
     e = {'desk': desk, 'acc': acc_of(desk), 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
-         'film': film or (desk_film(desk) if dept in ('studio', 'long') else ''), 'full': msg.get('task') or msg['text'][:4000], 'tries': msg.get('tries', 0)}
+         'film': film or (desk_film(desk) if dept in STUDIO_DEPTS else ''), 'full': msg.get('task') or msg['text'][:4000], 'tries': msg.get('tries', 0)}
     final, handoffs, renderq, pr = None, [], [], None
     try:
         with open(e['log'], 'wb') as out:                               # в файл, а не в трубу: переживёт перезапуск офиса
@@ -1561,6 +1562,15 @@ def pm_remind(post, s, save, plan, day):
         return                                                          # по одному напоминанию за проход
 
 
+def lap_code():
+    """код офиса → на ноутбук (C:/office); не в сети — не страшно, уйдёт при следующем изменении."""
+    try:
+        files = [os.path.relpath(f, HERE) for f in glob.glob(os.path.join(HERE, '*.py')) + glob.glob(os.path.join(HERE, 'integrations', '*.py'))]
+        subprocess.run('COPYFILE_DISABLE=1 tar -cf - %s | ssh -o BatchMode=yes -o ConnectTimeout=8 %s "tar -xf - -C C:/office"' % (' '.join(files), LAP_SSH),
+                       shell=True, cwd=HERE, capture_output=True, timeout=120)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'код на ноутбук:', e, flush=True)
+
+
 def code_mtime():
     return max(os.path.getmtime(f) for f in glob.glob(os.path.join(HERE, '*.py')) + glob.glob(os.path.join(HERE, 'integrations', '*.py')))
 
@@ -1591,6 +1601,7 @@ def loop(get, post):
     recover(post)
     while True:
         try:
+            if code_mtime() != code and not renders.STEP and not LAPNODE: lap_code()   # новый код — и второму офису (он перезапустится сам)
             if code_mtime() != code and not renders.STEP:               # новый код: сразу перезапуск (задачи подхватит recover), не посреди «забрать кадры / собрать»
                 print(time.strftime('%H:%M:%S'), 'код обновился — перезапуск', flush=True)
                 plat.restart()
