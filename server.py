@@ -569,7 +569,9 @@ def live_jobs(fl):
     Сайт берёт это отсюда, а не только из переписки — переписка после перезапуска сайта приходит вся «сделанной»."""
     out = {}
     for e in _j('bg.json', {}).values():
-        try: os.kill(int(e.get('pid', 0)), 0)
+        try:
+            import plat
+            if not plat.exists(int(e.get('pid', 0))): continue
         except Exception: continue
         film = e.get('film') or next((f['id'] for f in sorted(fl, key=lambda f: -(f.get('since') or 0)) if f.get('desk') == e['desk'] and f['stage_i'] < 5), '')
         step = ''

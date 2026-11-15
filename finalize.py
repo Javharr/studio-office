@@ -4,7 +4,7 @@ Whisper не узнал реплику / нет блока «Название / 
 import glob, json, os, re, subprocess, sys, time
 from difflib import SequenceMatcher
 
-V = os.path.expanduser('~/projects/Videos'); B = os.path.join(V, 'stickmen', '_build'); FIN = os.path.join(V, 'stickmen', 'final')
+V = os.path.expanduser(os.environ.get('OFFICE_VIDEOS', '~/projects/Videos')); B = os.path.join(V, 'stickmen', '_build'); FIN = os.path.join(V, 'stickmen', 'final')
 d = os.path.abspath(sys.argv[1]); film = os.path.basename(d)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import pipeline
 mp4 = pipeline.final_mp4(d); fin = os.path.dirname(mp4); title = pipeline.title_of(d)

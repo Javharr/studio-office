@@ -87,7 +87,7 @@ BOOT = ['']
 
 
 def main():
-    threading.Thread(target=server.poll_render, daemon=True).start()
+    if NODE == 'mac': threading.Thread(target=server.poll_render, daemon=True).start()   # ферма рендера — только на Маке
     global worker
     import worker
     worker.UPLOAD = upload; worker.ENQUEUE = api_enqueue

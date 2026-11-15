@@ -5,10 +5,11 @@
 usage: python3 checkrun.py <папка ролика>   (запускает worker.check_runner; итог — checks/done.json, логи — checks/allcheck.log, checks/stills.log)"""
 import json, os, re, subprocess, sys, time
 
-V = os.path.expanduser('~/projects/Videos'); B = os.path.join(V, 'stickmen', '_build'); VS = os.path.join(V, '_shared', '_tools', 'vstill.py')
+V = os.path.expanduser(os.environ.get('OFFICE_VIDEOS', '~/projects/Videos')); B = os.path.join(V, 'stickmen', '_build'); VS = os.path.join(V, '_shared', '_tools', 'vstill.py')
 d = os.path.abspath(sys.argv[1]); ck = os.path.join(d, 'checks'); film = os.path.basename(d)
 rq_path = os.path.join(ck, 'request.json'); t_req = os.path.getmtime(rq_path); rq = json.load(open(rq_path, encoding='utf-8'))
-rel = lambda p: os.path.relpath(p, B)
+rel = lambda p: os.path.relpath(p, B).replace(os.sep, '/')
+WINB = r'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 scene = os.path.basename(str(rq.get('scene', '')))
 extra = str(rq.get('args') or '').split()
 done = {'t_req': t_req, 't0': time.time(), 'scene': scene, 'summary': [], 'clip': None, 'stills': 0, 'errors': []}
@@ -16,7 +17,9 @@ done = {'t_req': t_req, 't0': time.time(), 'scene': scene, 'summary': [], 'clip'
 
 def run(cmd, log):
     with open(log, 'w', encoding='utf-8') as f:
-        r = subprocess.run([sys.executable, '-u', VS] + cmd, cwd=B, stdout=f, stderr=subprocess.STDOUT, timeout=3 * 3600)
+        # ноутбук (второй офис): Blender прямо здесь; Мак — через vstill (раздаёт свободным машинам)
+        full = [WINB, '-b', '-P', cmd[0], '--'] + cmd[1:] if os.name == 'nt' else [sys.executable, '-u', VS] + cmd
+        r = subprocess.run(full, cwd=B, stdout=f, stderr=subprocess.STDOUT, timeout=3 * 3600)
     return r.returncode, open(log, encoding='utf-8', errors='replace').read()
 
 

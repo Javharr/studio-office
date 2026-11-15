@@ -13,6 +13,9 @@ from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC
 import pipeline
 import renders
 import longs
+import plat
+from staff import NODE
+LAPNODE = NODE == 'lap'                                                # второй офис (ноутбук): только конвейер ролика — без Сценариста, ПМ, дизайнеров, обложек, лонгов и очереди рендера
 
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
 STATS = os.path.join(HERE, 'stats.json'); EVENTS = os.path.join(HERE, 'events.json'); ASKS = os.path.join(HERE, 'asks.json')
@@ -20,7 +23,7 @@ PAUSED = os.path.join(HERE, 'paused.json')   # задачи, прерванны�
 JOBS = os.path.join(HERE, 'jobs.json')   # задачи в работе — если офис упал посреди задачи, после запуска скажем об этом в чате
 LOGS = os.path.join(HERE, 'logs'); BG = os.path.join(HERE, 'bg.json')   # вывод claude по задачам; процессы, за которыми следим
 BG_MAX = 8 * 3600                                                     # ответил, но ждёт фоновую задачу (рендер, сторож) — не дольше 8 ч
-WHO = 'Сайт · Mac'
+WHO = 'Сайт · ноутбук' if NODE == 'lap' else 'Сайт · Mac'
 HANDOFF = re.compile(r'^\s*ПЕРЕДАТЬ:\s*(\w+)\s*\|\s*([\w-]+)\s*\|\s*(.+)$', re.M)
 RENDERQ = re.compile(r'^\s*СПРОСИТЬ_РЕНДЕР:\s*([\w-]+)\s*\|\s*([^|\n]+?)\s*\|\s*(.+)$', re.M)
 MACHINES = ['Mac + ПК + ноутбук', 'ПК + ноутбук', 'Mac + ПК', 'Только Mac', 'Только ПК', 'Только ноутбук']
@@ -184,7 +187,7 @@ def check_runner(post):
             json.dump({'t_req': t_req, 't0': run.get('t', 0), 't1': time.time(), 'errors': ['checkrun.py упал — см. checks/checkrun.out']},
                       open(done_p, 'w', encoding='utf-8'), ensure_ascii=False); continue
         anim = renders.anim_of(film)
-        pr = subprocess.Popen([sys.executable, os.path.join(HERE, 'checkrun.py'), d], cwd=HERE, start_new_session=True,
+        pr = subprocess.Popen([sys.executable, os.path.join(HERE, 'checkrun.py'), d], cwd=HERE, **plat.NEWGRP,
                               env=dict(os.environ, OFFICE_DESK=anim, OFFICE_FILM=film), stdout=open(os.path.join(ck, 'checkrun.out'), 'w'), stderr=subprocess.STDOUT)
         PROCS[pr.pid] = pr; json.dump({'t_req': t_req, 'pid': pr.pid, 't': time.time()}, open(run_p, 'w'))
         event(f'Офис: гоняю проверки и превью «{pipeline.title_of(d)}» за {name(anim)}', 'start', desk='studio')
@@ -291,6 +294,7 @@ def _advance(post):
                     post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🎬 Финал «{title}» собран — проверка Whisper, коллаж и описание (автоматически).'})
                     threading.Thread(target=finalize_film, args=(d, f, title, who, mp4, post), daemon=True).start()
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
+    if LAPNODE: return                                                  # дальше — только Мак: дизайнеры, автопилот ПМ, лонги, обложки
     designer(post)
     try: autopilot(post)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'autopilot:', e, flush=True)
@@ -963,6 +967,7 @@ def bg(entry=None, drop=None):
 def pid_alive(pid):
     p = PROCS.get(pid)
     if p: return p.poll() is None
+    if plat.WIN: return plat.exists(pid)
     try: return os.waitpid(pid, os.WNOHANG)[0] != pid               # офис перезапустился сам (тот же PID) — процесс всё ещё наш
     except ChildProcessError:
         try: os.kill(pid, 0); return True
@@ -971,8 +976,7 @@ def pid_alive(pid):
 
 def is_claude(pid):
     """после перезапуска офиса: этот PID — всё ещё наш claude (а не чужой процесс с тем же номером)?"""
-    try: return 'claude' in subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout
-    except Exception: return False
+    return 'claude' in plat.cmd_of(pid)
 
 
 def alive_fn(e, limit):
@@ -984,8 +988,7 @@ def alive_fn(e, limit):
         except OSError: quiet = 1e9
         # дольше limit — останавливаем, только если лог молчит 30 мин (завис); идёт работа (круги проверки, рендеры) — до 4 ч
         if a and time.time() - e['t0'] > limit and (quiet > 30 * 60 or time.time() - e['t0'] > 4 * 3600):
-            try: os.kill(e['pid'], 9)
-            except OSError: pass
+            plat.kill(e['pid'], 9)
         return a
     return f
 
@@ -1257,7 +1260,7 @@ def run_job(msg, post):
     final, handoffs, renderq, pr = None, [], [], None
     try:
         with open(e['log'], 'wb') as out:                               # в файл, а не в трубу: переживёт перезапуск офиса
-            pr = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+            pr = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env, **plat.NEWGRP)
         PROCS[pr.pid] = pr; e['pid'] = pr.pid; bg(e)
         final, handoffs, renderq = follow(e, alive_fn(e, TIMEOUT_LONG.get(desk, TIMEOUT)), post, True)
     except Exception as ex:
@@ -1337,8 +1340,7 @@ def assign_film(f, new, post):
     SKIP.add((old, f)); SKIP.discard((new, f))
     for x in list(bg().values()):                                        # прежний Аниматор работает над этим роликом — остановить
         if x.get('desk') == old and (x.get('film') == f or title in (x.get('text') or '') or f in (x.get('text') or '')) and pid_alive(x['pid']):
-            try: subprocess.run(['pkill', '-TERM', '-P', str(x['pid'])]); os.kill(x['pid'], 15)
-            except OSError: pass
+            plat.kill(x['pid'], 15, tree=True)
     pipeline.save_status(d, desk=new, asked=new, since=time.time())
     dispatch({'id': 'as%d' % (time.time() * 1000), 'desk': new, 'film': f, 'kind': 'take',
               'text': f'Владелец передал тебе «{title}» (stickmen/drafts/{f}) от {name(old)}. Продолжи сцену и кадры-превью с того места, где он остановился: '
@@ -1579,19 +1581,20 @@ def loop(get, post):
         try:
             if code_mtime() != code and not renders.STEP:               # новый код: сразу перезапуск (задачи подхватит recover), не посреди «забрать кадры / собрать»
                 print(time.strftime('%H:%M:%S'), 'код обновился — перезапуск', flush=True)
-                os.execv(sys.executable, [sys.executable] + sys.argv)
+                plat.restart()
             for m in get('/api/inbox') or []:
                 dispatch(m, post)
             if time.time() - last > 30:                                     # файлы могли появиться и без офиса (обычный чат)
                 last = time.time(); advance(post)
-                try: pm_tick(post)
+                try:
+                    if not LAPNODE: pm_tick(post)
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'pm:', e, flush=True)
                 try: api_refresh()
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'api:', e, flush=True)
                 try: check_runner(post)
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'checks:', e, flush=True)
             if time.time() - plast > 60: plast = time.time(); unpause(post); unhold(post)   # лимит Claude сбросился — продолжить прерванное
-            if time.time() - rlast > 15:                                    # очередь рендера: следить / запускать следующий
+            if not LAPNODE and time.time() - rlast > 15:                    # очередь рендера (одна на всех, на Маке): следить / запускать следующий
                 rlast = time.time()
                 renders.tick({'post': post, 'dispatch': lambda m: dispatch(m, post), 'notify': notify, 'event': event, 'name': name})
         except Exception as e:

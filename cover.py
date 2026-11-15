@@ -6,7 +6,7 @@ import json, os, re, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
-V = os.path.expanduser('~/projects/Videos'); FONT = os.path.join(V, '_shared', 'fonts', 'RussoOne-Regular.ttf')
+V = os.path.expanduser(os.environ.get('OFFICE_VIDEOS', '~/projects/Videos')); FONT = os.path.join(V, '_shared', 'fonts', 'RussoOne-Regular.ttf')
 W, H = 1080, 1920; FPS = 30
 
 
