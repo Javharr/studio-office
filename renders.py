@@ -45,8 +45,56 @@ def get(jid):
     return next((j for j in load() if j['id'] == jid), None)
 
 
+LAPD = os.path.join(DRAFTS, '_lap'); LAP_SSH = os.environ.get('OFFICE_LAP_SSH', 'laprender'); LAP_V = 'C:/Videos'   # ролики второго офиса (ноутбук): здесь только копия папки для рендера
+
+
+def is_lap(film):
+    return not os.path.isdir(os.path.join(DRAFTS, film)) and os.path.isdir(os.path.join(LAPD, film))
+
+
+def fdir(film):
+    """папка ролика: свой — drafts/<ролик>, ролик ноутбука — drafts/_lap/<ролик> (Мак его не ведёт, только рендерит)."""
+    return os.path.join(LAPD, film) if is_lap(film) else os.path.join(DRAFTS, film)
+
+
+def _ssh(cmd, timeout=120):
+    r = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', LAP_SSH, cmd], capture_output=True, timeout=timeout)
+    if r.returncode: raise RuntimeError('ноутбук не отвечает (выключен или спит?): ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
+    return r.stdout.decode('utf-8', 'replace')
+
+
+def lap_pull(film):
+    """перед рендером ролика ноутбука: свежая папка ролика (render.json, голоса) и файлы его сцены из stickmen/_build ноутбука → на Мак.
+    Из _build берём только файлы этой сцены (<сцена>.py, <сцена>_*.*) и те, которых на Маке нет; общие библиотеки Мака не перезаписываем."""
+    os.makedirs(LAPD, exist_ok=True)
+    r = subprocess.run('ssh -o BatchMode=yes -o ConnectTimeout=15 %s "tar -cf - -C %s/stickmen/drafts %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, film, LAPD),
+                       shell=True, capture_output=True, timeout=900)
+    if r.returncode: raise RuntimeError('не забрал папку ролика с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
+    rc = recipe(film)
+    if not rc: return
+    stem = os.path.splitext(os.path.basename(rc['scene']))[0]
+    names = [n.strip() for n in _ssh('cmd /c dir /b /a-d C:\\Videos\\stickmen\\_build').splitlines() if n.strip()]
+    ok = re.compile(r'^[\w.-]+\.(py|wav|json|png|jpg|txt|npy|mp3|m4a|blend)$')
+    want = [n for n in names if ok.match(n) and (n == stem + '.py' or n.startswith(stem + '_') or not os.path.exists(os.path.join(B, n)))]
+    for i in range(0, len(want), 60):
+        r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(want[i:i + 60]), B),
+                           shell=True, capture_output=True, timeout=1800)
+        if r.returncode: raise RuntimeError('не забрал файлы сцены с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
+
+
+def lap_push(film, kind, res):
+    """готовое видео ролика ноутбука → обратно на ноутбук (черновик — в папку ролика, финал — папкой в stickmen/final); на Маке финал тоже остаётся."""
+    if kind == 'draft':
+        r = subprocess.run(['scp', '-q', '-o', 'BatchMode=yes', res, '%s:%s/stickmen/drafts/%s/draft.mp4' % (LAP_SSH, LAP_V, film)], capture_output=True, timeout=1800)
+    else:
+        fin = os.path.dirname(res); _ssh('cmd /c if not exist C:\\Videos\\stickmen\\final mkdir C:\\Videos\\stickmen\\final')
+        r = subprocess.run('COPYFILE_DISABLE=1 tar -cf - -C "%s" "%s" | ssh -o BatchMode=yes %s "tar -xf - -C %s/stickmen/final"' % (os.path.dirname(fin), os.path.basename(fin), LAP_SSH, LAP_V),
+                           shell=True, capture_output=True, timeout=1800)
+    if r.returncode: raise RuntimeError('видео готово (%s), но на ноутбук не ушло: %s' % (os.path.relpath(res, V), (r.stderr or b'').decode('utf-8', 'replace')[-200:]))
+
+
 def recipe(film):
-    try: return json.load(open(os.path.join(DRAFTS, film, 'render.json'), encoding='utf-8'))
+    try: return json.load(open(os.path.join(fdir(film), 'render.json'), encoding='utf-8'))
     except Exception: return None
 
 
@@ -240,12 +288,13 @@ def start_vqueue(j, rc, only=None):
 
 
 def anim_of(film):
+    if is_lap(film): return 'lap_anim'                                  # ролик ноутбука — его Аниматор (сообщение уйдёт туда через облако)
     st = pipeline.status(os.path.join(DRAFTS, film)); return st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
 
 
 def run(jid, ctx):
     """одно задание целиком: рендер → забрать кадры → проверить → собрать. Продолжает с того шага, на котором остановилось."""
-    j = get(jid); film = j['film']; rc = recipe(film); title = pipeline.title_of(os.path.join(DRAFTS, film)); kind = KIND[j['kind']]
+    j = get(jid); film = j['film']; rc = recipe(film); title = pipeline.title_of(fdir(film)); kind = KIND[j['kind']]; lapf = is_lap(film)
     anim = anim_of(film); out = out_dir(rc, j['kind'])
     try:
         while True:
@@ -289,12 +338,14 @@ def run(jid, ctx):
             if j['state'] == 'assembling':
                 STEP.add(jid); cmd = rc.get('assemble_' + j['kind']); t0 = time.time(); err = ''
                 if cmd:
+                    if lapf: cmd = cmd.replace('../drafts/%s/' % film, '../drafts/_lap/%s/' % film).replace('py -3.12 ', 'python3 ')   # ролик ноутбука: его папка на Маке — в drafts/_lap
                     r = subprocess.run(cmd.replace('{frames}', out), shell=True, cwd=B, capture_output=True, text=True, timeout=3600)
                     err = '' if r.returncode == 0 else (r.stderr or r.stdout)[-600:]
                 STEP.discard(jid)
-                d = os.path.join(DRAFTS, film)
+                d = fdir(film)
                 res = os.path.join(d, 'draft.mp4') if j['kind'] == 'draft' else pipeline.final_mp4(d)
                 if cmd and not err and res and os.path.exists(res) and os.path.getmtime(res) >= t0 - 5:
+                    if lapf: lap_push(film, j['kind'], res)                 # видео — обратно на ноутбук: там его увидит офис ноутбука и покажет дальше
                     update(jid, state='done', t_end=time.time(), result=os.path.relpath(res, V))
                     ctx['event'](f'Рендер: {kind} «{title}» готов и собран', 'done', desk='editor')
                     return
@@ -354,7 +405,7 @@ def view():
         if j['state'] not in ACTIVE + ('queued',) and time.time() - j.get('t_end', 0) > 86400: continue
         rc = recipe(j['film']) or {}
         if j['state'] in ACTIVE + ('queued',): n += 1
-        out.append({'id': j['id'], 'film': j['film'], 'title': pipeline.title_of(os.path.join(DRAFTS, j['film'])), 'kind': j['kind'], 'devs': j['devs'],
+        out.append({'id': j['id'], 'film': j['film'], 'title': pipeline.title_of(fdir(j['film'])), 'node': 'lap' if is_lap(j['film']) else 'mac', 'kind': j['kind'], 'devs': j['devs'],
                     'state': j['state'], 'pos': n if j['state'] in ACTIVE + ('queued',) else 0, 'done': j.get('done', 0), 'end': rc.get('end', 0),
                     'recipe': bool(rc), 't_add': j.get('t_add'), 't_start': j.get('t_start'), 't_end': j.get('t_end'), 'note': j.get('note', ''), 'tries': j.get('tries', 0)})
     return out
@@ -364,7 +415,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if len(a) >= 3 and a[0] == 'add' and a[2] in KIND:
         f = os.path.basename(a[1].rstrip('/'))
-        if not os.path.isdir(os.path.join(DRAFTS, f)): sys.exit('нет такого ролика: ' + f)
+        if not os.path.isdir(fdir(f)): sys.exit('нет такого ролика: ' + f)
         j, n = add(f, a[2], parse_devs(a[3]) if len(a) > 3 else None)
         print(f'в очереди рендера: {KIND[a[2]]} «{f}» — №{n}, {devs_text(j["devs"])}' + ('' if recipe(f) else '. Нет render.json — запиши, иначе очередь его пропустит.'))
     elif a[:1] == ['list']:

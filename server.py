@@ -302,7 +302,9 @@ class H(BaseHTTPRequestHandler):
                 film = re.sub(r'[^\w-]', '', str(d['pub']))[:80]; rq = {'pub': film, 'on': bool(d.get('on', True))}
                 text = ('YouTube: выпущен — ' if rq['on'] else 'YouTube: вернуть из архива — ') + str(d.get('title') or film)[:80]
             if not rq: return self.send(400, b'bad request', 'text/plain')
-            m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': 'studio', 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued', 'rq': rq}
+            fid = rq.get('later') or rq.get('drop') or rq.get('pub') or (rq.get('add') or {}).get('film') or (rq.get('assign') or {}).get('film')
+            lapf = bool(fid) and any(f.get('id') == fid for pn in PUSHED_N.values() for f in (pn['state'] or {}).get('films') or [])   # ролик ноутбука — команду выполняет его офис
+            m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': 'lap_edit' if lapf else 'studio', 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued', 'rq': rq}
             MSGS.append(m); del MSGS[:-600]
             return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         if u.path == '/api/answer' and CLOUD:                             # «Да, начинай» / «Позже» на вопрос сотрудника
@@ -415,6 +417,7 @@ class H(BaseHTTPRequestHandler):
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': desk, 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued'}
             if d.get('film'): m['film'] = re.sub(r'[^\w-]', '', str(d['film']))[:80]
             if d.get('kind') in ('take', 'ok', 'draft_ok', 'fix'): m['kind'] = d['kind']
+            if isinstance(d.get('rq'), dict): m['rq'] = d['rq']             # рендер ролика ноутбука → в общую очередь на Маке
             MSGS.append(m); del MSGS[:-600]; return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/push':
             st_ = json.loads(body); tg_ = st_.pop('_tg', None)
@@ -646,6 +649,7 @@ def stalled(fl, jobs):
     jt = ' '.join(str(j.get('text') or (j.get('m') or {}).get('text') or '') for j in jobs.values())      # задание уже у стола (в работе или в очереди стола) — ролик не стоит
     fmt = lambda t: time.strftime('%d.%m в %H:%M', time.localtime(t))
     for f in fl:
+        if os.environ.get('OFFICE_NODE') == 'lap' and f.get('stage') == 'рендер и сборка': continue   # ноутбук: очередь рендера — на Маке, отсюда её не видно
         if f.get('stage_i') != 4 or f.get('later') or f['id'] in busy or f.get('rjob') or f.get('checking') or f.get('queued') or f.get('needs_ok') or f.get('owner') == 'you': continue
         d = os.path.join(V, 'stickmen', 'drafts', f['id']); oj = os.path.join(d, 'office.json')
         if ('drafts/%s/' % f['id']) in jt: continue

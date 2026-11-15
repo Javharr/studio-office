@@ -14,7 +14,7 @@ import pipeline
 import renders
 import longs
 import plat
-from staff import NODE
+from staff import NODE, is_lap as staff_is_lap
 LAPNODE = NODE == 'lap'                                                # второй офис (ноутбук): только конвейер ролика — без Сценариста, ПМ, дизайнеров, обложек, лонгов и очереди рендера
 
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
@@ -1350,7 +1350,7 @@ def assign_film(f, new, post):
     return f'«{title}»: {name(old)} остановлен, продолжает {name(new)}.'
 
 
-RENDER_DESK = 'editor'                                               # от чьего имени сообщения очереди рендера
+RENDER_DESK = 'lap_edit' if NODE == 'lap' else 'editor'                                               # от чьего имени сообщения очереди рендера
 
 
 def render_cmd(m, post):
@@ -1429,7 +1429,17 @@ def render_cmd(m, post):
             text = f'🗑 Убрал из очереди рендера: {renders.KIND[j["kind"]]} «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}».' if j else 'Этого задания в очереди уже нет.'
         else:
             a = rq['add']; f = os.path.basename(str(a.get('film', ''))); kind = 'final' if a.get('kind') == 'final' else 'draft'; d = os.path.join(DRAFTS, f)
+            if not LAPNODE and renders.is_lap(f): renders.lap_pull(f); d = renders.fdir(f)   # ролик ноутбука: забрать свежую сцену и рецепт, рендер — в общей очереди
             if not os.path.isdir(d): raise ValueError('нет ролика ' + f)
+            if LAPNODE:                                                    # ноутбук: одобрение отмечаем здесь, сам рендер — в общую очередь на Маке
+                if rq.get('approve') == 'preview': set_film(f, approved=True, **({'draft_ok': True, 'skip_draft': True} if kind == 'final' else {}))
+                if rq.get('approve') == 'draft': set_film(f, draft_ok=True)
+                answered(desk, f)
+                if not os.path.exists(os.path.join(d, 'render.json')): raise ValueError(f'у «{pipeline.title_of(d)}» ещё нет render.json — Аниматор ноутбука должен записать рецепт')
+                ENQUEUE({'desk': 'studio', 'text': f'Рендер с ноутбука: {renders.KIND[kind]} «{pipeline.title_of(d)}»', 'rq': {'add': {'film': f, 'kind': kind, 'devs': a.get('devs') or ''}}})
+                post({'id': m['id'], 'desk': desk, 'role': 'bot', 'film': f, 'final': True,
+                      'text': f'🖥 {renders.KIND[kind].capitalize()} «{pipeline.title_of(d)}» отправил в общую очередь рендера (на Маке). Готовое видео вернётся сюда само.'})
+                event(f'Рендер: {renders.KIND[kind]} «{pipeline.title_of(d)}» — в общую очередь', 'handoff', desk=desk); return
             if rq.get('approve') == 'preview': set_film(f, approved=True, **({'draft_ok': True, 'skip_draft': True} if kind == 'final' else {}))
             if rq.get('approve') == 'draft': set_film(f, draft_ok=True)
             answered(desk, f)
@@ -1446,6 +1456,8 @@ def render_cmd(m, post):
 
 
 def dispatch(m, post):
+    if staff_is_lap(m.get('desk')) != LAPNODE and not m.get('rq') and ENQUEUE:   # задача столу другой машины (рендер ролика ноутбука упал → его Аниматору) — через облако
+        ENQUEUE({k: m[k] for k in ('desk', 'text', 'film', 'kind') if m.get(k)}); return
     if m['id'] in SEEN or m['id'] in jobs(): return
     SEEN.append(m['id']); del SEEN[:-500]
     t_ = (m.get('text') or '').lower()
