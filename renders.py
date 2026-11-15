@@ -279,7 +279,7 @@ def start_vqueue(j, rc, only=None):
     env = dict(os.environ, VDEV=','.join(j['devs']), VCTL=ctl_of(j), VARGS=rc.get(j['kind'] + '_args') or ('--res 40 --samples 6' if j['kind'] == 'draft' else '--samples 24'),
                VSUB=rc.get('sub', ''), VWAIT='')                     # VWAIT='' — машина подключается, только когда на ней нет НИКАКОГО Blender
     if only: env['VRANGES'] = only
-    if rc.get('bake'): env['VBAKE'] = '1'                              # render.json "bake": true — сцена собирается один раз (vqueue VBAKE, _docs/06); не вышло — очередь сама идёт старым путём
+    if rc.get('bake', True): env['VBAKE'] = '1'                              # render.json "bake": true — сцена собирается один раз (vqueue VBAKE, _docs/06); не вышло — очередь сама идёт старым путём
     with open(log_of(j), 'a') as fh: fh.write('%s %s\n' % (MARK, time.strftime('%H:%M:%S')))
     pr = subprocess.Popen([sys.executable, '-u', VQ, rc['scene'], out, str(rc['end']), str(rc.get('chunk', 120))], cwd=B, env=env,
                           stdin=subprocess.DEVNULL, stdout=open(log_of(j), 'a'), stderr=subprocess.STDOUT, start_new_session=True)

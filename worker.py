@@ -588,11 +588,17 @@ def designer(post):
         for ln in lines:
             ln = ln.strip()
             if ln.startswith('Повторяется') and ln[:200] not in ds['seen'] and ln not in (x[1] for x in new): new.append((os.path.basename(os.path.dirname(rv)), ln))
+    own = [(x.get('film', ''), 'ВЛАДЕЛЕЦ (%s): %s' % (x.get('what', ''), ' '.join((x.get('text') or '').split())[:400])) for x in _load(OFIX, []) if now - x.get('t', 0) < 14 * 86400]
+    own = [(f, ln) for f, ln in own if ln[:200] not in ds['seen']]; new = own + new      # правки владельца — первыми: это то, что дошло до него мимо всех проверок
     if (new and any(idle(d) and not busy(d) for d in TEAMS.get('designer', ('designer',))) and now - ds.get('last', 0) > 24 * 3600
             and not (pending and now - ds.get('shown_t', 0) < 12 * 3600)):    # ждёт твоего ответа в Мастерской (не ответил — через 12 ч)
         ds['seen'] += [ln[:200] for _, ln in new]; ds['last'] = now; save()
-        task = ('Ревьюер снова и снова находит одни и те же ошибки:\n' + '\n'.join(f'- {ln} ({f})' for f, ln in new[:30]) +
-                '\n\nСгруппируй их (с тем, что уже в _shared/_improve/todo.md) и выбери самую частую / заметную зрителю. Пока НИЧЕГО не меняй — подготовь ПРЕДЛОЖЕНИЕ '
+        task = ('Ошибки в роликах — строки «ВЛАДЕЛЕЦ» это правки, которые владелец сам писал по конкретным роликам (их пропустили и Аниматор, и Ревьюер), остальные — «Повторяется» Ревьюера:\n'
+                + '\n'.join(f'- {ln} ({f})' for f, ln in new[:40]) +
+                '\n\nПРАВКИ ВЛАДЕЛЬЦА ГЛАВНЕЕ (он 2026-11-15: «исправления идут только по одиночным роликам, а не в общем»): Аниматор уже чинит их в СВОЁМ ролике — твоя работа, '
+                'чтобы та же ошибка не вышла в СЛЕДУЮЩИХ. По каждой правке владельца спроси себя: откуда она берётся в общих инструментах (кукла, комната, проп, помощник blocky_lib, '
+                'проверка allcheck, правило Ревьюера или Сценариста)? Ошибка одного ролика, которую мог бы поймать инструмент, — уже общая. В plan.md напиши, какие правки владельца '
+                'это предложение закрывает.\n\nСгруппируй их (с тем, что уже в _shared/_improve/todo.md) и выбери самую частую / заметную зрителю. Пока НИЧЕГО не меняй — подготовь ПРЕДЛОЖЕНИЕ '
                 '(папка _shared/_improve/<дата>_<имя>/plan.md + example.png). Остальное — списком в todo.md.')
         post({'desk': 'designer', 'role': 'bot', 'text': f'🔁 Ревьюер нашёл {len(new)} повторяющихся ошибок — готовлю предложение, что с ними сделать.'})
         dispatch({'id': 'ds%d' % (now * 1000), 'desk': pick_designer(), 'text': task}, post)
@@ -667,10 +673,13 @@ def lessons():
             ln = ln.strip()
             if ln.startswith('Повторяется') and time.time() - os.path.getmtime(rv) < 7 * 86400:
                 rows.append('- %s: %s' % (os.path.basename(os.path.dirname(rv)).split('_')[0], ln.split(':', 1)[-1].strip()[:240]))
+    for x in _load(OFIX, []):                                           # правки владельца за 7 дней — их видят все Аниматоры, а не только автор ролика
+        if time.time() - x.get('t', 0) < 7 * 86400:
+            rows.append('- ВЛАДЕЛЕЦ, %s (%s): %s' % ((x.get('film') or '').split('_')[0], x.get('what', ''), ' '.join((x.get('text') or '').split())[:260]))
     src = open(fn, encoding='utf-8').read(); mark = '<!-- AUTO'
     if mark not in src: return
     head = src[:src.index(mark)] + src[src.index(mark):].split('\n', 1)[0] + '\n'
-    uniq = list(dict.fromkeys(rows))[-15:]
+    uniq = list(dict.fromkeys(rows))[-25:]
     open(fn, 'w', encoding='utf-8').write(head + '\n'.join(uniq) + ('\n' if uniq else ''))
     json.dump({'t': time.time(), 'n': len(uniq)}, open(stp, 'w'))
 
@@ -851,6 +860,19 @@ def check_frames(post, d, st, title):
     else:                                                               # ОК (или кругов хватит) — дальше show_review покажет владельцу с заметками
         pipeline.save_status(d, reviewed=mt)
         event(f'{name(rvd)}: кадры «{title}» проверены' + (' — ошибок нет' if 'ПРАВК' not in text.split('\n', 1)[0].upper() else ', ошибки остались — решает владелец'), 'done', desk=rvd)
+
+
+OFIX = os.path.join(HERE, 'owner_fixes.json')                           # правки владельца по роликам — общий источник уроков (владелец 2026-11-15: «исправления только по одиночным роликам, а не в общем»)
+
+
+def owner_fix_log(film, what, text):
+    """правка владельца уходит Аниматору этого ролика — и сюда: её увидят все Аниматоры (УРОКИ_АНИМАТОРА.md) и 3D-дизайнер (чинит причину в общих инструментах)."""
+    try:
+        with lock:
+            xs = _load(OFIX, []); t = re.sub(r'^\s*Поправь (кадры|черновик)[^:]*:\s*', '', text or '').strip()
+            if len(t) < 8 or any(x.get('text') == t[:1500] and x.get('film') == film for x in xs): return
+            xs.append({'t': time.time(), 'film': film, 'what': what, 'text': t[:1500]}); json.dump(xs[-200:], open(OFIX, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'owner_fix_log:', e, flush=True)
 
 
 def owner_fix(film, what):
@@ -1251,7 +1273,8 @@ def run_job(msg, post):
     if film and msg.get('kind') == 'ok': set_film(film, approved=True)          # владелец нажал «Ок» под кадрами-превью
     if film and msg.get('kind') == 'draft_ok': set_film(film, draft_ok=True)    # … под черновым видео
     fx = re.match(r'\s*Поправь (кадры|черновик)', msg['text'])                 # «Поправить» под кадрами / черновиком
-    if fx and dept in STUDIO_DEPTS: owner_fix(film or desk_film(desk), fx.group(1))
+    if fx and dept in STUDIO_DEPTS:
+        owner_fix(film or desk_film(desk), fx.group(1)); owner_fix_log(film or desk_film(desk), fx.group(1), msg['text'])
     env = dict(os.environ, OFFICE_DESK=desk, OFFICE_FILM=(film or desk_film(desk)) if dept in STUDIO_DEPTS else '',
                CLAUDE_CODE_AUTO_COMPACT_WINDOW='300000')
     if acc_of(desk) == 'acc2': env['CLAUDE_CONFIG_DIR'] = ACC2                # второй аккаунт Claude — его лимит (staff.ACC2_DESKS)                 # история длиннее ~300k — Claude сам сжимает (каждое пробуждение перечитывает её целиком)   # vrender: рендер только после «Ок»
