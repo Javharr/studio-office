@@ -275,6 +275,8 @@ class H(BaseHTTPRequestHandler):
             elif d.get('later'):                                           # «На потом» / «Вернуть» на сценарии
                 rq = {'later': re.sub(r'[^\w-]', '', str(d['later']))[:80], 'on': bool(d.get('on', True))}
                 text = ('Сценарий на потом — ' if rq['on'] else 'Сценарий снова ждёт решения — ') + str(d.get('title') or rq['later'])[:80]
+            elif d.get('tolap'):                                           # «💻 На ноутбук» на сценарии: ролик целиком уезжает во второй офис (переносит Мак)
+                rq = {'tolap': re.sub(r'[^\w-]', '', str(d['tolap']))[:80]}; text = 'На ноутбук — ' + str(d.get('title') or rq['tolap'])[:80]
             elif d.get('drop'):                                            # «Не надо» на сценарии — в drafts/_otkaz/ (не удаляем)
                 rq = {'drop': re.sub(r'[^\w-]', '', str(d['drop']))[:80]}; text = 'Сценарий не нужен — ' + str(d.get('title') or rq['drop'])[:80]
             elif d.get('longen'):                                          # вкладка «Общий монтаж»: записать английскую дорожку лонга
@@ -407,6 +409,13 @@ class H(BaseHTTPRequestHandler):
                                     **({'media': str(h['media'])[:300]} if str(h.get('media', '')).startswith('/file?p=') else {})})
                 MSGS[:0] = sorted(old, key=lambda m: m['t'])
             return self.send(200, b'ok', 'text/plain')
+        if u.path == '/api/enqueue':                                   # офис сам ставит задачу столу другой машины (Мак перенёс ролик → Озвучка ноутбука начинает)
+            d = json.loads(body); desk = d.get('desk'); text = str(d.get('text') or '')[:4000]
+            if desk not in CHAT_DESKS or not text: return self.send(400, b'bad request', 'text/plain')
+            m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': desk, 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued'}
+            if d.get('film'): m['film'] = re.sub(r'[^\w-]', '', str(d['film']))[:80]
+            if d.get('kind') in ('take', 'ok', 'draft_ok', 'fix'): m['kind'] = d['kind']
+            MSGS.append(m); del MSGS[:-600]; return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/push':
             st_ = json.loads(body); tg_ = st_.pop('_tg', None)
             if tg_: TG.update(tg_)

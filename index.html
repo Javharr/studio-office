@@ -14,17 +14,17 @@
   :root {
     --bg: #f6f6f4; --surface: #ffffff; --sunk: #f0f0ee; --line: #e4e4e0; --ink: #151517; --dim: #6c6c73; --faint: #a0a0a8;
     --accent: #ff5a1f; --ok: #12a150; --warn: #e5373f; --idle: #b4b4bb;
-    --lobby: #8a63e6; --studio: #f06a35; --study: #1d9e64; --work: #4a6cf7; --kitchen: #c28a3a;
+    --lobby: #8a63e6; --studio: #f06a35; --study: #1d9e64; --work: #4a6cf7; --kitchen: #c28a3a; --lap: #2f7cf6;
     --sans: "Onest", -apple-system, "Segoe UI", Roboto, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
     --bg: #0c0c0d; --surface: #141416; --sunk: #1b1b1e; --line: #27272c; --ink: #ededef; --dim: #9898a1; --faint: #62626b;
     --accent: #ff6a33; --ok: #3ccf7b; --warn: #ff5b62; --idle: #55555d;
-    --lobby: #a98bff; --studio: #ff8a5c; --study: #45c98b; --work: #7d93ff; --kitchen: #e0a85a; color-scheme: dark; } }
+    --lobby: #a98bff; --studio: #ff8a5c; --study: #45c98b; --work: #7d93ff; --kitchen: #e0a85a; --lap: #6ea8ff; color-scheme: dark; } }
   :root[data-theme="dark"] {
     --bg: #0c0c0d; --surface: #141416; --sunk: #1b1b1e; --line: #27272c; --ink: #ededef; --dim: #9898a1; --faint: #62626b;
     --accent: #ff6a33; --ok: #3ccf7b; --warn: #ff5b62; --idle: #55555d;
-    --lobby: #a98bff; --studio: #ff8a5c; --study: #45c98b; --work: #7d93ff; --kitchen: #e0a85a; color-scheme: dark; }
+    --lobby: #a98bff; --studio: #ff8a5c; --study: #45c98b; --work: #7d93ff; --kitchen: #e0a85a; --lap: #6ea8ff; color-scheme: dark; }
 
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -311,6 +311,8 @@
   .last { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-left: 10px; border-left: 3px solid var(--line); min-width: 0; }
   .outs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .chipbtn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 999px; background: var(--sunk); color: var(--ink); text-decoration: none; }
+  .nodef { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; } .nodef small { color: var(--muted, #8a8f9c); }
+  .ntag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--sunk); } .ntag.l { background: #2f7cf6; color: #fff; }
   .chipbtn.p { background: var(--accent); color: #fff; } .chipbtn:focus-visible { outline: 2px solid var(--accent); }
   .meta { font-size: 12.5px; color: var(--faint); overflow-wrap: anywhere; } .meta code { font: 11.5px var(--mono); }
   .sent { font-size: 14px; font-weight: 600; color: var(--ok); }
@@ -387,8 +389,13 @@
 // ================= the office =================
 // Карта 384×384: холл в центре (узкий — Студии нужно место), вокруг комнаты отделов. Сотрудники — настоящие (Claude Code на Маке), id как в staff.py.
 const DEPTS = [
-  { id: 'lobby', name: 'Ресепшен', lead: 'secretary', room: [8, 8, 160, 120], label: [88, 22], door: { x: 168, y: 92, side: 'r' },
+  { id: 'lobby', name: 'Ресепшен', lead: 'secretary', room: [8, 8, 160, 76], label: [88, 22], door: { x: 168, y: 92, side: 'r' },
     agents: [{ id: 'secretary', name: 'Секретарь', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346' }] },
+  { id: 'lap', name: 'Ноутбук', lead: 'lap_voice', room: [8, 84, 160, 42], label: [40, 86], door: { x: 168, y: 92, side: 'r' },   // второй офис: столы ноутбука (staff.py — lap_*), сидят в нижней части ресепшена
+    agents: [{ id: 'lap_voice', name: 'Озвучка · ноутбук', map: 'Озв. Н', seat: [30, 110], hair: '#5a3a22', shirt: '#8a5cf6' },
+             { id: 'lap_anim', name: 'Аниматор · ноутбук', map: 'Аним. Н', seat: [68, 110], hair: '#1f1f1f', shirt: '#2f7cf6' },
+             { id: 'lap_rev', name: 'Ревьюер · ноутбук', map: 'Ревь. Н', seat: [108, 110], hair: '#a0522d', shirt: '#f2c94c' },
+             { id: 'lap_edit', name: 'Монтажёр · ноутбук', map: 'Монт. Н', seat: [146, 110], hair: '#c9772d', shirt: '#22b8a5' }] },
   { id: 'studio', name: 'Студия', lead: 'studio', room: [216, 8, 160, 288], label: [296, 20], door: { x: 216, y: 198, side: 'l' },
     // три колонки столов; новый сотрудник (id из TEAMS в staff.py) — ещё одна строка здесь, стол и стул нарисуются сами
     agents: [{ id: 'writer', name: 'Сценарист', seat: [246, 52], hair: '#6b3f22', shirt: '#ff7a45' },
@@ -418,6 +425,7 @@ const THREADS = [
   { id: 'lobby', title: 'Секретарь', quick: ['Что у меня сегодня?', 'Напомни завтра в 9:00 ', 'Что на этой неделе?'] },
   { id: 'studio', title: 'Студия', quick: ['Дай 3 идеи для ролика', 'Как дела с роликами?', 'Сделай голоса для ', 'Запусти рендер '] },
   { id: 'study', title: 'Учёба', quick: ['Что сдать на неделе?', 'Что пишут профессора?', 'Объясни тему: '] },
+  { id: 'lap', title: 'Ноутбук', quick: ['Как дела с роликами на ноутбуке?', 'Сделай голоса для ', 'Что сейчас делаешь?'] },
   { id: 'long', title: 'Лонг', quick: ['Дай 3 идеи для лонга', 'Напиши план лонга про ', 'Как дела с лонгом?'] },
   { id: 'work', title: 'Работа', quick: ['Составь тест-кейсы для ', 'Оформи протокол тестирования', 'Чек-лист для '] },
 ];
@@ -486,8 +494,9 @@ function drawBuffer() {
   pic(30, 10, 22, 12, '#e98b4f'); pic(60, 10, 40, 14, '#3a2f5a'); r(b, 64, 18, 32, 4, '#f2a65a'); pic(108, 10, 22, 12, '#5aa0c8');
   r(b, 140, 12, 22, 34, '#6b4528'); r(b, 142, 14, 18, 30, '#9ec7d8');
   desk(60, 46, 56, 16); r(b, 70, 49, 18, 9, '#2f6b4a'); r(b, 96, 50, 6, 6, '#ffd76a');
-  chair(88, 76, '#3a3030'); sofa(28, 90, 30, 16, '#4a4a55', '#33333c'); sofa(116, 90, 30, 16, '#4a4a55', '#33333c'); desk(68, 98, 40, 10);
-  plant(18, 18, 1); plant(150, 114); lamp(102, 52);
+  chair(88, 76, '#3a3030');
+  DEPTS.find(d => d.id === 'lap').agents.forEach(({ seat: [sx, sy] }) => { const x = sx - 14, y = sy - 24; desk(x, y, 28, 14); r(b, x + 7, y + 2, 14, 8, '#2a2f3f'); r(b, x + 8, y + 3, 12, 6, '#7fd1ff'); r(b, x + 6, y + 10, 16, 2, '#c9ccd4'); chair(sx, sy + 6); });   // ноутбук: четыре стола с ноутбуками
+  plant(18, 18, 1); lamp(102, 52);
   // студия: три ряда столов с мониторами, экран на стене, серверные стойки
   DEPTS.find(d => d.id === 'studio').agents.forEach(({ seat: [sx, sy] }) => { const x = sx - 17, y = sy - 22;
     desk(x, y, 34, 14); monitor(x + 2, y + 1, 1); monitor(x + 21, y + 2); keyboard(x + 11, y + 10); chair(sx, sy + 6); });
@@ -816,7 +825,11 @@ const steps = f => `<div class="steps" aria-label="Этап: ${esc(f.stage)}">${
 const media = (src, auto) => !src ? '' : src.includes('.mp4') ? (CLOUD ? `<div class="vnote">🎬 Видео пришло в Telegram</div>` : `<video class="fmedia" src="${src}" controls playsinline preload="metadata"${auto ? ' autoplay' : ''}></video>`)
   : `<a href="${src}" target="_blank" rel="noopener"><img class="fmedia" src="${src}" alt="Кадры-превью" loading="lazy"></a>`;
 const who = (desk, t) => `<div class="by"><img src="${deskAv(desk)}" alt=""><b>${esc(deskName(desk))}</b>${t ? ' · ' + when(t) : ''}</div>`;
-const head = (f, pill) => `<header><div><h4>${esc(f.title)}</h4><small>${esc(f.id)}${f.since && f.stage_i < 5 ? ' · ' + when(f.since) : ''}</small></div>${pill}</header>`;
+const lapOn = () => !!(S && S.nodes && S.nodes.lap && Date.now() / 1000 - S.nodes.lap < 180);   // офис на ноутбуке на связи (присылал состояние за последние 3 мин)
+const lapEver = () => !!(S && S.nodes && S.nodes.lap);
+let NODEF = LS.get('office_node', 'all');                                 // «Ролики»: все / Мак / ноутбук (запоминается на устройстве)
+const nodeTag = f => lapEver() ? `<span class="ntag ${f.node === 'lap' ? 'l' : ''}">${f.node === 'lap' ? '💻 Ноутбук' : 'Мак'}</span> ` : '';
+const head = (f, pill) => `<header><div><h4>${esc(f.title)}</h4><small>${nodeTag(f)}${esc(f.id)}${f.since && f.stage_i < 5 ? ' · ' + when(f.since) : ''}</small></div>${pill}</header>`;
 const farm = () => `<div class="farm">${((S && S.render && S.render.machines) || [{ name: 'Mac' }, { name: 'ПК' }, { name: 'Ноутбук' }]).map(m =>
   `<span><i class="dot ${m.running ? 'work' : m.online === false ? 'wait' : ''}"></i>${esc(m.name)} — ${m.online === false ? 'не в сети' : m.running ? 'рендерит' + (m.frames ? ' · ' + m.frames + ' кадр.' : '') : 'свободен'}</span>`).join('')}</div>`;
 // поле «Поправить» / «Написать»: текст уйдёт сотруднику сообщением (ans — вопрос, который закрыть как «на исправление»)
@@ -863,7 +876,7 @@ const sentHTML = f => SENT[f.id] ? `<div class="sent">✓ ${esc(SENT[f.id].text)
 function actCard(f) {
   let body = asksOf(f).map(a => askHTML(a, f)).join('');
   if (!body && f.script && !f.taken) body = `<div class="ask"><details class="sc" data-k="${esc(f.id)}"><summary>Читать сценарий</summary><pre>${esc(f.script)}</pre></details>
-    <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${fixBtn('s' + f.id, '✎ Поправить')}<button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button><button type="button" data-drop="${esc(f.id)}" data-t="${esc(f.title)}">${DROPQ.has(f.id) ? 'Точно убрать?' : 'Не надо'}</button></div>
+    <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${lapOn() && !f.long ? `<button type="button" data-take="${esc(f.id)}" data-node="lap" data-t="${esc(f.title)}">💻 На ноутбук</button>` : ''}${fixBtn('s' + f.id, '✎ Поправить')}<button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button><button type="button" data-drop="${esc(f.id)}" data-t="${esc(f.title)}">${DROPQ.has(f.id) ? 'Точно убрать?' : 'Не надо'}</button></div>
     ${FIX.has('s' + f.id) ? box('s' + f.id, f.long ? 'lwriter' : 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
   if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
     body = `<div class="ask rev">${who(desk)}<div class="say">${f.stall ? esc(f.stall) : f.fixed_sheet ? `🛠 Правки черновика (${f.long ? 'недочёты нашёл Ревьюер в видео' : 'по твоим замечаниям'}) сделаны — кадры исправленных мест (${when(f.sheet_t)}). Черновик целиком — кнопка «▶ Черновик».` : `${dr ? 'Черновое видео' : 'Кадры-превью'} (версия ${when(dr ? f.draft_t : f.sheet_t)}) ${dr ? 'ждёт' : 'ждут'} твоего решения.`}</div><div class="mw">${media(dr && !f.fixed_sheet ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
@@ -990,7 +1003,7 @@ function longsHTML() {                                                 // лон
       ${card(l)}</details>`).join('')}</div></details>` : ''}`;
 }
 function filmsHTML() {
-  const LONG = isLongView(), films = ((S && S.films) || []).filter(f => !!f.long === LONG), now = Date.now() / 1000;   // вкладка «Лонг» — эпизоды лонгов, «Ролики» — шорты
+  const LONG = isLongView(), nf = !isLongView() && lapEver() ? NODEF : 'all', films = ((S && S.films) || []).filter(f => !!f.long === LONG && (nf === 'all' || (f.node || 'mac') === nf)), now = Date.now() / 1000;   // вкладка «Лонг» — эпизоды лонгов, «Ролики» — шорты
   Object.keys(SENT).forEach(k => { if (now - SENT[k].t > 90) delete SENT[k]; });
   const isLater = LATERF, later = films.filter(isLater);
   const you = films.filter(f => !isLater(f) && needsYou(f)), fin = films.filter(f => !needsYou(f) && f.stage_i === 5), work = films.filter(f => !isLater(f) && !needsYou(f) && f.stage_i < 5);
@@ -998,6 +1011,7 @@ function filmsHTML() {
   if (LONG) return `<div class="fhead"><h1>Лонг</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${fin.length} готово</p></div>${longsHTML()}`;
   const done = fin.filter(f => !f.published), arch = fin.filter(f => f.published).sort((a, b) => b.published - a.published);
   return `<div class="fhead"><h1>${LONG ? 'Лонг' : 'Ролики'}</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length ? `<a href="#done" class="golink" data-godone>${done.length} готово ↓</a>` : '0 готово'}${arch.length ? ` · <a href="#arch" class="golink" data-goarch>${arch.length} на YouTube</a>` : ''}</p>${farm()}</div>
+    ${lapEver() ? `<div class="nodef" role="group" aria-label="Чьи ролики">${[['all', 'Все'], ['mac', 'Мак'], ['lap', '💻 Ноутбук']].map(([k, n]) => `<button type="button" class="chipbtn ${NODEF === k ? 'p' : ''}" data-nodef="${k}">${n}</button>`).join('')}${lapOn() ? '' : '<small>ноутбук не на связи</small>'}</div>` : ''}
     ${LONG ? longsHTML() : rqHTML()}
     <section class="fsec"><h3>Ждёт тебя ${you.length ? `<em>${you.length}</em>` : ''}</h3>${you.length ? `<div class="fcol">${you.map(actCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
     ${work.length ? `<section class="fsec"><h3>В работе</h3><div class="fgrid w2">${work.map(workCard).join('')}</div></section>` : ''}
@@ -1156,6 +1170,7 @@ function renderFilms() {
   const redo = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); renderFilms(); };
   const sent = (el, text) => { const c = el.closest('[data-f]'); if (c) SENT[c.dataset.f] = { t: Date.now() / 1000, text }; redo(); setTimeout(load, 1500); };
   const dropAsk = id => { if (S && S.asks) S.asks = S.asks.filter(x => x.id !== id); };
+  q('[data-nodef]', b => { NODEF = b.dataset.nodef; LS.set('office_node', NODEF); lastFilms = ''; redo(); });
   q('[data-play]', b => { PLAY.add(b.dataset.play); redo(); });
   q('[data-fold]', b => { const id = b.dataset.fold; OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id); redo(); });
   q('[data-copy]', b => {
@@ -1230,6 +1245,7 @@ function renderFilms() {
   q('[data-longok]', async b => { b.disabled = true; await post('/api/render', { longok: b.dataset.longok, what: 'plan', title: b.dataset.t }); sent(b, 'План одобрен — Сценарист лонгов пишет эпизоды'); });
   q('[data-take]', async b => { b.disabled = true;
     if (/^L\d+_\d+_/.test(b.dataset.take)) { await post('/api/render', { longok: b.dataset.take, what: 'script', title: b.dataset.t }); return sent(b, 'Эпизод взят — офис начнёт по очереди'); }   // эпизод лонга: в очередь эпизодов (по одному)
+    if (b.dataset.node === 'lap') { await post('/api/render', { tolap: b.dataset.take, title: b.dataset.t }); return sent(b, 'Передаю на ноутбук — Озвучка ноутбука начнёт'); }   // ролик целиком уезжает на ноутбук
     const d = freeOf('voice');
     await post('/api/chat', { desk: d, text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' });
     sent(b, `Взято в работу — ${deskName(d)} начинает`); });

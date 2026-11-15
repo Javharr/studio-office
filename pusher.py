@@ -66,6 +66,10 @@ def api_reply(d):
         except Exception: time.sleep(2)
 
 
+def api_enqueue(d):                                       # задача столу другой машины (перенос ролика на ноутбук)
+    return post('/api/enqueue', json.dumps(d, ensure_ascii=False).encode('utf-8'), 'application/json')
+
+
 def upload(url):
     """'/file?p=stickmen/…' → уменьшенный JPEG на облако (только если файл изменился)."""
     rel = parse_qs(urlparse(url).query)['p'][0]; full = os.path.join(server.V, rel)
@@ -86,7 +90,7 @@ def main():
     threading.Thread(target=server.poll_render, daemon=True).start()
     global worker
     import worker
-    worker.UPLOAD = upload
+    worker.UPLOAD = upload; worker.ENQUEUE = api_enqueue
     threading.Thread(target=worker.loop, args=(api_get, api_reply), daemon=True).start()   # чат с сайта → Claude Code
     if NODE == 'mac' and os.environ.get('TELEGRAM_TOKEN') and os.environ.get('CANVAS_TOKEN'):                 # Секретарь: Canvas → напоминания в Telegram
         sys.path.insert(0, os.path.join(HERE, 'integrations')); import secretary

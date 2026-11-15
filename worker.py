@@ -30,6 +30,8 @@ TIMEOUT = 45 * 60; TIMEOUT_LONG = {k: 90 * 60 for k in TEAMS['animator']}
 DENY = ['Bash(git push:*)', 'Bash(git reset --hard:*)', 'Bash(rm -rf:*)', 'Bash(rm -fr:*)', 'Bash(curl -X POST:*)', 'Bash(railway:*)', 'Bash(gh:*)',
         'Bash(sudo:*)', 'Bash(launchctl:*)', 'Bash(vrender stop:*)', 'WebFetch', 'mcp__computer-use__*']
 lock = threading.Lock(); adv_lock = threading.Lock()
+ENQUEUE = None                                                          # передатчик: поставить задачу столу другой машины (ноутбук)
+LAP_SSH = os.environ.get('OFFICE_LAP_SSH', 'laprender'); LAP_V = 'C:/Videos'   # второй офис: как до него добраться и где там проект
 UPLOAD = None                                                           # передатчик ставит сюда загрузку картинки/видео в облако
 PROCS = {}                                                              # pid → Popen процессов claude, запущенных этим офисом
 name = lambda d: DESKS[d][0]
@@ -1359,6 +1361,19 @@ def render_cmd(m, post):
             open(os.path.join(fd, '.' + act), 'w').close(); desk = 'designer'
             text = {'ok': '✅ Принял улучшение — 3D-дизайнер допишет правило в _docs, чтобы им пользовались.',
                     'go': '👍 Предложение одобрено — 3D-дизайнер делает.', 'no': '✕ Предложение отклонено — 3D-дизайнер возьмёт следующее.'}[act]
+        elif rq.get('tolap'):                                          # «💻 На ноутбук»: папка ролика уезжает во второй офис, здесь остаётся копия в drafts/_lap/ (Мак её не ведёт)
+            f = os.path.basename(rq['tolap']); d = os.path.join(DRAFTS, f)
+            if not os.path.isdir(d): raise ValueError('нет ролика ' + f)
+            t = pipeline.title_of(d); ps = pipeline.state(d)
+            if ps['stage_i'] > 1 or any(x.get('film') == f for x in bg().values()): raise ValueError(f'«{t}» уже в работе на Маке — на ноутбук отдаём только сценарий, который ещё не начали')
+            pipeline.save_status(d, node='lap')
+            tar = subprocess.Popen(['tar', '-cf', '-', '-C', DRAFTS, '--exclude', '.DS_Store', f], stdout=subprocess.PIPE, env=dict(os.environ, COPYFILE_DISABLE='1'))
+            r = subprocess.run(['ssh', '-o', 'ConnectTimeout=15', LAP_SSH, f'tar -xf - -C {LAP_V}/stickmen/drafts'], stdin=tar.stdout, capture_output=True, timeout=300); tar.wait()
+            if r.returncode or tar.returncode: raise ValueError('ноутбук не принял папку (выключен или спит?): ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
+            os.makedirs(os.path.join(DRAFTS, '_lap'), exist_ok=True); shutil.move(d, os.path.join(DRAFTS, '_lap', f))
+            ENQUEUE({'desk': 'lap_voice', 'film': f, 'kind': 'take', 'text': f'Берём в работу сценарий «{t}» (stickmen/drafts/{f}/сценарий.md). Делай свой этап.'})
+            text = f'💻 «{t}» передал на ноутбук — дальше его ведут столы ноутбука (копия сценария — stickmen/drafts/_lap/{f}).'
+            event(f'«{t}» — на ноутбук', 'handoff', desk=desk, to='lap_voice')
         elif rq.get('pub'):
             d = os.path.join(DRAFTS, os.path.basename(rq['pub']))
             is_long = not os.path.isdir(d) and os.path.isdir(os.path.join(pipeline.LONGS, os.path.basename(rq['pub'])))   # склеенный лонг целиком
