@@ -391,11 +391,12 @@
 const DEPTS = [
   { id: 'lobby', name: 'Ресепшен', lead: 'secretary', room: [8, 8, 160, 76], label: [88, 22], door: { x: 168, y: 92, side: 'r' },
     agents: [{ id: 'secretary', name: 'Секретарь', seat: [88, 70], hair: '#3a2a1f', shirt: '#2f3346' }] },
-  { id: 'lap', name: 'Ноутбук', lead: 'lap_voice', room: [8, 84, 160, 42], label: [40, 86], door: { x: 168, y: 92, side: 'r' },   // второй офис: столы ноутбука (staff.py — lap_*), сидят в нижней части ресепшена
-    agents: [{ id: 'lap_voice', name: 'Озвучка · ноутбук', map: 'Озв. Н', seat: [30, 110], hair: '#5a3a22', shirt: '#8a5cf6' },
-             { id: 'lap_anim', name: 'Аниматор · ноутбук', map: 'Аним. Н', seat: [68, 110], hair: '#1f1f1f', shirt: '#2f7cf6' },
-             { id: 'lap_rev', name: 'Ревьюер · ноутбук', map: 'Ревь. Н', seat: [108, 110], hair: '#a0522d', shirt: '#f2c94c' },
-             { id: 'lap_edit', name: 'Монтажёр · ноутбук', map: 'Монт. Н', seat: [146, 110], hair: '#c9772d', shirt: '#22b8a5' }] },
+  { id: 'lap', name: 'Ноутбук', lead: 'lap_writer', room: [8, 84, 160, 42], label: [40, 86], door: { x: 168, y: 92, side: 'r' },   // второй офис: столы ноутбука (staff.py — lap_*), сидят в нижней части ресепшена
+    agents: [{ id: 'lap_writer', name: 'Сценарист · ноутбук', map: 'Сцен. Н', seat: [24, 110], hair: '#6b3f22', shirt: '#ff7a45' },
+             { id: 'lap_voice', name: 'Озвучка · ноутбук', map: 'Озв. Н', seat: [55, 110], hair: '#5a3a22', shirt: '#8a5cf6' },
+             { id: 'lap_anim', name: 'Аниматор · ноутбук', map: 'Аним. Н', seat: [86, 110], hair: '#1f1f1f', shirt: '#2f7cf6' },
+             { id: 'lap_rev', name: 'Ревьюер · ноутбук', map: 'Ревь. Н', seat: [117, 110], hair: '#a0522d', shirt: '#f2c94c' },
+             { id: 'lap_edit', name: 'Монтажёр · ноутбук', map: 'Монт. Н', seat: [148, 110], hair: '#c9772d', shirt: '#22b8a5' }] },
   { id: 'studio', name: 'Студия', lead: 'studio', room: [216, 8, 160, 288], label: [296, 20], door: { x: 216, y: 198, side: 'l' },
     // три колонки столов; новый сотрудник (id из TEAMS в staff.py) — ещё одна строка здесь, стол и стул нарисуются сами
     agents: [{ id: 'writer', name: 'Сценарист', seat: [246, 52], hair: '#6b3f22', shirt: '#ff7a45' },
@@ -425,7 +426,7 @@ const THREADS = [
   { id: 'lobby', title: 'Секретарь', quick: ['Что у меня сегодня?', 'Напомни завтра в 9:00 ', 'Что на этой неделе?'] },
   { id: 'studio', title: 'Студия', quick: ['Дай 3 идеи для ролика', 'Как дела с роликами?', 'Сделай голоса для ', 'Запусти рендер '] },
   { id: 'study', title: 'Учёба', quick: ['Что сдать на неделе?', 'Что пишут профессора?', 'Объясни тему: '] },
-  { id: 'lap', title: 'Ноутбук', quick: ['Как дела с роликами на ноутбуке?', 'Сделай голоса для ', 'Что сейчас делаешь?'] },
+  { id: 'lap', title: 'Ноутбук', quick: ['Дай 3 идеи для ролика', 'Напиши сценарий про ', 'Как дела с роликами на ноутбуке?'] },
   { id: 'long', title: 'Лонг', quick: ['Дай 3 идеи для лонга', 'Напиши план лонга про ', 'Как дела с лонгом?'] },
   { id: 'work', title: 'Работа', quick: ['Составь тест-кейсы для ', 'Оформи протокол тестирования', 'Чек-лист для '] },
 ];
@@ -684,7 +685,7 @@ const freeOf = role => TEAM[role].find(k => !(S && S.desks && S.desks[k] && S.de
 const ANIMS = TEAM.animator, animOf = f => ANIMS.includes(f.desk) || f.desk === 'lanim' ? f.desk : f.long ? 'lanim' : 'animator';   // кто из аниматоров ведёт ролик
 // новые сценарии (ещё не в работе) — в чате Сценариста: прочитал и одобрил одной кнопкой → Озвучка
 function newHTML(films) {
-  const fresh = to === 'writer' ? films.filter(f => f.stage_i === 1 && !f.taken).slice(0, 4) : [];
+  const fresh = to === 'writer' || to === 'lap_writer' ? films.filter(f => f.stage_i === 1 && !f.taken && (f.node === 'lap') === (to === 'lap_writer')).slice(0, 4) : [];
   if (!fresh.length) return '';
   return `<div class="pin"><h5>Новые сценарии</h5>${fresh.map(f => `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">stickmen/drafts/${esc(f.id)}</small></span>
     <span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="${freeOf('voice')}" data-t="${esc(f.title)}" data-what="Сделать голоса" data-vdir="">Берём → Озвучка</button></span></div>`).join('')}</div>`;
@@ -876,8 +877,8 @@ const sentHTML = f => SENT[f.id] ? `<div class="sent">✓ ${esc(SENT[f.id].text)
 function actCard(f) {
   let body = asksOf(f).map(a => askHTML(a, f)).join('');
   if (!body && f.script && !f.taken) body = `<div class="ask"><details class="sc" data-k="${esc(f.id)}"><summary>Читать сценарий</summary><pre>${esc(f.script)}</pre></details>
-    <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${lapOn() && !f.long ? `<button type="button" data-take="${esc(f.id)}" data-node="lap" data-t="${esc(f.title)}">💻 На ноутбук</button>` : ''}${fixBtn('s' + f.id, '✎ Поправить')}<button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button><button type="button" data-drop="${esc(f.id)}" data-t="${esc(f.title)}">${DROPQ.has(f.id) ? 'Точно убрать?' : 'Не надо'}</button></div>
-    ${FIX.has('s' + f.id) ? box('s' + f.id, f.long ? 'lwriter' : 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
+    <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${lapOn() && !f.long && f.node !== 'lap' ? `<button type="button" data-take="${esc(f.id)}" data-node="lap" data-t="${esc(f.title)}">💻 На ноутбук</button>` : ''}${fixBtn('s' + f.id, '✎ Поправить')}<button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button><button type="button" data-drop="${esc(f.id)}" data-t="${esc(f.title)}">${DROPQ.has(f.id) ? 'Точно убрать?' : 'Не надо'}</button></div>
+    ${FIX.has('s' + f.id) ? box('s' + f.id, f.long ? 'lwriter' : f.node === 'lap' ? 'lap_writer' : 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
   if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
     body = `<div class="ask rev">${who(desk)}<div class="say">${f.stall ? esc(f.stall) : f.fixed_sheet ? `🛠 Правки черновика (${f.long ? 'недочёты нашёл Ревьюер в видео' : 'по твоим замечаниям'}) сделаны — кадры исправленных мест (${when(f.sheet_t)}). Черновик целиком — кнопка «▶ Черновик».` : `${dr ? 'Черновое видео' : 'Кадры-превью'} (версия ${when(dr ? f.draft_t : f.sheet_t)}) ${dr ? 'ждёт' : 'ждут'} твоего решения.`}</div><div class="mw">${media(dr && !f.fixed_sheet ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
     ${devsHTML()}<div class="acts">${dr ? `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="final" data-dr="1">✓ Ок → финал</button>`
@@ -1246,7 +1247,7 @@ function renderFilms() {
   q('[data-take]', async b => { b.disabled = true;
     if (/^L\d+_\d+_/.test(b.dataset.take)) { await post('/api/render', { longok: b.dataset.take, what: 'script', title: b.dataset.t }); return sent(b, 'Эпизод взят — офис начнёт по очереди'); }   // эпизод лонга: в очередь эпизодов (по одному)
     if (b.dataset.node === 'lap') { await post('/api/render', { tolap: b.dataset.take, title: b.dataset.t }); return sent(b, 'Передаю на ноутбук — Озвучка ноутбука начнёт'); }   // ролик целиком уезжает на ноутбук
-    const d = freeOf('voice');
+    const own = ((S && S.films) || []).find(x => x.id === b.dataset.take); const d = own && own.node === 'lap' ? 'lap_voice' : freeOf('voice');   // сценарий ноутбука — его Озвучке
     await post('/api/chat', { desk: d, text: `Берём в работу сценарий «${b.dataset.t}» (stickmen/drafts/${b.dataset.take}/сценарий.md). Делай свой этап.`, film: b.dataset.take, kind: 'take' });
     sent(b, `Взято в работу — ${deskName(d)} начинает`); });
   q('[data-step]', async b => { b.disabled = true;

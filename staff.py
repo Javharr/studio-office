@@ -275,7 +275,7 @@ HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa'
 # их процессы claude, Blender и Chrome работают на ноутбуке (pusher.py там запущен с OFFICE_NODE=lap). Облако раздаёт сообщения по столу.
 NODE = os.environ.get('OFFICE_NODE', 'mac')               # где запущен этот офис: mac | lap
 LAP = {'voice': 'lap_voice', 'animator': 'lap_anim', 'reviewer': 'lap_rev', 'editor': 'lap_edit'}   # роль → стол ноутбука
-DEPTS['lap'] = ('Ноутбук', 'lap_anim')
+DEPTS['lap'] = ('Ноутбук', 'lap_writer')
 LAP_NOTE = ('\n\nТЫ РАБОТАЕШЬ НА НОУТБУКЕ (Windows, второй офис студии). Проект — C:\\Videos (структура та же, что на Маке: stickmen/, _shared/, _docs/), '
             'офис — C:\\office; вместо python3 пиши py -3.12, вместо ~/projects/office — C:/office, вместо ~/projects/Videos — C:/Videos. '
             'Команды оболочки — Git Bash. Библиотеку _shared/ и общие скрипты stickmen/_build/*_lib.py НЕ меняй: их правят только на Маке, сюда приходит копия. '
@@ -289,6 +289,13 @@ DESKS[LAP['voice']] = DESKS[LAP['voice']][:3] + (DESKS[LAP['voice']][3] + (
     'ce6c67ca-e0de-49b5-be64-3999dcaabf02; номера могут смениться — определяй по osPlatform). В них аккаунты Google bratvasij и bohodirovjavhar: '
     'начни с любого, упёрся в «Quota limit reached» (429) — сразу переходи во второй, владельца не спрашивай. Браузеры macOS не выбирай никогда: '
     'это Мак, там работает своя Озвучка. Оба профиля Windows в лимите — напиши владельцу одной строкой и остановись.'),) + DESKS[LAP['voice']][4:]
+# свой Сценарист ноутбука (владелец, 2026-11-15: «создай ему сценариста») — идеи и сценарии без Мака; номера роликов — от 500, чтобы не совпасть с Маком
+DESKS['lap_writer'] = ('Сценарист · ноутбук', 'lap', VIDEOS, DESKS['writer'][3] + LAP_NOTE + (
+    '\n\nНОМЕРА РОЛИКОВ НА НОУТБУКЕ: твои ролики нумеруются с 500 (500, 501, …) — следующий свободный номер от 500 по папкам C:/Videos/stickmen/drafts/, '
+    'drafts/_otkaz/ и final/ на ноутбуке. Номера до 500 — ролики Мака, их не занимай. Что уже выпущено на канале (чтобы не повторяться) — '
+    'stickmen/final/README.md, это копия с Мака. После одобрения сценария владельцем: py -3.12 C:/office/pipeline.py ok <папка ролика> — '
+    'дальше ролик ведут Озвучка, Аниматор, Ревьюер и Монтажёр ноутбука.'), False)
+MODELS['lap_writer'] = MODELS['writer']
 if NODE == 'lap':                                         # на ноутбуке команда — только его столы; Сценариста, ПМ, дизайнеров, обложек и лонгов там нет
     TEAMS = {r: (k,) for r, k in LAP.items()}; TEAMS['designer'] = ()
     NEXT = {LAP['animator']: LAP['editor']}

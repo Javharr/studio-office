@@ -98,7 +98,7 @@ def poll_render():
         time.sleep(45)
 
 
-DESK_STAGE = {'writer': ('сценарий', 1), **{k: st for r, st in (('voice', ('озвучка', 2)), ('animator', ('анимация', 3)), ('reviewer', ('анимация', 3)), ('editor', ('монтаж', 4))) for k in TEAMS[r]}}
+DESK_STAGE = {'writer': ('сценарий', 1), 'lap_writer': ('сценарий', 1), **{k: st for r, st in (('voice', ('озвучка', 2)), ('animator', ('анимация', 3)), ('reviewer', ('анимация', 3)), ('editor', ('монтаж', 4))) for k in TEAMS[r]}}
 
 
 def film_status(d):

@@ -1462,7 +1462,7 @@ def dispatch(m, post):
     if m['id'] in SEEN or m['id'] in jobs(): return
     SEEN.append(m['id']); del SEEN[:-500]
     t_ = (m.get('text') or '').lower()
-    if m.get('desk') == 'writer' and m.get('role') == 'user' and re.search(r'иде[яиюей]', t_) and not re.search(r'сценари|пиши \d|напиши', t_):
+    if m.get('desk') in ('writer', 'lap_writer') and m.get('role') == 'user' and re.search(r'иде[яиюей]', t_) and not re.search(r'сценари|пиши \d|напиши', t_):
         m = dict(m, text=m['text'] + '\n\n[Офис: это просьба об ИДЕЯХ, не о сценариях. Ответь СПИСКОМ в чате: название, хук первой секунды, суть в 2–3 строки. '
                          'НИКАКИХ папок и файлов в stickmen/drafts — владелец сам выберет, какие писать. Сначала прочитай _pm/что_залетает.md; у каждой идеи последняя строка «Опора: …».]')
     fx = str(m.get('desk') or '').startswith('designer') and re.match(r'Поправь .*?\(_shared/_improve/([\w.-]+)\)', m.get('text') or '')
@@ -1568,6 +1568,8 @@ def lap_code():
         files = [os.path.relpath(f, HERE) for f in glob.glob(os.path.join(HERE, '*.py')) + glob.glob(os.path.join(HERE, 'integrations', '*.py'))]
         subprocess.run('COPYFILE_DISABLE=1 tar -cf - %s | ssh -o BatchMode=yes -o ConnectTimeout=8 %s "tar -xf - -C C:/office"' % (' '.join(files), LAP_SSH),
                        shell=True, cwd=HERE, capture_output=True, timeout=120)
+        subprocess.run('COPYFILE_DISABLE=1 tar -cf - _docs CLAUDE.md "_pm/что_залетает.md" stickmen/final/README.md | ssh -o BatchMode=yes -o ConnectTimeout=8 %s "tar -xf - -C C:/Videos"' % LAP_SSH,
+                       shell=True, cwd=V, capture_output=True, timeout=120)   # что читает Сценарист ноутбука: правила студии, сводка ПМ, список выпущенного
     except Exception as e: print(time.strftime('%H:%M:%S'), 'код на ноутбук:', e, flush=True)
 
 

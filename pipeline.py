@@ -32,7 +32,7 @@ def save_status(d, **kw):
     crew = st.setdefault('crew', {})                                    # кто над роликом работал: роль → стол (для карточки на сайте)
     for k in ('desk', 'review_desk'):
         v = kw.get(k) or ''
-        role = 'writer' if v == 'writer' else next((r for r, ids in TEAMS.items() if v in ids), None) if v else None
+        role = 'writer' if v in ('writer', 'lap_writer') else next((r for r, ids in TEAMS.items() if v in ids), None) if v else None
         if role: crew[role] = v
     json.dump(st, open(os.path.join(d, 'office.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
