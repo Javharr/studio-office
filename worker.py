@@ -920,6 +920,10 @@ def show_review(post, d, kind, st, title):
     """кадры-превью или черновик → сообщение с картинкой/видео и кнопками «Ок / Поправить» в чат аниматора + Telegram. Каждую версию — один раз."""
     fn, q, after = REVIEW[kind]; path = os.path.join(d, fn); f = os.path.basename(d)
     mt = int(os.path.getmtime(path))
+    if kind == 'preview' and st.get('fix_by') == 'reviewer' and checks_pending(d) and os.path.getmtime(os.path.join(d, 'checks', 'request.json')) > mt:
+        # Аниматор уже правит по замечаниям Ревьюера, новые кадры в очереди офиса — старый лист владельцу не показываем (и убираем, если показали раньше)
+        pipeline.save_status(d, fix_sheet=mt, reviewed=None, shown_preview=None); who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+        answered(who, f); post({'desk': who, 'close_ask': f, 'review': 'preview'}); return
     if st.get('shown_' + kind) == mt: return
     who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
     url = '/file?p=' + os.path.relpath(path, V)
