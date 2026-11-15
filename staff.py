@@ -170,6 +170,8 @@ LANIM = ('\n\nТЫ — АНИМАТОР ЛОНГОВ: ведёшь только 
 
 # одна роль — несколько столов (ролики идут параллельно, офис отдаёт работу свободному). Нужен ещё один — допиши id сюда,
 # место на карте — в index.html (DEPTS → studio). Остальное (правила, модель, этапы) офис возьмёт по роли.
+VOICE += (' Браузеры с osPlatform Windows в list_connected_browsers — это ноутбук (второй офис, там своя Озвучка): их не выбирай никогда, '
+          'даже если профили Мака недоступны.')
 TEAMS = {'voice': ('voice', 'voice2'), 'animator': ('animator', 'animator2', 'animator3', 'lanim'), 'editor': ('editor', 'editor2', 'editor3'),
          'reviewer': ('reviewer', 'reviewer2', 'reviewer3'), 'designer': ('designer', 'designer2')}
 ROLE = {'voice': ('Озвучка', VOICE, True, ('opus', 'medium')), 'animator': ('Аниматор', ANIM, False, ('opus', 'high')),
@@ -281,6 +283,12 @@ LAP_NOTE = ('\n\nТЫ РАБОТАЕШЬ НА НОУТБУКЕ (Windows, вто�
 for _r, _k in LAP.items():
     DESKS[_k] = (ROLE[_r][0] + ' · ноутбук', 'lap', VIDEOS, ROLE[_r][1] + LAP_NOTE, ROLE[_r][2])
     MODELS[_k] = ROLE[_r][3]
+DESKS[LAP['voice']] = DESKS[LAP['voice']][:3] + (DESKS[LAP['voice']][3] + (
+    '\n\nБРАУЗЕР НА НОУТБУКЕ (владелец, 2026-11-15) — это правило ВМЕСТО правила про три профиля Chrome на Маке и запрета на Windows выше: '
+    'работаешь только в браузерах с osPlatform Windows из list_connected_browsers (сейчас deviceId c0913cfd-aeeb-4952-9c89-189ee8789f07 и '
+    'ce6c67ca-e0de-49b5-be64-3999dcaabf02; номера могут смениться — определяй по osPlatform). В них аккаунты Google bratvasij и bohodirovjavhar: '
+    'начни с любого, упёрся в «Quota limit reached» (429) — сразу переходи во второй, владельца не спрашивай. Браузеры macOS не выбирай никогда: '
+    'это Мак, там работает своя Озвучка. Оба профиля Windows в лимите — напиши владельцу одной строкой и остановись.'),) + DESKS[LAP['voice']][4:]
 if NODE == 'lap':                                         # на ноутбуке команда — только его столы; Сценариста, ПМ, дизайнеров, обложек и лонгов там нет
     TEAMS = {r: (k,) for r, k in LAP.items()}; TEAMS['designer'] = ()
     NEXT = {LAP['animator']: LAP['editor']}
