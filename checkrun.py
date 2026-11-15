@@ -19,7 +19,8 @@ def run(cmd, log):
     with open(log, 'w', encoding='utf-8') as f:
         # ноутбук (второй офис): Blender прямо здесь; Мак — через vstill (раздаёт свободным машинам)
         full = [WINB, '-b', '-P', cmd[0], '--'] + cmd[1:] if os.name == 'nt' else [sys.executable, '-u', VS] + cmd
-        r = subprocess.run(full, cwd=B, stdout=f, stderr=subprocess.STDOUT, timeout=3 * 3600)
+        r = subprocess.run(full, cwd=B, **({'creationflags': 0x00004000} if os.name == 'nt' else {}),   # ноутбук: проверки — с пониженным приоритетом, рендер общей очереди важнее
+                           stdout=f, stderr=subprocess.STDOUT, timeout=3 * 3600)
     return r.returncode, open(log, encoding='utf-8', errors='replace').read()
 
 
