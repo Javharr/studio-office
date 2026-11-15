@@ -1065,7 +1065,8 @@ function apply() {
   document.getElementById('feedline').innerHTML = evs[0] ? esc(evs[0].text) : '';
   document.getElementById('ticker').innerHTML = evs.map(e => `<div><span class="mono">${tm(e.t)}</span><span>${esc(e.text)}</span></div>`).join('');
   const off = document.getElementById('offline'); off.hidden = !(CLOUD && Date.now() / 1000 - S.pushed_at > 180);
-  off.textContent = S.pushed_at ? 'Мак не в сети — данные от ' + tm(S.pushed_at) + '. Задачи выполнятся, когда Мак проснётся.' : 'Ждём связь с Маком…';
+  off.textContent = lapOn() ? 'Мак не в сети' + (S.pushed_at ? ' (данные от ' + tm(S.pushed_at) + ')' : '') + ' — работает ноутбук: его столы и ролики. Сценарист Мака, рендер и бот ждут, когда Мак проснётся.'
+    : S.pushed_at ? 'Мак не в сети — данные от ' + tm(S.pushed_at) + '. Задачи выполнятся, когда Мак проснётся.' : 'Ждём связь с Маком…';
   document.getElementById('out').hidden = !CLOUD;
   const fb = document.querySelector('[data-view="films"]'); if (fb) fb.dataset.n = (S.films || []).filter(f => !f.long && needsYou(f)).length || '';
   const lb = document.querySelector('[data-view="long"]'); if (lb) lb.dataset.n = ((S.films || []).filter(f => f.long && needsYou(f)).length + (S.longs || []).filter(l => l.plan && !l.plan_ok).length) || '';
