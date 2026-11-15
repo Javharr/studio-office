@@ -23,8 +23,8 @@ HIST = os.path.join(HERE, 'chat.json')                   # копия переп
 hlock = threading.Lock()
 
 
-def post(path, data, ctype, t=30):
-    rq = urllib.request.Request(URL + path, data=data, method='POST', headers={'Content-Type': ctype, 'X-Office-Token': TOKEN, 'X-Office-Node': NODE})
+def post(path, data, ctype, t=30, extra=None):
+    rq = urllib.request.Request(URL + path, data=data, method='POST', headers={'Content-Type': ctype, 'X-Office-Token': TOKEN, 'X-Office-Node': NODE, **(extra or {})})
     with urllib.request.urlopen(rq, timeout=t, context=CTX) as r: return r.read()
 
 
@@ -84,6 +84,25 @@ def upload(url):
 
 
 BOOT = ['']
+PEER = os.path.join(HERE, 'peer_state.json'); PEER_T = [0]; OTHER = 'lap' if NODE == 'mac' else 'mac'   # копия состояния второй машины (Мак ↔ ноутбук)
+
+
+def peer_save():
+    """раз в 5 мин: что облако знает о второй машине — к себе в файл (пустое не пишем: старую копию не затираем)."""
+    if time.time() - PEER_T[0] < 300: return
+    PEER_T[0] = time.time()
+    try:
+        r = json.loads(post('/api/peer', b'{}', 'application/json', 60) or b'{}')
+        if isinstance(r.get('state'), dict) and r['state'].get('films') is not None:
+            tmp = PEER + '.tmp'; json.dump(r, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False); os.replace(tmp, PEER)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'peer:', e, flush=True)
+
+
+def peer_restore():
+    """облако перезапустилось: вернуть ему последнее состояние второй машины (примет, только если та сама ещё не на связи)."""
+    try:
+        if os.path.exists(PEER): post('/api/push', open(PEER, 'rb').read(), 'application/json', 60, {'X-Office-Backup': OTHER})
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'peer restore:', e, flush=True)
 
 
 def main():
@@ -121,7 +140,8 @@ def main():
                     if it.get('img'): upload(it['img'])
                 for l_ in st.get('longs', []):
                     for c_ in l_.get('covers', []): upload(c_['img'])
-                restore(); worker.repost(api_reply)
+                restore(); worker.repost(api_reply); peer_restore()
+            peer_save()
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'push failed:', e, flush=True)
         time.sleep(30)

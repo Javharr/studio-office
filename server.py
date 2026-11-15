@@ -419,6 +419,17 @@ class H(BaseHTTPRequestHandler):
             if d.get('kind') in ('take', 'ok', 'draft_ok', 'fix'): m['kind'] = d['kind']
             if isinstance(d.get('rq'), dict): m['rq'] = d['rq']             # рендер ролика ноутбука → в общую очередь на Маке
             MSGS.append(m); del MSGS[:-600]; return self.send(200, b'ok', 'text/plain')
+        if u.path == '/api/peer':                                      # одна машина хранит копию состояния другой: облако перезапустится при выключенном Маке — ноутбук вернёт его ролики на сайт
+            nd = self.headers.get('X-Office-Node') or 'mac'
+            other = PUSHED_N.get('lap') if nd == 'mac' else PUSHED
+            return self.send(200, json.dumps({'state': (other or {}).get('state'), 'at': (other or {}).get('at', 0)}, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        if u.path == '/api/push' and self.headers.get('X-Office-Backup'):   # копия состояния другой машины — только если своего от неё после перезапуска ещё не было
+            bk = json.loads(body); who = self.headers.get('X-Office-Backup')
+            if isinstance(bk.get('state'), dict):
+                bk['state'].pop('_tg', None)
+                if who == 'mac' and PUSHED['state'] is None: PUSHED['state'] = bk['state']; PUSHED['at'] = float(bk.get('at') or 0)
+                elif who == 'lap' and 'lap' not in PUSHED_N: PUSHED_N['lap'] = {'state': bk['state'], 'at': float(bk.get('at') or 0)}
+            return self.send(200, b'ok', 'text/plain')
         if u.path == '/api/push':
             st_ = json.loads(body); tg_ = st_.pop('_tg', None)
             if tg_: TG.update(tg_)
