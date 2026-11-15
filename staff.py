@@ -308,9 +308,13 @@ DESKS['lap_writer'] = ('Сценарист · ноутбук', 'lap', VIDEOS, DE
     'stickmen/final/README.md, это копия с Мака. После одобрения сценария владельцем: py -3.12 C:/office/pipeline.py ok <папка ролика> — '
     'дальше ролик ведут Озвучка, Аниматор, Ревьюер и Монтажёр ноутбука.'), False)
 MODELS['lap_writer'] = MODELS['writer']
+# второй Аниматор ноутбука (владелец, 2026-11-16: «создай ноутбуку второго аниматора чтобы было легче ему») — два ролика в сцене одновременно
+DESKS['lap_anim2'] = ('Аниматор 2 · ноутбук',) + DESKS['lap_anim'][1:3] + (DESKS['lap_anim'][3] + '\n\nНа ноутбуке два Аниматора (lap_anim и lap_anim2): каждый ведёт свой ролик, чужой ролик и его файлы сцены не трогай.',) + DESKS['lap_anim'][4:]
+MODELS['lap_anim2'] = MODELS['lap_anim']
+LAP_ANIMS = ('lap_anim', 'lap_anim2')
 if NODE == 'lap':                                         # на ноутбуке команда — только его столы; Сценариста, ПМ, дизайнеров, обложек и лонгов там нет
-    TEAMS = {r: (k,) for r, k in LAP.items()}; TEAMS['designer'] = ()
-    NEXT = {LAP['animator']: LAP['editor']}
+    TEAMS = {r: (k,) for r, k in LAP.items()}; TEAMS['designer'] = (); TEAMS['animator'] = LAP_ANIMS
+    NEXT = {k: LAP['editor'] for k in LAP_ANIMS}
 is_lap = lambda desk: str(desk or '').startswith('lap_')
 
 
