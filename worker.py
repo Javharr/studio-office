@@ -828,6 +828,7 @@ def check_frames(post, d, st, title):
     if st.get('fix_sheet') == mt:                                       # ушло Аниматору на исправление — ждём новый лист
         if (st.get('fix_by') != 'owner' and st.get('fix_job') not in jobs() and idle(anim) and not any(x['desk'] == anim for x in bg().values())
                 and not any(x.get('desk') == anim for x in _load(PAUSED, []))   # стол на паузе по лимиту Claude — правка ещё впереди, старый лист владельцу не показывать
+                and not checks_pending(d)                                # проверки и кадры после правки ещё в очереди офиса (владелец, 2026-11-16: «почему показывает, если недочёты не исправлены»)
                 and time.time() - st.get('fix_t', 0) > 600): pipeline.save_status(d, reviewed=mt, fix_sheet=None)   # не пересохранил — решает владелец
         return
     if time.time() - mt < 30 or not idle(anim): return                  # аниматор ещё пишет кадры
@@ -889,6 +890,15 @@ def owner_fix(film, what):
 def fresh(rv, st):
     """review.md написан после того, как Ревьюеру отдали эту версию листа."""
     return os.path.exists(rv) and os.path.getmtime(rv) >= st.get('review_t', 0)
+
+
+def checks_pending(d):
+    """Аниматор отдал офису заявку на проверки и кадры (checks/request.json), а итога по ней ещё нет."""
+    rq = os.path.join(d, 'checks', 'request.json')
+    if not os.path.exists(rq): return False
+    try: dn = json.load(open(os.path.join(d, 'checks', 'done.json'), encoding='utf-8'))
+    except (OSError, ValueError): dn = {}
+    return dn.get('t_req') != os.path.getmtime(rq)
 
 
 def review_note(d, st):
