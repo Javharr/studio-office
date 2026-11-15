@@ -1434,7 +1434,7 @@ def dispatch(m, post):
     t_ = (m.get('text') or '').lower()
     if m.get('desk') == 'writer' and m.get('role') == 'user' and re.search(r'иде[яиюей]', t_) and not re.search(r'сценари|пиши \d|напиши', t_):
         m = dict(m, text=m['text'] + '\n\n[Офис: это просьба об ИДЕЯХ, не о сценариях. Ответь СПИСКОМ в чате: название, хук первой секунды, суть в 2–3 строки. '
-                         'НИКАКИХ папок и файлов в stickmen/drafts — владелец сам выберет, какие писать.]')
+                         'НИКАКИХ папок и файлов в stickmen/drafts — владелец сам выберет, какие писать. Сначала прочитай _pm/что_залетает.md; у каждой идеи последняя строка «Опора: …».]')
     fx = str(m.get('desk') or '').startswith('designer') and re.match(r'Поправь .*?\(_shared/_improve/([\w.-]+)\)', m.get('text') or '')
     if fx and os.path.isdir(os.path.join(IMPROVE, fx.group(1))):
         open(os.path.join(IMPROVE, fx.group(1), '.fix'), 'w').close()   # Мастерская: карточка → «переделывает»
@@ -1473,6 +1473,11 @@ def pm_tick(post):
     elif s.get('t') and s.get('sent') != s.get('day') and os.path.exists(plan) and os.path.getmtime(plan) >= s['t'] and idle('pm'):
         s['sent'] = s.get('day'); save()
         notify('📋 План ПМа на сегодня\n\n' + open(plan, encoding='utf-8').read().strip()[:3500]); event('ПМ: план дня готов', 'done', desk='pm')
+    hot = os.path.join(V, '_pm', 'что_залетает.md')                  # сводка ПМа обновилась — Сценарист видит это в своём чате (владелец 2026-11-15)
+    if os.path.exists(hot) and int(os.path.getmtime(hot)) != s.get('hot') and idle('pm'):
+        s['hot'] = int(os.path.getmtime(hot)); save(); txt = open(hot, encoding='utf-8').read()
+        m_ = re.search(r'## Что писать на этой неделе\n(.*?)(?:\n## |\Z)', txt, re.S)
+        post({'desk': 'writer', 'role': 'bot', 'text': '📈 ПМ обновил сводку «Что залетает» (_pm/что_залетает.md) — идеи и сценарии строю по ней.\n\n' + ((m_.group(1).strip() if m_ else txt.strip())[:1500])})
     pm_remind(post, s, save, plan, day)
 
 
