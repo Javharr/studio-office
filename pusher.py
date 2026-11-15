@@ -105,7 +105,7 @@ def main():
                 for c_ in l_.get('covers', []): upload(c_['img'])
             if os.environ.get('TELEGRAM_TOKEN') and os.environ.get('TELEGRAM_CHAT_ID'):   # мини-приложение Telegram: облаку — производный ключ проверки подписи (сам токен не уходит) и id владельца
                 import hmac, hashlib
-                st['_tg'] = {'key': hmac.new(b'WebAppData', os.environ['TELEGRAM_TOKEN'].encode(), hashlib.sha256).hexdigest(), 'uid': os.environ['TELEGRAM_CHAT_ID']}
+                st['_tg'] = {'key': hmac.new(b'WebAppData', os.environ['TELEGRAM_TOKEN'].encode(), hashlib.sha256).hexdigest(), 'uid': os.environ['TELEGRAM_CHAT_ID'], 'uids': [x.strip() for x in os.environ.get('TELEGRAM_EXTRA_IDS', '').split(',') if x.strip()]}
             boot = (post('/api/push', json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json') or b'').decode()
             if boot and boot != 'ok' and boot != BOOT[0]:                 # облако перезапустилось (или передатчик): картинки, переписку, открытые вопросы
                 sent.clear(); BOOT[0] = boot

@@ -202,7 +202,7 @@ def tg_ok(init):
         dcs = '\n'.join('%s=%s' % (k, kv[k]) for k in sorted(kv))
         good = hmac.new(bytes.fromhex(TG['key']), dcs.encode('utf-8'), hashlib.sha256).hexdigest()
         return (hmac.compare_digest(good, h) and time.time() - int(kv.get('auth_date', 0)) < 86400
-                and str(json.loads(kv.get('user') or '{}').get('id')) == str(TG['uid']))
+                and str(json.loads(kv.get('user') or '{}').get('id')) in {str(TG['uid'])} | {str(x) for x in TG.get('uids') or []})
     except Exception: return False
 
 

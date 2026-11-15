@@ -13,6 +13,9 @@ try:
 except Exception:
     CTX = ssl.create_default_context(cafile='/etc/ssl/cert.pem') if os.path.exists('/etc/ssl/cert.pem') else ssl.create_default_context()
 TOKEN = os.environ.get('TELEGRAM_TOKEN', ''); CHAT = os.environ.get('TELEGRAM_CHAT_ID', '')
+EXTRA = [x.strip() for x in os.environ.get('TELEGRAM_EXTRA_IDS', '').split(',') if x.strip()]   # кому ещё открыт бот и мини-приложение (брат; 2026-11-15) — id через запятую в .env
+ALLOWED = {str(CHAT)} | set(EXTRA)
+UNKNOWN = os.path.join(ROOT, 'logs', 'tg_unknown.json')            # кто писал боту без доступа: {id: имя} — чтобы владелец мог добавить
 
 
 def call(method, _t=40, **params):
@@ -69,7 +72,13 @@ def listen(handler):
                 offset = u['update_id'] + 1
                 msg = u.get('message') or {}; cb = u.get('callback_query') or {}
                 chat = (msg.get('chat') or (cb.get('message') or {}).get('chat') or {}).get('id')
-                if str(chat) != str(CHAT): continue                                   # чужим не отвечаем
+                if str(chat) not in ALLOWED:                                          # чужим не отвечаем; запоминаем, кто стучался
+                    try:
+                        u_ = (msg.get('from') or cb.get('from') or {}); known = json.load(open(UNKNOWN, encoding='utf-8')) if os.path.exists(UNKNOWN) else {}
+                        if chat and str(chat) not in known and len(known) < 50:
+                            known[str(chat)] = {'name': (u_.get('first_name') or '')[:40], 't': int(time.time())}; json.dump(known, open(UNKNOWN, 'w', encoding='utf-8'), ensure_ascii=False)
+                    except Exception: pass
+                    continue
                 if cb: call('answerCallbackQuery', callback_query_id=cb['id'])
                 text = msg.get('text') or cb.get('data') or ''
                 if text:
