@@ -6,7 +6,7 @@ NEWGRP = {'creationflags': 0x00000200 | 0x08000000} if WIN else {'start_new_sess
 
 
 def _row(pid):
-    try: return subprocess.run(['tasklist', '/FI', 'PID eq %d' % int(pid), '/FO', 'CSV', '/NH'], capture_output=True, text=True, timeout=20).stdout.lower()
+    try: return subprocess.run(['tasklist', '/FI', 'PID eq %d' % int(pid), '/FO', 'CSV', '/NH'], capture_output=True, timeout=20).stdout.decode('ascii', 'replace').lower()   # вывод в кодировке консоли (не UTF-8)
     except Exception: return ''
 
 
