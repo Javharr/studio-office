@@ -944,7 +944,7 @@ def show_review(post, d, kind, st, title):
         if os.path.exists(rv) and os.path.getmtime(rv) >= st.get('dreview_t', 0) and os.path.getmtime(rv) > mt:
             text = open(rv, encoding='utf-8').read().strip(); who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
             pipeline.save_status(d, dreview_late=mt)
-            if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I) and any(a.get('desk') == who and a.get('film') == f and a.get('review') == 'draft' for a in _load(ASKS, [])):
+            if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I):
                 answered(who, f); post({'desk': who, 'close_ask': f, 'review': 'draft'}); pipeline.save_status(d, shown_draft=None)
                 draft_fix(post, d, f, title, who, st.get('dreview_desk'), mt, text.split('\n', 1)[1].strip() if '\n' in text else ''); return
     if st.get('shown_' + kind) == mt: return
