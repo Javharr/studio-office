@@ -221,11 +221,19 @@ def acc_of(desk):
 
 def free(role, film=''):
     """свободный стол роли (Аниматор / Аниматор 2 …): не работает и не ждёт твоего ответа по другому ролику; все заняты — None."""
-    asks = _load(ASKS, []); lg = bool(pipeline.long_of(film))
+    asks = _load(ASKS, []); lg = bool(pipeline.long_of(film)); ok = []
     for k in TEAMS.get(role, (role,)):
         if role == 'animator' and (k in LONG_ANIMS) != lg: continue      # эпизоды лонга — только Аниматору лонгов, шорты — только остальным
         if k in ACC2_DESKS and acc_of(k) == 'acc2' and acc2_limited(): continue   # его аккаунт в лимите — новых роликов не даём
-        if k not in running and not busy(k) and not any(a.get('desk') == k and a.get('film') != film for a in asks): return k
+        if k not in running and not busy(k) and not any(a.get('desk') == k and a.get('film') != film for a in asks): ok.append(k)
+    if len(ok) < 2: return ok[0] if ok else None
+    load = {k: 0 for k in ok}                                            # свободных несколько — тому, кто ведёт меньше незаконченных роликов (2026-11-16: на ноутбуке все три ролика достались одному Аниматору)
+    for d in glob.glob(os.path.join(DRAFTS, '*', 'office.json')):
+        try:
+            k = _load(d, {}).get('desk')
+            if k in load and os.path.basename(os.path.dirname(d)) != film and pipeline.state(os.path.dirname(d)).get('stage') != 'готово': load[k] += 1
+        except Exception: pass
+    return min(ok, key=lambda k: load[k])
 
 
 def _advance(post):
