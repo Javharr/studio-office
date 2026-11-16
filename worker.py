@@ -1449,6 +1449,13 @@ def render_cmd(m, post):
                     if a.get('film') == os.path.basename(d): answered(a['desk'], a['film']); post({'desk': a['desk'], 'close_ask': a['film']})
             text = f'📺 «{t}» выпущен на YouTube — убрал в архив.' if rq.get('on') else f'↩ «{t}» вернул из архива в «Готово».'
             if rq.get('on'): event(f'«{t}» выпущен на YouTube', 'done', desk=desk)
+            if rq.get('on'):                                               # автоочистка: кадры рендера выпущенного ролика больше не нужны (финальное видео не трогаем)
+                def _clean(dirs=[x for _, x in longs.episodes(d)] if is_long else [d], t=t):
+                    try:
+                        import cleanup; fr = sum(cleanup.run(x, remote=not LAPNODE)[0] for x in dirs)
+                        if fr > 5e7: post({'desk': desk, 'role': 'bot', 'text': f'🧹 «{t}»: удалил кадры рендера — освободилось {fr / 1e9:.1f} ГБ. Видео, сцена и голоса на месте.'})
+                    except Exception as e: print(time.strftime('%H:%M:%S'), 'cleanup:', e, flush=True)
+                threading.Thread(target=_clean, daemon=True).start()
         elif rq.get('later'):
             src = os.path.join(DRAFTS, os.path.basename(rq['later'])); mk = os.path.join(src, '.later')
             if not os.path.isdir(src): text = 'Этого сценария уже нет.'
