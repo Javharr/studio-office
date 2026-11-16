@@ -728,7 +728,7 @@ def idle(desk):
 
 def draft_fix(post, d, f, title, anim, rvd, mt, body):
     """замечания Ревьюера по черновику → Аниматору (черновик на исправлении)."""
-    pipeline.save_status(d, fix_draft=mt)                           # → «черновик на исправлении»: Аниматор правит, офис покажет владельцу кадры исправленных мест
+    pipeline.save_status(d, fix_draft=mt, fix_draft_t=time.time(), draft_auto=None)   # → «черновик на исправлении»: Аниматор правит, офис покажет владельцу кадры исправленных мест
     dispatch({'id': 'fd%d' % (time.time() * 1000), 'desk': anim, 'film': f,
               'text': f'🔍 Ревьюер посмотрел черновик «{title}» и нашёл недочёты (stickmen/drafts/{f}/review_draft.md):\n{body[:3500]}\n\n'
                       f'Исправь, пересними кадры-превью ТОЛЬКО исправленных мест (stills + preview_sheet.png), черновик заново не рендери — '
@@ -803,6 +803,7 @@ def requeue_draft(post, d, st, title):
     if not (os.path.exists(sheet) and os.path.exists(mp4)): return
     mt = int(os.path.getmtime(sheet)); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
     if mt <= os.path.getmtime(mp4) or st.get('draft_auto') == mt or st.get('fix_draft_sheet') == mt or time.time() - mt < 120 or not idle(anim): return
+    if mt <= st.get('fix_draft_t', 0) or any(x.get('desk') == anim for x in bg().values()) or any(x.get('desk') == anim for x in _load(PAUSED, [])): return   # лист старше самой просьбы о правке / Аниматор ещё работает в фоне или на паузе по лимиту (2026-11-16: карточка «правки готовы» со старыми кадрами)
     rq = os.path.join(d, 'checks', 'request.json')                     # Аниматор ещё переснимает кадры через офис — подождать итога
     if os.path.exists(rq):
         try: dn = json.load(open(os.path.join(d, 'checks', 'done.json'), encoding='utf-8'))
@@ -899,7 +900,7 @@ def owner_fix(film, what):
     if what == 'кадры': pipeline.save_status(d, fix_sheet=mt, fix_by='owner', fix_t=time.time())
     else:                                                               # повторное «Поправить»: снять «ждёт OK», показать владельцу только новый лист, не прежний
         sh = os.path.join(d, 'preview_sheet.png')
-        pipeline.save_status(d, fix_draft=mt, draft_auto=None, fix_draft_sheet=int(os.path.getmtime(sh)) if os.path.exists(sh) else None)
+        pipeline.save_status(d, fix_draft=mt, fix_draft_t=time.time(), draft_auto=None, fix_draft_sheet=int(os.path.getmtime(sh)) if os.path.exists(sh) else None)
 
 
 def fresh(rv, st):
