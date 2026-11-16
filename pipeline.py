@@ -87,11 +87,11 @@ def state(d):
                 or (long_of(d) and os.path.exists(os.path.join(fin, 'finalize.json')))):   # эпизод лонга — в final/README не пишем, готов после проверки    # старые ролики (до офиса) — готовы и без строки
         out.update(stage='готово', stage_i=5, owner='', next='')
     elif mp4:                                                           # финал собран — Монтажёр: Whisper, коллаж, описание, строка в README
-        who = st.get('desk') if st.get('desk') in TEAMS['editor'] else 'editor'
+        who = st.get('desk') if st.get('desk') in TEAMS['editor'] else TEAMS['editor'][0]
         out.update(stage='монтаж: проверка и описание', stage_i=4, owner=who, next='Whisper, коллаж, описание и строка в final/README.md')
     elif st.get('approved') and os.path.exists(os.path.join(d, 'draft.mp4')) and not st.get('draft_ok'):
         if st.get('fix_draft') == int(os.path.getmtime(os.path.join(d, 'draft.mp4'))):   # ты попросил поправить — ждём новый черновик
-            who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+            who = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
             out.update(stage='черновик на исправлении', stage_i=4, owner=who, next='Исправить черновик по твоим замечаниям', review='draft')
             sh = os.path.join(d, 'preview_sheet.png')
             if os.path.exists(sh) and st.get('draft_auto') == int(os.path.getmtime(sh)):   # правки сделаны, кадры исправленных мест показаны владельцу
@@ -99,14 +99,14 @@ def state(d):
         else:
             dm = int(os.path.getmtime(os.path.join(d, 'draft.mp4')))
             if st.get('dreview_done') != dm and st.get('shown_draft') != dm:   # черновик сначала смотрит Ревьюер (лонги — с 2026-11-08, шорты — с 2026-11-11); уже показанный владельцу — не забирать
-                out.update(stage='черновик на проверке', stage_i=4, owner=st.get('dreview_desk') or 'reviewer', next='Посмотреть черновое видео до владельца', review='draft', dcheck=True)
+                out.update(stage='черновик на проверке', stage_i=4, owner=st.get('dreview_desk') or TEAMS['reviewer'][0], next='Посмотреть черновое видео до владельца', review='draft', dcheck=True)
             else:
                 out.update(stage='черновик ждёт OK', stage_i=4, owner='you', next='Посмотреть черновое видео', needs_ok=True, review='draft')
     elif st.get('approved'):
-        who = st.get('desk') if st.get('desk') in TEAMS['animator'] + TEAMS['editor'] else 'animator'
+        who = st.get('desk') if st.get('desk') in TEAMS['animator'] + TEAMS['editor'] else TEAMS['animator'][0]
         out.update(stage='рендер и сборка', stage_i=4, owner=who, next='Рендер и сборка')
     elif sheet:                                                         # кадры-превью: сначала Ревьюер, ошибки — Аниматору, потом владелец
-        mt = int(os.path.getmtime(os.path.join(d, 'preview_sheet.png'))); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+        mt = int(os.path.getmtime(os.path.join(d, 'preview_sheet.png'))); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
         if st.get('fix_sheet') == mt:                                   # ушли на исправление (Ревьюер или ты) — ждём новый лист
             out.update(stage='кадры на исправлении', stage_i=3, owner=anim, review='preview',
                        next='Исправить кадры по твоим замечаниям' if st.get('fix_by') == 'owner' else 'Исправить ошибки Ревьюера (review.md)')
@@ -118,9 +118,9 @@ def state(d):
         elif mt in (st.get('reviewed'), st.get('shown_preview')):
             out.update(stage='кадры ждут OK', stage_i=3, owner='you', next='Посмотреть кадры-превью', needs_ok=True, review='preview')
         else:
-            out.update(stage='кадры на проверке', stage_i=3, owner=st.get('review_desk') if st.get('review_desk') in TEAMS.get('reviewer', ()) else 'reviewer', next='Проверить кадры-превью', review='preview')
+            out.update(stage='кадры на проверке', stage_i=3, owner=st.get('review_desk') if st.get('review_desk') in TEAMS.get('reviewer', ()) else TEAMS['reviewer'][0], next='Проверить кадры-превью', review='preview')
     elif golosa:
-        who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'     # кто из аниматоров (свободного выбирает worker)
+        who = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]     # кто из аниматоров (свободного выбирает worker)
         out.update(stage='сцена', stage_i=3, owner=who, next='Делать сцену и кадры-превью')
         rq = os.path.join(d, 'checks', 'request.json')                 # заявка на проверки и превью — их гоняет офис (checkrun.py), Аниматор ждёт итога
         if os.path.exists(rq):
@@ -133,7 +133,7 @@ def state(d):
         vd = voice_dir(key, after) if st.get('desk') or st.get('script_ok') else None   # реплики ищем только у роликов, отданных в работу
         lines = len(glob.glob(os.path.join(vd, 'line*.wav'))) if vd else 0
         if st.get('desk') in TEAMS['voice'] or st.get('script_ok') or lines:
-            who = st.get('desk') if st.get('desk') in TEAMS['voice'] else 'voice'
+            who = st.get('desk') if st.get('desk') in TEAMS['voice'] else TEAMS['voice'][0]
             out.update(stage='озвучка', stage_i=2, owner=who, next='Собрать golosa.wav' if lines else 'Сделать голоса')
             if lines: out.update(voice_dir=os.path.basename(vd), voice_lines=lines)
         elif os.path.exists(os.path.join(d, 'сценарий.md')):

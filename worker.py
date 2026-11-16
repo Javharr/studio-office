@@ -278,7 +278,7 @@ def _advance(post):
             if not who: continue                                        # все аниматоры заняты — начнёт первый освободившийся
             if st.get('asked') in TEAMS['animator']:                    # старая карточка «Делать сцену?» — убрать
                 post({'desk': st['asked'], 'close_ask': f, 'review': None}); answered(st['asked'], f)
-            src = st.get('desk') if st.get('desk') in TEAMS['voice'] else 'voice'
+            src = st.get('desk') if st.get('desk') in TEAMS['voice'] else TEAMS['voice'][0]
             pipeline.save_status(d, asked=who, desk=who)
             post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🎙 Голоса для «{title}» готовы — начинаю сцену и кадры-превью.'})
             dispatch({'id': 'an%d' % (time.time() * 1000), 'desk': who, 'film': f, 'kind': 'take',
@@ -499,11 +499,11 @@ def check_long_montage(post):
                       f'Итог — {rrv}: первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ», дальше список с мм:сс и что не так. Только заметное зрителю.'}, post)
             event(f'Лонг «{t}»: общий монтаж — на проверку', 'handoff', desk='lanim', to=who)
             continue
-        if not fresh or not idle(rvd or 'reviewer'): continue
+        if not fresh or not idle(rvd or TEAMS['reviewer'][0]): continue
         text = open(rv, encoding='utf-8').read().strip(); pipeline.save_status(ld, greview_done=mt)
         msg = f'🔍 Общий монтаж лонга «{t}» проверен: ' + ('есть правки' if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I) else 'ошибок нет') + '. Итог — вкладка «Общий монтаж» в разделе «Лонг».'
-        post({'desk': rvd or 'reviewer', 'role': 'bot', 'text': msg}); notify(msg)
-        event(f'Лонг «{t}»: общий монтаж проверен', 'done', desk=rvd or 'reviewer')
+        post({'desk': rvd or TEAMS['reviewer'][0], 'role': 'bot', 'text': msg}); notify(msg)
+        event(f'Лонг «{t}»: общий монтаж проверен', 'done', desk=rvd or TEAMS['reviewer'][0])
 
 
 MAX_ACTIVE = 3                                                       # роликов в работе одновременно (озвучка → финал); владелец, 2026-10-31
@@ -704,7 +704,7 @@ def show_final(post, d, mp4, st, title):
     """финал собран → сообщение с видео в чат того, кто вёл ролик, + Telegram. Каждую версию — один раз."""
     mt = int(os.path.getmtime(mp4))
     if st.get('shown_final') == mt or time.time() - mt < 20: return     # (ещё пишется — подождём)
-    who = st.get('desk') if st.get('desk') in DESKS else 'animator'; rel = os.path.relpath(mp4, V); url = '/file?p=' + rel
+    who = st.get('desk') if st.get('desk') in DESKS else TEAMS['animator'][0]; rel = os.path.relpath(mp4, V); url = '/file?p=' + rel
     try:
         if UPLOAD: UPLOAD(url)
     except Exception as e: print('upload:', e, flush=True)
@@ -734,7 +734,7 @@ def draft_fix(post, d, f, title, anim, rvd, mt, body):
                       f'Исправь, пересними кадры-превью ТОЛЬКО исправленных мест (stills + preview_sheet.png), черновик заново не рендери — '
                       f'офис покажет владельцу черновик и кадры исправлений. В конце перезапиши stickmen/drafts/{f}/fixed.md: по строке на каждую правку «секунда (кадры) — что было → что стало», коротко, без путей — этот список владелец увидит на карточке.'}, post)
     post({'desk': anim, 'role': 'bot', 'film': f, 'text': f'🔍 Ревьюер вернул черновик «{title}» на исправление:\n{body[:1500]}'})
-    event(f'{name(rvd or "reviewer")} → {name(anim)}: черновик «{title}» — на исправление', 'handoff', desk=rvd or 'reviewer', to=anim)
+    event(f'{name(rvd or TEAMS['reviewer'][0])} → {name(anim)}: черновик «{title}» — на исправление', 'handoff', desk=rvd or TEAMS['reviewer'][0], to=anim)
 
 
 def check_long_draft(post, d, st, title):
@@ -742,7 +742,7 @@ def check_long_draft(post, d, st, title):
     ПРАВКИ → Аниматору (дальше как правки черновика: кадры исправленных мест → владельцу). ОК → True: показать черновик владельцу с заметкой."""
     f = os.path.basename(d); mp4 = os.path.join(d, 'draft.mp4'); mt = int(os.path.getmtime(mp4)); rv = os.path.join(d, 'review_draft.md')
     lg = bool(pipeline.long_of(f)); kind = 'эпизода лонга' if lg else 'шорта'
-    anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else ('lanim' if lg else 'animator')
+    anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else ('lanim' if lg else TEAMS['animator'][0])
     if st.get('dreview_done') == mt: return True
     if time.time() - mt < 60: return False                              # видео ещё пишется
     rvd = st.get('dreview_desk') if st.get('dreview_desk') in TEAMS['reviewer'] else None
@@ -772,12 +772,12 @@ def check_long_draft(post, d, st, title):
                   f'Итог — stickmen/drafts/{f}/review_draft.md: первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ», дальше список с секундами (мм:сс) и что не так. Только заметное зрителю.'}, post)
         event(f'{name(anim)} → {name(who)}: черновик «{title}» на проверку', 'handoff', desk=anim, to=who)
         return False
-    if not (os.path.exists(rv) and os.path.getmtime(rv) >= st.get('dreview_t', 0)) or not idle(rvd or 'reviewer'): return False
+    if not (os.path.exists(rv) and os.path.getmtime(rv) >= st.get('dreview_t', 0)) or not idle(rvd or TEAMS['reviewer'][0]): return False
     text = open(rv, encoding='utf-8').read().strip(); body = text.split('\n', 1)[1].strip() if '\n' in text else ''
     pipeline.save_status(d, dreview_done=mt)
     if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I):
         draft_fix(post, d, f, title, anim, rvd, mt, body); return False
-    event(f'{name(rvd or "reviewer")}: черновик «{title}» проверен — ошибок нет', 'done', desk=rvd or 'reviewer')
+    event(f'{name(rvd or TEAMS['reviewer'][0])}: черновик «{title}» проверен — ошибок нет', 'done', desk=rvd or TEAMS['reviewer'][0])
     return True
 
 
@@ -801,7 +801,7 @@ def requeue_draft(post, d, st, title):
     (черновик заново не рендерим — владелец 2026-11-07: «зачем время тратить, пусть покажет превью тех частей»). «Ок» → сразу финал, «Поправить» → снова Аниматору."""
     f = os.path.basename(d); sheet = os.path.join(d, 'preview_sheet.png'); mp4 = os.path.join(d, 'draft.mp4')
     if not (os.path.exists(sheet) and os.path.exists(mp4)): return
-    mt = int(os.path.getmtime(sheet)); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+    mt = int(os.path.getmtime(sheet)); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
     if mt <= os.path.getmtime(mp4) or st.get('draft_auto') == mt or st.get('fix_draft_sheet') == mt or time.time() - mt < 120 or not idle(anim): return
     if mt <= st.get('fix_draft_t', 0) or any(x.get('desk') == anim for x in bg().values()) or any(x.get('desk') == anim for x in _load(PAUSED, [])): return   # лист старше самой просьбы о правке / Аниматор ещё работает в фоне или на паузе по лимиту (2026-11-16: карточка «правки готовы» со старыми кадрами)
     rq = os.path.join(d, 'checks', 'request.json')                     # Аниматор ещё переснимает кадры через офис — подождать итога
@@ -840,7 +840,7 @@ def check_frames(post, d, st, title):
     """новые кадры-превью → Ревьюер проверяет их до владельца. ПРАВКИ → Аниматору на исправление (без владельца), ОК → показать владельцу.
     Каждую версию листа (mtime) — один раз; после ROUNDS кругов кадры видит владелец с замечаниями."""
     f = os.path.basename(d); sheet = os.path.join(d, 'preview_sheet.png'); rv = os.path.join(d, 'review.md'); mt = int(os.path.getmtime(sheet))
-    anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+    anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
     if st.get('fix_sheet') == mt:                                       # ушло Аниматору на исправление — ждём новый лист
         if (st.get('fix_by') != 'owner' and st.get('fix_job') not in jobs() and idle(anim) and not any(x['desk'] == anim for x in bg().values())
                 and not any(x.get('desk') == anim for x in _load(PAUSED, []))   # стол на паузе по лимиту Claude — правка ещё впереди, старый лист владельцу не показывать
@@ -848,7 +848,7 @@ def check_frames(post, d, st, title):
                 and time.time() - st.get('fix_t', 0) > 600): pipeline.save_status(d, reviewed=mt, fix_sheet=None)   # не пересохранил — решает владелец
         return
     if time.time() - mt < 30 or not idle(anim): return                  # аниматор ещё пишет кадры
-    n = len(glob.glob(os.path.join(d, 'stills', '*.png'))); rvd = st.get('review_desk') if st.get('review_desk') in TEAMS['reviewer'] else 'reviewer'
+    n = len(glob.glob(os.path.join(d, 'stills', '*.png'))); rvd = st.get('review_desk') if st.get('review_desk') in TEAMS['reviewer'] else TEAMS['reviewer'][0]
     if st.get('review_req') != mt or (st.get('review_job') not in jobs() and idle(rvd) and not fresh(rv, st) and time.time() - st.get('review_t', 0) > 120):
         who = next((k for k in [rvd] + list(TEAMS['reviewer']) if idle(k)), None)   # тот же Ревьюер (помнит прошлый круг) или свободный
         if not who: return                                              # все Ревьюеры заняты — подождём
@@ -938,18 +938,18 @@ def show_review(post, d, kind, st, title):
     mt = int(os.path.getmtime(path))
     if kind == 'preview' and st.get('fix_by') == 'reviewer' and checks_pending(d) and os.path.getmtime(os.path.join(d, 'checks', 'request.json')) > mt:
         # Аниматор уже правит по замечаниям Ревьюера, новые кадры в очереди офиса — старый лист владельцу не показываем (и убираем, если показали раньше)
-        pipeline.save_status(d, fix_sheet=mt, reviewed=None, shown_preview=None); who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+        pipeline.save_status(d, fix_sheet=mt, reviewed=None, shown_preview=None); who = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
         answered(who, f); post({'desk': who, 'close_ask': f, 'review': 'preview'}); return
     if kind == 'draft' and st.get('shown_draft') == mt and st.get('fix_draft') != mt and st.get('dreview_late') != mt:
         rv = os.path.join(d, 'review_draft.md')                          # Ревьюер ответил ПОСЛЕ показа (был на паузе по лимиту) и нашёл недочёты — забрать карточку, отдать Аниматору
         if os.path.exists(rv) and os.path.getmtime(rv) >= st.get('dreview_t', 0) and os.path.getmtime(rv) > mt:
-            text = open(rv, encoding='utf-8').read().strip(); who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+            text = open(rv, encoding='utf-8').read().strip(); who = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
             pipeline.save_status(d, dreview_late=mt)
             if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I):
                 answered(who, f); post({'desk': who, 'close_ask': f, 'review': 'draft'}); pipeline.save_status(d, shown_draft=None)
                 draft_fix(post, d, f, title, who, st.get('dreview_desk'), mt, text.split('\n', 1)[1].strip() if '\n' in text else ''); return
     if st.get('shown_' + kind) == mt: return
-    who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+    who = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
     url = '/file?p=' + os.path.relpath(path, V)
     try:
         if UPLOAD: UPLOAD(url)
@@ -1412,7 +1412,7 @@ def assign_film(f, new, post):
     return f'«{title}»: {name(old)} остановлен, продолжает {name(new)}.'
 
 
-RENDER_DESK = 'lap_edit' if NODE == 'lap' else 'editor'                                               # от чьего имени сообщения очереди рендера
+RENDER_DESK = 'lap_edit' if NODE == 'lap' else TEAMS['editor'][0]                                               # от чьего имени сообщения очереди рендера
 
 
 def render_cmd(m, post):
@@ -1498,7 +1498,7 @@ def render_cmd(m, post):
             text = f'🗑 Убрал из очереди рендера: {renders.KIND[j["kind"]]} «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}».' if j else 'Этого задания в очереди уже нет.'
         else:
             a = rq['add']; f = os.path.basename(str(a.get('film', ''))); kind = 'final' if a.get('kind') == 'final' else 'draft'; d = os.path.join(DRAFTS, f)
-            if not LAPNODE and renders.is_lap(f): renders.lap_pull(f); d = renders.fdir(f)   # ролик ноутбука: забрать свежую сцену и рецепт, рендер — в общей очереди
+            if not LAPNODE and (renders.is_lap(f) or not os.path.isdir(d)): renders.lap_pull(f); d = renders.fdir(f)   # на Маке ролика нет — он написан на ноутбуке (номера с 500): забрать оттуда   # ролик ноутбука: забрать свежую сцену и рецепт, рендер — в общей очереди
             if not os.path.isdir(d): raise ValueError('нет ролика ' + f)
             if LAPNODE:                                                    # ноутбук: одобрение отмечаем здесь, сам рендер — в общую очередь на Маке
                 if rq.get('approve') == 'preview': set_film(f, approved=True, **({'draft_ok': True, 'skip_draft': True} if kind == 'final' else {}))
