@@ -790,7 +790,7 @@ def fixed_list(d, mp4):
     elif os.path.exists(rv):
         for x in open(rv, encoding='utf-8', errors='replace').read().splitlines()[1:]:
             if re.match(r'\s*(Сделано|Мелочи|Проверено)', x): break
-            if x.strip().startswith('-'): rows.append(x.strip().lstrip('- ').strip())
+            if x.strip(): rows.append(x.strip().lstrip('-•* ').strip())      # Ревьюер пишет и без «-» («00:21–00:23: …») — берём каждую строку (2026-11-16: карточка без списка недочётов)
         head = 'Что нашёл Ревьюер (Аниматор список исправлений не записал):'
     rows = [r if len(r) <= 220 else r[:217] + '…' for r in rows[:8]]
     return ('\n\n' + head + '\n' + '\n'.join('• ' + r for r in rows) + '\n') if rows else ''
