@@ -313,11 +313,16 @@ DESKS['lap_writer'] = ('Сценарист · ноутбук', 'lap', VIDEOS, DE
     'дальше ролик ведут Озвучка, Аниматор, Ревьюер и Монтажёр ноутбука.'), False)
 MODELS['lap_writer'] = MODELS['writer']
 # второй Аниматор ноутбука (владелец, 2026-11-16: «создай ноутбуку второго аниматора чтобы было легче ему») — два ролика в сцене одновременно
-DESKS['lap_anim2'] = ('Аниматор 2 · ноутбук',) + DESKS['lap_anim'][1:3] + (DESKS['lap_anim'][3] + '\n\nНа ноутбуке два Аниматора (lap_anim и lap_anim2): каждый ведёт свой ролик, чужой ролик и его файлы сцены не трогай.',) + DESKS['lap_anim'][4:]
+DESKS['lap_anim2'] = ('Аниматор 2 · ноутбук',) + DESKS['lap_anim'][1:3] + (DESKS['lap_anim'][3] + '\n\nНа ноутбуке три Аниматора (lap_anim, lap_anim2, lap_anim3): каждый ведёт свой ролик, чужой ролик и его файлы сцены не трогай.',) + DESKS['lap_anim'][4:]
 MODELS['lap_anim2'] = MODELS['lap_anim']
-LAP_ANIMS = ('lap_anim', 'lap_anim2')
+# третий Аниматор и второй Ревьюер ноутбука (владелец, 2026-11-16)
+DESKS['lap_anim3'] = ('Аниматор 3 · ноутбук',) + DESKS['lap_anim2'][1:]
+MODELS['lap_anim3'] = MODELS['lap_anim']
+DESKS['lap_rev2'] = ('Ревьюер 2 · ноутбук',) + DESKS['lap_rev'][1:]
+MODELS['lap_rev2'] = MODELS['lap_rev']
+LAP_ANIMS = ('lap_anim', 'lap_anim2', 'lap_anim3'); LAP_REVS = ('lap_rev', 'lap_rev2')
 if NODE == 'lap':                                         # на ноутбуке команда — только его столы; Сценариста, ПМ, дизайнеров, обложек и лонгов там нет
-    TEAMS = {r: (k,) for r, k in LAP.items()}; TEAMS['designer'] = (); TEAMS['animator'] = LAP_ANIMS
+    TEAMS = {r: (k,) for r, k in LAP.items()}; TEAMS['designer'] = (); TEAMS['animator'] = LAP_ANIMS; TEAMS['reviewer'] = LAP_REVS
     NEXT = {k: LAP['editor'] for k in LAP_ANIMS}
 is_lap = lambda desk: str(desk or '').startswith('lap_')
 

@@ -289,7 +289,7 @@ def start_vqueue(j, rc, only=None):
 
 def anim_of(film):
     if is_lap(film):
-        d = pipeline.status(fdir(film)).get('desk'); return d if d in ('lap_anim', 'lap_anim2') else 'lap_anim'                                  # ролик ноутбука — его Аниматор (сообщение уйдёт туда через облако)
+        d = pipeline.status(fdir(film)).get('desk'); return d if str(d).startswith('lap_anim') else 'lap_anim'                                  # ролик ноутбука — его Аниматор (сообщение уйдёт туда через облако)
     st = pipeline.status(os.path.join(DRAFTS, film)); return st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
 
 
