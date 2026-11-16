@@ -726,6 +726,17 @@ def idle(desk):
             and not any(x['desk'] == desk and not x.get('answered') and pid_alive(x['pid']) for x in bg().values()))
 
 
+def draft_fix(post, d, f, title, anim, rvd, mt, body):
+    """замечания Ревьюера по черновику → Аниматору (черновик на исправлении)."""
+    pipeline.save_status(d, fix_draft=mt)                           # → «черновик на исправлении»: Аниматор правит, офис покажет владельцу кадры исправленных мест
+    dispatch({'id': 'fd%d' % (time.time() * 1000), 'desk': anim, 'film': f,
+              'text': f'🔍 Ревьюер посмотрел черновик «{title}» и нашёл недочёты (stickmen/drafts/{f}/review_draft.md):\n{body[:3500]}\n\n'
+                      f'Исправь, пересними кадры-превью ТОЛЬКО исправленных мест (stills + preview_sheet.png), черновик заново не рендери — '
+                      f'офис покажет владельцу черновик и кадры исправлений. В конце перезапиши stickmen/drafts/{f}/fixed.md: по строке на каждую правку «секунда (кадры) — что было → что стало», коротко, без путей — этот список владелец увидит на карточке.'}, post)
+    post({'desk': anim, 'role': 'bot', 'film': f, 'text': f'🔍 Ревьюер вернул черновик «{title}» на исправление:\n{body[:1500]}'})
+    event(f'{name(rvd or "reviewer")} → {name(anim)}: черновик «{title}» — на исправление', 'handoff', desk=rvd or 'reviewer', to=anim)
+
+
 def check_long_draft(post, d, st, title):
     """черновик эпизода лонга → Ревьюер смотрит видео до владельца (на видео недочёты видно лучше, чем на кадрах). Один круг на версию.
     ПРАВКИ → Аниматору (дальше как правки черновика: кадры исправленных мест → владельцу). ОК → True: показать черновик владельцу с заметкой."""
@@ -735,7 +746,7 @@ def check_long_draft(post, d, st, title):
     if st.get('dreview_done') == mt: return True
     if time.time() - mt < 60: return False                              # видео ещё пишется
     rvd = st.get('dreview_desk') if st.get('dreview_desk') in TEAMS['reviewer'] else None
-    if st.get('dreview_req') != mt or (st.get('dreview_job') not in jobs() and rvd and idle(rvd)
+    if st.get('dreview_req') != mt or (st.get('dreview_job') not in jobs() and rvd and idle(rvd) and not any(x.get('desk') == rvd for x in _load(PAUSED, []))
                                        and not (os.path.exists(rv) and os.path.getmtime(rv) >= st.get('dreview_t', 0)) and time.time() - st.get('dreview_t', 0) > 300):
         tries = st.get('dreview_tries', 0) + 1 if st.get('dreview_req') == mt else 1
         if tries > 2: pipeline.save_status(d, dreview_done=mt); return True   # Ревьюер не отвечает — пусть смотрит владелец
@@ -765,14 +776,7 @@ def check_long_draft(post, d, st, title):
     text = open(rv, encoding='utf-8').read().strip(); body = text.split('\n', 1)[1].strip() if '\n' in text else ''
     pipeline.save_status(d, dreview_done=mt)
     if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I):
-        pipeline.save_status(d, fix_draft=mt)                           # → «черновик на исправлении»: Аниматор правит, офис покажет владельцу кадры исправленных мест
-        dispatch({'id': 'fd%d' % (time.time() * 1000), 'desk': anim, 'film': f,
-                  'text': f'🔍 Ревьюер посмотрел черновик «{title}» и нашёл недочёты (stickmen/drafts/{f}/review_draft.md):\n{body[:3500]}\n\n'
-                          f'Исправь, пересними кадры-превью ТОЛЬКО исправленных мест (stills + preview_sheet.png), черновик заново не рендери — '
-                          f'офис покажет владельцу черновик и кадры исправлений. В конце перезапиши stickmen/drafts/{f}/fixed.md: по строке на каждую правку «секунда (кадры) — что было → что стало», коротко, без путей — этот список владелец увидит на карточке.'}, post)
-        post({'desk': anim, 'role': 'bot', 'film': f, 'text': f'🔍 Ревьюер вернул черновик «{title}» на исправление:\n{body[:1500]}'})
-        event(f'{name(rvd or "reviewer")} → {name(anim)}: черновик «{title}» — на исправление', 'handoff', desk=rvd or 'reviewer', to=anim)
-        return False
+        draft_fix(post, d, f, title, anim, rvd, mt, body); return False
     event(f'{name(rvd or "reviewer")}: черновик «{title}» проверен — ошибок нет', 'done', desk=rvd or 'reviewer')
     return True
 
@@ -935,6 +939,14 @@ def show_review(post, d, kind, st, title):
         # Аниматор уже правит по замечаниям Ревьюера, новые кадры в очереди офиса — старый лист владельцу не показываем (и убираем, если показали раньше)
         pipeline.save_status(d, fix_sheet=mt, reviewed=None, shown_preview=None); who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
         answered(who, f); post({'desk': who, 'close_ask': f, 'review': 'preview'}); return
+    if kind == 'draft' and st.get('shown_draft') == mt and st.get('fix_draft') != mt and st.get('dreview_late') != mt:
+        rv = os.path.join(d, 'review_draft.md')                          # Ревьюер ответил ПОСЛЕ показа (был на паузе по лимиту) и нашёл недочёты — забрать карточку, отдать Аниматору
+        if os.path.exists(rv) and os.path.getmtime(rv) >= st.get('dreview_t', 0) and os.path.getmtime(rv) > mt:
+            text = open(rv, encoding='utf-8').read().strip(); who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
+            pipeline.save_status(d, dreview_late=mt)
+            if re.search(r'ВЕРДИКТ:\s*ПРАВК', text, re.I) and any(a.get('desk') == who and a.get('film') == f and a.get('review') == 'draft' for a in _load(ASKS, [])):
+                answered(who, f); post({'desk': who, 'close_ask': f, 'review': 'draft'}); pipeline.save_status(d, shown_draft=None)
+                draft_fix(post, d, f, title, who, st.get('dreview_desk'), mt, text.split('\n', 1)[1].strip() if '\n' in text else ''); return
     if st.get('shown_' + kind) == mt: return
     who = st.get('desk') if st.get('desk') in TEAMS['animator'] else 'animator'
     url = '/file?p=' + os.path.relpath(path, V)
