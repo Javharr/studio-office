@@ -15,6 +15,9 @@ except Exception:
 TOKEN = os.environ.get('TELEGRAM_TOKEN', ''); CHAT = os.environ.get('TELEGRAM_CHAT_ID', '')
 EXTRA = [x.strip() for x in os.environ.get('TELEGRAM_EXTRA_IDS', '').split(',') if x.strip()]   # кому ещё открыт бот и мини-приложение (брат; 2026-11-15) — id через запятую в .env
 ALLOWED = {str(CHAT)} | set(EXTRA)
+OWNER = CHAT
+if os.environ.get('OFFICE_NODE') == 'lap' and os.environ.get('TELEGRAM_NOTIFY_ID'):   # второй офис: вопросы и видео его роликов — тому, кто на нём работает (брат), а не владельцу (2026-11-17)
+    CHAT = os.environ['TELEGRAM_NOTIFY_ID'].strip(); ALLOWED.add(str(CHAT))
 UNKNOWN = os.path.join(ROOT, 'logs', 'tg_unknown.json')            # кто писал боту без доступа: {id: имя} — чтобы владелец мог добавить
 
 
