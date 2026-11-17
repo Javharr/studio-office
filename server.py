@@ -303,7 +303,7 @@ class H(BaseHTTPRequestHandler):
                 text = ('YouTube: выпущен — ' if rq['on'] else 'YouTube: вернуть из архива — ') + str(d.get('title') or film)[:80]
             if not rq: return self.send(400, b'bad request', 'text/plain')
             fid = rq.get('later') or rq.get('drop') or rq.get('pub') or (rq.get('add') or {}).get('film') or (rq.get('assign') or {}).get('film')
-            lapf = bool(fid) and any(f.get('id') == fid for pn in PUSHED_N.values() for f in (pn['state'] or {}).get('films') or [])   # ролик ноутбука — команду выполняет его офис
+            lapf = bool(fid) and any(f.get('id') == fid for pn in PUSHED_N.values() for f in (pn['state'] or {}).get('films') or []) or str(rq.get('cancel') or (rq.get('setdevs') or {}).get('id') or '').startswith('lr')   # ролик ноутбука — команду выполняет его офис
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': 'lap_edit' if lapf else 'studio', 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued', 'rq': rq}
             MSGS.append(m); del MSGS[:-600]
             return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
@@ -464,6 +464,7 @@ class H(BaseHTTPRequestHandler):
                 for k in ('desks', 'jobs', 'acc'):
                     st[k] = dict(st.get(k) or {}, **{d: v for d, v in (ns.get(k) or {}).items() if NODE_OF(d) == nd})
                 st['takes'] = dict(st.get('takes') or {}, **(ns.get('takes') or {}))
+                st['renders'] = [j for j in st.get('renders') or [] if not (j.get('node') == nd and j.get('pos'))] + [dict(j, node=nd) for j in ns.get('renders') or []]   # очередь рендера второго офиса
                 st['events'] = sorted((st.get('events') or []) + [dict(e, node=nd) for e in ns.get('events') or []], key=lambda e: e.get('t') or 0)[-40:]
             st['takes'] = dict(st.get('takes') or {}, **{m['film']: m['desk'] for m in MSGS if m['role'] == 'user' and m.get('kind') == 'take' and m.get('film') and m['state'] != 'done'})   # + ещё не дошедшие до Мака
             chat = {}
@@ -687,7 +688,8 @@ def snapshot():
         render = state['render']; at = state['render_at']
     fl = films()
     try:
-        import renders; rv = renders.view()                             # очередь рендера (только на Маке)
+        import renders; rv = renders.view()                             # очередь рендера Мака
+        if os.environ.get('OFFICE_NODE') == 'lap': import lapq; rv = lapq.view()   # у ноутбука — своя
         for f in fl:
             j = next((x for x in rv if x['film'] == f['id'] and x['pos']), None)
             if j: f['rjob'] = j

@@ -13,6 +13,7 @@ from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC
 import pipeline
 import renders
 import longs
+import lapq
 import plat
 from staff import NODE, is_lap as staff_is_lap
 STUDIO_DEPTS = ('studio', 'long', 'lap')                               # комнаты, где делают ролики (ноутбук — та же студия, другая машина)
@@ -1491,10 +1492,10 @@ def render_cmd(m, post):
         elif rq.get('assign'):
             text = assign_film(rq['assign'].get('film', ''), rq['assign'].get('desk', ''), post)
         elif rq.get('setdevs'):
-            j = renders.set_devs(rq['setdevs'].get('id', ''), renders.parse_devs(rq['setdevs'].get('devs', '')))
+            j = (lapq if LAPNODE else renders).set_devs(rq['setdevs'].get('id', ''), renders.parse_devs(rq['setdevs'].get('devs', '')))
             text = (f'🖥 «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}»: рендерят {renders.devs_text(j["devs"])}.' if j else 'Машины не поменял: задания уже нет или не выбрана ни одна.')
         elif rq.get('cancel'):
-            j = renders.cancel(rq['cancel'])
+            j = (lapq if LAPNODE else renders).cancel(rq['cancel'])
             text = f'🗑 Убрал из очереди рендера: {renders.KIND[j["kind"]]} «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}».' if j else 'Этого задания в очереди уже нет.'
         else:
             a = rq['add']; f = os.path.basename(str(a.get('film', ''))); kind = 'final' if a.get('kind') == 'final' else 'draft'; d = os.path.join(DRAFTS, f)
@@ -1505,10 +1506,11 @@ def render_cmd(m, post):
                 if rq.get('approve') == 'draft': set_film(f, draft_ok=True)
                 answered(desk, f)
                 if not os.path.exists(os.path.join(d, 'render.json')): raise ValueError(f'у «{pipeline.title_of(d)}» ещё нет render.json — Аниматор ноутбука должен записать рецепт')
-                ENQUEUE({'desk': 'studio', 'text': f'Рендер с ноутбука: {renders.KIND[kind]} «{pipeline.title_of(d)}»', 'rq': {'add': {'film': f, 'kind': kind, 'devs': a.get('devs') or ''}}})
+                jq, n = lapq.add(f, kind, lapq.parse_devs(a.get('devs') or ''))     # ноутбук — хозяин своих роликов (2026-11-17): своя очередь, сам считает и склеивает; Мак помогает, если выбран
                 post({'id': m['id'], 'desk': desk, 'role': 'bot', 'film': f, 'final': True,
-                      'text': f'🖥 {renders.KIND[kind].capitalize()} «{pipeline.title_of(d)}» отправил в общую очередь рендера (на Маке). Готовое видео вернётся сюда само.'})
-                event(f'Рендер: {renders.KIND[kind]} «{pipeline.title_of(d)}» — в общую очередь', 'handoff', desk=desk); return
+                      'text': f'🖥 {renders.KIND[kind].capitalize()} «{pipeline.title_of(d)}» — в очереди рендера ноутбука, №{n} ({renders.devs_text(jq["devs"])}). '
+                              + ('Мак подключится, когда освободится от своих роликов.' if 'mac' in jq['devs'] else 'Считает только ноутбук.')})
+                event(f'Рендер: {renders.KIND[kind]} «{pipeline.title_of(d)}» в очереди ноутбука №{n}', 'handoff', desk=desk); return
             if rq.get('approve') == 'preview': set_film(f, approved=True, **({'draft_ok': True, 'skip_draft': True} if kind == 'final' else {}))
             if rq.get('approve') == 'draft': set_film(f, draft_ok=True)
             answered(desk, f)
@@ -1714,9 +1716,10 @@ def loop(get, post):
                 try: check_runner(post)
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'checks:', e, flush=True)
             if time.time() - plast > 60: plast = time.time(); unpause(post); unhold(post)   # лимит Claude сбросился — продолжить прерванное
-            if not LAPNODE and time.time() - rlast > 15:                    # очередь рендера (одна на всех, на Маке): следить / запускать следующий
-                rlast = time.time()
-                renders.tick({'post': post, 'dispatch': lambda m: dispatch(m, post), 'notify': notify, 'event': event, 'name': name})
+            if time.time() - rlast > 15:                                    # очередь рендера: у Мака своя (renders), у ноутбука своя (lapq); Мак ещё и помогает ноутбуку, когда выбран и свободен
+                rlast = time.time(); ctx_ = {'post': post, 'dispatch': lambda m: dispatch(m, post), 'notify': notify, 'event': event, 'name': name}
+                if LAPNODE: lapq.tick(ctx_)
+                else: renders.tick(ctx_); lapq.help_tick(ctx_)
         except Exception as e:
             print(time.strftime('%H:%M:%S'), 'worker:', e, flush=True)
         time.sleep(4)
