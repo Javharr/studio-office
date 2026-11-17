@@ -53,7 +53,7 @@ lock = threading.Lock()
 def sh(cmd, env=None, timeout=40):
     try:
         e = dict(os.environ, **(env or {}))
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=e).stdout
+        return subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, env=e).stdout
     except Exception:
         return ''
 
@@ -114,7 +114,7 @@ def _dur(p):
     """длительность видео (ffprobe; запоминаем по времени файла)."""
     k = (p, os.path.getmtime(p))
     if k not in DUR:
-        try: DUR[k] = round(float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p], capture_output=True, text=True, timeout=20).stdout), 1)
+        try: DUR[k] = round(float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20).stdout), 1)
         except Exception: DUR[k] = 0
     return DUR[k]
 
@@ -465,6 +465,10 @@ class H(BaseHTTPRequestHandler):
                     st[k] = dict(st.get(k) or {}, **{d: v for d, v in (ns.get(k) or {}).items() if NODE_OF(d) == nd})
                 st['takes'] = dict(st.get('takes') or {}, **(ns.get('takes') or {}))
                 st['renders'] = [j for j in st.get('renders') or [] if not (j.get('node') == nd and j.get('pos'))] + [dict(j, node=nd) for j in ns.get('renders') or []]   # очередь рендера второго офиса
+                for f in st['films']:                                      # ролик второго офиса стоит в очереди рендера (своей или Мака) — карточка показывает очередь, а не «ход за Аниматором»
+                    if f.get('node') == nd and not f.get('rjob'):
+                        jr = next((j for j in st['renders'] if j.get('film') == f['id'] and j.get('pos')), None)
+                        if jr: f['rjob'] = jr
                 st['events'] = sorted((st.get('events') or []) + [dict(e, node=nd) for e in ns.get('events') or []], key=lambda e: e.get('t') or 0)[-40:]
             st['takes'] = dict(st.get('takes') or {}, **{m['film']: m['desk'] for m in MSGS if m['role'] == 'user' and m.get('kind') == 'take' and m.get('film') and m['state'] != 'done'})   # + ещё не дошедшие до Мака
             chat = {}

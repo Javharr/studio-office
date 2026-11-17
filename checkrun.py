@@ -64,7 +64,7 @@ try:
                 for fn in fs:
                     if fn in fresh and fn.startswith('still_'): shutil.copy2(os.path.join(dp, fn), os.path.join(src_dir, fn))
         r = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'sheet.py'), src_dir, os.path.join(ck, 'sheet.png'),
-                            '--labels', json.dumps(rq.get('labels') or {}, ensure_ascii=False)], capture_output=True, text=True)
+                            '--labels', json.dumps(rq.get('labels') or {}, ensure_ascii=False)], capture_output=True, text=True, encoding='utf-8', errors='replace')
         done['sheet'] = os.path.exists(os.path.join(ck, 'sheet.png')) and r.returncode == 0
     rj = os.path.join(d, 'render.json')                                  # рецепт рендера — черновик, если Аниматор ещё не писал
     if not os.path.exists(rj):

@@ -116,7 +116,7 @@ def busy(desk):
 def finalize_film(d, f, title, who, mp4, post):
     """монтаж без Claude (finalize.py): Whisper против реплик, коллаж, описание, строка в README. Монтажёра зовём, только если что-то не так."""
     try:
-        r = subprocess.run([sys.executable, os.path.join(HERE, 'finalize.py'), d], capture_output=True, text=True, timeout=1200)
+        r = subprocess.run([sys.executable, os.path.join(HERE, 'finalize.py'), d], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=1200)
         res = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
     except Exception as e: res = {'ok': False, 'problems': ['finalize.py: %s' % e]}
     fin = os.path.dirname(mp4); rel = os.path.relpath(fin, V)
@@ -647,7 +647,7 @@ def autopilot(post):
         if sp and os.path.exists(sp):
             if os.path.getmtime(sp) > mt + 60: why = 'сцена менялась после листа кадров — жду новые кадры'
             else:
-                r = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'v2check.py'), sp], capture_output=True, text=True, timeout=30)
+                r = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'v2check.py'), sp], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30)
                 old = [x for x in r.stdout.splitlines() if x.startswith('OLDVER')]
                 if old: why = 'в сцене старые версии (%d) — вернул Аниматору' % len(old)
         title = pipeline.title_of(d); anim = renders.anim_of(f)
@@ -697,7 +697,7 @@ def lessons():
 
 
 def duration(path):
-    try: return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True, timeout=20).stdout)
+    try: return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20).stdout)
     except Exception: return 0
 
 

@@ -15,7 +15,7 @@ res = {'t': time.time(), 'mp4': os.path.relpath(mp4, V), 'problems': []}
 norm = lambda t: re.sub(r'[^а-яёa-z0-9 ]', ' ', t.lower().replace('ё', 'е'))
 
 # 1) Whisper: реплики из «Реплики для AI Studio» (текст в «…») против расшифровки
-w = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'whisper_check.py'), mp4], capture_output=True, text=True, timeout=900).stdout
+w = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'whisper_check.py'), mp4], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=900).stdout
 open(os.path.join(fin, 'whisper.txt'), 'w', encoding='utf-8').write(w)
 heard = norm(' '.join(l.split(' ', 1)[1] if ' ' in l else l for l in w.splitlines()))
 part = sc[sc.find('## Реплики'):] if '## Реплики' in sc else sc
@@ -47,7 +47,7 @@ if desc: open(os.path.join(fin, 'описание.txt'), 'w', encoding='utf-8').
 elif not pipeline.long_of(d): res['problems'].append('в сценарии нет блока «## Название / описание» с ```…```')   # у эпизода лонга описание — в плане
 
 # 3) коллаж: 8 кадров по ролику, 4 × 2
-dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4], capture_output=True, text=True).stdout or 0)
+dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout or 0)
 res['sec'] = round(dur, 1)
 from PIL import Image
 tmp = os.path.join(fin, '_collage_tmp'); os.makedirs(tmp, exist_ok=True); tiles = []

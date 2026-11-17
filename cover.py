@@ -78,7 +78,7 @@ def style(im, text):
 def make(d, fin, mp4, title):
     try: rc = json.load(open(os.path.join(d, 'render.json'), encoding='utf-8')).get('cover') or {}
     except (OSError, ValueError): rc = {}
-    dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4], capture_output=True, text=True).stdout or 0)
+    dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout or 0)
     t = (int(rc['frame']) - 1) / FPS if rc.get('frame') else dur * 0.35
     try: rj = json.load(open(os.path.join(d, 'render.json'), encoding='utf-8'))
     except (OSError, ValueError): rj = {}
