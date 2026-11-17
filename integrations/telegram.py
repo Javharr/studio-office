@@ -43,13 +43,55 @@ def send(text, buttons=None, to=None):
             else: time.sleep(3 * (attempt + 1))
 
 
+PEND = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tg_pending.json')   # видео и кадры, которые не дошли: досылаем сами
+
+
+def _pend_load():
+    try: return json.load(open(PEND, encoding='utf-8'))
+    except (OSError, ValueError): return []
+
+
+def _pend_save(x):
+    try: json.dump(x, open(PEND, 'w', encoding='utf-8'), ensure_ascii=False)
+    except OSError as e: print('telegram pending:', e, flush=True)
+
+
 def send_media(path, caption='', to=None):
-    """картинка (как фото) или видео .mp4 владельцу с подписью; не вышло (нет файла, больше 50 МБ, сеть) — хотя бы текст."""
+    """картинка (как фото) или видео .mp4 владельцу с подписью; не вышло из-за сети — текст сразу, а сам файл офис досылает позже (retry_pending)."""
     if not (TOKEN and CHAT): return None
     if to and len(to) > 1:
         res = [send_media(path, caption, [x]) for x in to]; return next((r for r in res if r), None)
     chat_ = (to or [CHAT])[0]
-    try:
+    try: return _media(path, caption, chat_)
+    except Exception as e:
+        print('telegram media:', e, flush=True)
+        if os.path.exists(path) and 'больше 50' not in str(e):             # владелец 2026-11-17: «почему мне так и не скинули черновое лонга» — текст «не дошло» был тупиком
+            q = [x for x in _pend_load() if not (x.get('path') == path and x.get('chat') == chat_)]
+            q.append({'path': path, 'caption': caption, 'chat': chat_, 't': time.time(), 'tries': 0, 'mt': os.path.getmtime(path)}); _pend_save(q[-40:])
+            return send(caption + '\n\n⚠️ Видео пока не дошло (сеть) — дошлю сам, как только сеть вернётся.', None, [chat_])
+        return send(caption + '\n\n⚠️ Видео не отправить: ' + str(e)[:80], None, [chat_])
+
+
+def retry_pending():
+    """досылка не дошедших видео и кадров: зовёт офис раз в несколько минут; 40 попыток (≈3 ч), потом честно говорит, что не смог."""
+    q = _pend_load()
+    if not q: return 0
+    left = []; sent = 0
+    for x in q:
+        p_ = x.get('path', '')
+        if not os.path.exists(p_) or os.path.getmtime(p_) != x.get('mt'): continue      # файла нет или он уже другой (новая версия уйдёт своей карточкой)
+        try:
+            _media(p_, '📎 Досылаю: ' + x.get('caption', ''), x['chat'], attempts=1); sent += 1
+            print(time.strftime('%H:%M:%S'), 'telegram: дослал', os.path.basename(os.path.dirname(p_)), os.path.basename(p_), flush=True)
+        except Exception as e:
+            x['tries'] = x.get('tries', 0) + 1
+            if x['tries'] < 40: left.append(x)
+            else: send('⚠️ Так и не смог отправить видео: ' + x.get('caption', '')[:200] + '\nФайл: ' + p_, None, [x['chat']])
+    _pend_save(left); return sent
+
+
+def _media(path, caption, chat_, attempts=4):
+    if True:
         if path.lower().endswith('.mp4'):
             data = open(path, 'rb').read(); method, field, fname, ctype = 'sendVideo', 'video', 'draft.mp4', 'video/mp4'
             if len(data) > 49_000_000: raise ValueError('видео больше 50 МБ')
@@ -63,16 +105,14 @@ def send_media(path, caption='', to=None):
         b = uuid.uuid4().hex; f = lambda k, v: f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
         body = (f('chat_id', chat_) + f('caption', caption[:1000]) + (f('supports_streaming', 'true') if field == 'video' else b'')
                 + f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{fname}"\r\nContent-Type: {ctype}\r\n\r\n'.encode() + data + f'\r\n--{b}--\r\n'.encode())
-        for attempt in range(4):                                         # сеть до Telegram рвётся (Broken pipe, таймауты) — повторить, а не сдаваться сразу
+        for attempt in range(attempts):                                  # сеть до Telegram рвётся (Broken pipe, таймауты) — повторить, а не сдаваться сразу
             try:
                 rq = urllib.request.Request(f'https://api.telegram.org/bot{TOKEN}/{method}', data=body, headers={'Content-Type': 'multipart/form-data; boundary=' + b})
                 with urllib.request.urlopen(rq, timeout=180, context=CTX) as r: return json.load(r)
             except Exception as e:
                 print('telegram media (попытка %d):' % (attempt + 1), e, flush=True)
-                if attempt == 3: raise
+                if attempt == attempts - 1: raise
                 time.sleep(10 * (attempt + 1))
-    except Exception as e:
-        print('telegram media:', e, flush=True); return send(caption + '\n\n⚠️ Видео не дошло (сеть) — посмотри его на сайте.', None, [chat_])
 
 
 def listen(handler):

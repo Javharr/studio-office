@@ -30,3 +30,4 @@ owner_fixes.json
 peer_state.json
 sync_state.json
 lapq.json
+tg_pending.json

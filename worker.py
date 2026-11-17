@@ -1694,7 +1694,7 @@ def recover(post):
 
 
 def loop(get, post):
-    last, rlast, plast, code = 0, 0, 0, code_mtime()
+    last, rlast, plast, tglast, code = 0, 0, 0, 0, code_mtime()
     recover(post)
     while True:
         try:
@@ -1716,6 +1716,11 @@ def loop(get, post):
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'api:', e, flush=True)
                 try: check_runner(post)
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'checks:', e, flush=True)
+            if time.time() - tglast > 270:                                  # видео, которое не дошло в Telegram из-за сети, досылаем сами
+                tglast = time.time()
+                try:
+                    sys.path.insert(0, os.path.join(HERE, 'integrations')); import telegram; telegram.retry_pending()
+                except Exception as e: print(time.strftime('%H:%M:%S'), 'telegram retry:', e, flush=True)
             if time.time() - plast > 60: plast = time.time(); unpause(post); unhold(post)   # лимит Claude сбросился — продолжить прерванное
             if time.time() - rlast > 15:                                    # очередь рендера: у Мака своя (renders), у ноутбука своя (lapq); Мак ещё и помогает ноутбуку, когда выбран и свободен
                 rlast = time.time(); ctx_ = {'post': post, 'dispatch': lambda m: dispatch(m, post), 'notify': notify, 'event': event, 'name': name}
