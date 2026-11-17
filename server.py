@@ -464,7 +464,7 @@ class H(BaseHTTPRequestHandler):
                 for k in ('desks', 'jobs', 'acc'):
                     st[k] = dict(st.get(k) or {}, **{d: v for d, v in (ns.get(k) or {}).items() if NODE_OF(d) == nd})
                 st['takes'] = dict(st.get('takes') or {}, **(ns.get('takes') or {}))
-                st['renders'] = [j for j in st.get('renders') or [] if not (j.get('node') == nd and j.get('pos'))] + [dict(j, node=nd) for j in ns.get('renders') or []]   # очередь рендера второго офиса
+                st['renders'] = (st.get('renders') or []) + [dict(j, node=nd) for j in ns.get('renders') or []]   # очередь рендера второго офиса — рядом с очередью Мака (ничего не выбрасываем: 17.11 так пропали с сайта рендеры 507 и 508)
                 for f in st['films']:                                      # ролик второго офиса стоит в очереди рендера (своей или Мака) — карточка показывает очередь, а не «ход за Аниматором»
                     if f.get('node') == nd and not f.get('rjob'):
                         jr = next((j for j in st['renders'] if j.get('film') == f['id'] and j.get('pos')), None)

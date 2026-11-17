@@ -90,6 +90,19 @@ def lap_pull(film):
     if dirs:
         r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(dirs), B), shell=True, capture_output=True, timeout=1800)
         if r.returncode: raise RuntimeError('не забрал папку голосов с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
+    # текстуры ролика (stickmen/_build/tex/<сцена>_*.png и те, что названы в его скриптах) — без них сцена на Маке и ПК падает (507: sg507_can_label.png)
+    try: tex = [n.strip() for n in _ssh('cmd /c dir /b /a-d C:\\Videos\\stickmen\\_build\\tex').splitlines() if n.strip()]
+    except Exception: tex = []
+    named = set()
+    for n in want + [stem + '.py']:
+        if n.endswith('.py') and os.path.exists(os.path.join(B, n)):
+            named |= set(re.findall(r"['\"/]([\w.-]+\.(?:png|jpg|jpeg))['\"]", open(os.path.join(B, n), encoding='utf-8', errors='replace').read()))
+    okn = re.compile(r'^[\w.-]+$')
+    tw = [n for n in tex if okn.match(n) and (n.startswith(stem + '_') or n in named) and not os.path.exists(os.path.join(B, 'tex', n))]
+    for i in range(0, len(tw), 60):
+        r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build/tex %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(tw[i:i + 60]), os.path.join(B, 'tex')),
+                           shell=True, capture_output=True, timeout=1800)
+        if r.returncode: raise RuntimeError('не забрал текстуры с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
 
 
 def lap_push(film, kind, res):
