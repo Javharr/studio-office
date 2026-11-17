@@ -104,7 +104,7 @@ def notify(text, media=None):
     try:
         sys.path.insert(0, os.path.join(HERE, 'integrations')); import telegram
         msg = text + '\n\nОтветь на сайте: https://studio-office-production.up.railway.app'
-        r = telegram.send_media(media, msg) if media else telegram.send(msg)
+        r = telegram.send_media(media, msg, telegram.TEAM) if media else telegram.send(msg, None, telegram.TEAM)   # владельцу и брату
         print(time.strftime('%H:%M:%S'), 'telegram:', 'ушло' if r and r.get('ok') else 'НЕ ушло', '|', text[:60].replace('\n', ' '), '|', os.path.basename(media) if media else '', flush=True)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'telegram: ошибка —', e, flush=True)
 
