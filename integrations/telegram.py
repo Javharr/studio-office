@@ -30,8 +30,10 @@ def send(text, buttons=None):
     if buttons: p['reply_markup'] = {'inline_keyboard': [[{'text': b, 'callback_data': b[:60]}] for b in buttons]}
     for attempt in range(3):
         try: return call('sendMessage', **p)
-        except Exception:
-            time.sleep(3 * (attempt + 1))
+        except Exception as e:
+            code = getattr(e, 'code', 0); print(time.strftime('%H:%M:%S'), 'telegram send (попытка %d):' % (attempt + 1), code or '', str(e)[:120], flush=True)
+            if code == 400 and p.get('parse_mode'): p.pop('parse_mode')      # в тексте символы, которые Telegram принял за разметку (<, &) — отправить как простой текст
+            else: time.sleep(3 * (attempt + 1))
 
 
 def send_media(path, caption=''):
