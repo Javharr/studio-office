@@ -90,6 +90,9 @@ def lap_pull(film):
     if dirs:
         r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(dirs), B), shell=True, capture_output=True, timeout=1800)
         if r.returncode: raise RuntimeError('не забрал папку голосов с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
+    if dirs:                                                           # сцены ноутбука читают реплики при сборке (…_timing.py) — на ПК папку голосов кладём сами: общая синхронизация wav не возит (508 падал на ПК)
+        try: subprocess.run('COPYFILE_DISABLE=1 tar -cf - -C "%s" %s | ssh -o BatchMode=yes -o ConnectTimeout=10 winrender "tar -xf - -C D:/Videos/stickmen/_build"' % (B, ' '.join(dirs)), shell=True, capture_output=True, timeout=900)
+        except Exception as e: print('lap_pull: голоса на ПК не ушли —', e, flush=True)
     # текстуры ролика (stickmen/_build/tex/<сцена>_*.png и те, что названы в его скриптах) — без них сцена на Маке и ПК падает (507: sg507_can_label.png)
     try: tex = [n.strip() for n in _ssh('cmd /c dir /b /a-d C:\\Videos\\stickmen\\_build\\tex').splitlines() if n.strip()]
     except Exception: tex = []
