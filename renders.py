@@ -80,6 +80,16 @@ def lap_pull(film):
         r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(want[i:i + 60]), B),
                            shell=True, capture_output=True, timeout=1800)
         if r.returncode: raise RuntimeError('не забрал файлы сцены с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
+    # папки с репликами (voice_<…>) — сборка заново сводит звук, без них на Маке падает (2026-11-17: 504, 505 застряли на «собирает Аниматор»)
+    dirs = set()
+    for n in want + [stem + '.py']:
+        if n.endswith('.py') and os.path.exists(os.path.join(B, n)):
+            dirs |= set(re.findall(r"['\"](voice_[\w.-]+)['\"]", open(os.path.join(B, n), encoding='utf-8', errors='replace').read()))
+    have = set(n.strip() for n in _ssh('cmd /c dir /b /ad C:\\Videos\\stickmen\\_build').splitlines())
+    dirs = sorted(d for d in dirs if d in have)
+    if dirs:
+        r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(dirs), B), shell=True, capture_output=True, timeout=1800)
+        if r.returncode: raise RuntimeError('не забрал папку голосов с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
 
 
 def lap_push(film, kind, res):
@@ -354,7 +364,10 @@ def run(jid, ctx):
                 ctx['dispatch']({'id': 'as%d' % (time.time() * 1000), 'desk': anim, 'film': film,
                                  'text': f'Кадры ({kind}) «{title}» отрендерены и проверены: stickmen/_build/{out} ({rc["end"]} шт.). Но {why}\n'
                                          f'Собери {"stickmen/drafts/" + film + "/draft.mp4" if j["kind"] == "draft" else "финал в stickmen/final/"} по процессу '
-                                         f'и поправь команду сборки в stickmen/drafts/{film}/render.json, чтобы дальше офис собирал сам.'})
+                                         f'и поправь команду сборки в stickmen/drafts/{film}/render.json, чтобы дальше офис собирал сам.'
+                                         + (' ВНИМАНИЕ: это ролик ноутбука — кадры лежат на Маке (stickmen/_build/' + out + '), собирает их Мак. Сам из неполных кадров не собирай: '
+                                            'исправь причину в своих файлах на ноутбуке (скрипт сборки, сведение, папка голосов voice_…) и закончи ответ словами «повтори сборку» — '
+                                            'владелец или офис поставит рендер ещё раз, готовые кадры заново не считаются.' if lapf else '')})
                 update(jid, state='done', t_end=time.time(), note='собирает ' + ctx['name'](anim))
                 return
             return
