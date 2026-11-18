@@ -455,7 +455,7 @@ def covers(post):
                           f'stickmen/_build/<out из render.json эпизода>/). Формат 1280×720. Три разные идеи → stickmen/longs/{cid}/cover/ (v1.jpg, v2.jpg, v3.jpg, cover.md, sheet.jpg) — как в твоих правилах.'}, post)
         event(f'Лонг «{i["title"]}»: обложка — в работу', 'handoff', desk='lanim', to='cover')
         break
-    if not idle('cover') or staff_is_lap(): return                       # стол Художника (Chrome, подписка Google) — только на Маке
+    if not idle('cover') or NODE != 'mac': return                       # стол Художника (Chrome, подписка Google) — только на Маке
     for mp4 in sorted(glob.glob(os.path.join(S_, 'final', '*', '*.mp4')), key=os.path.getmtime):   # новый готовый шорт без обложки Художника → задача (владелец, 2026-11-18: «хотелось бы, чтобы шортсы тоже» — ИИ-обложки не только лонгам)
         if os.path.getmtime(mp4) < SHORT_COVERS_FROM or now - os.path.getmtime(mp4) < 120: continue      # старые ролики не трогаем; свежий финал ещё дописывается
         film = os.path.basename(os.path.dirname(mp4)); d = os.path.join(DRAFTS, film); cid = 'short:' + film
