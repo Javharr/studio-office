@@ -26,10 +26,10 @@ def run(cmd, log):
 
 def gross_of(txt):
     """грубые находки движения и физики: Ревьюер на стоп-кадрах их не видит, поэтому они идут ему списком (2026-11-10)"""
-    return [ln.strip()[:300] for ln in txt.splitlines() if re.match(r'(SIT|FOOT|PHYSCUT|LIVE) +ГРУБО', ln)]
+    return [ln.strip()[:300] for ln in txt.splitlines() if re.match(r'(SIT|FOOT|PHYSCUT|LIVE|LOOP) +ГРУБО', ln)]
 
 
-MOTION = 'phys,arm,held,door,sit,foot,live'
+MOTION = 'phys,arm,held,door,sit,foot,live,loop'
 try:
     if not os.path.exists(os.path.join(B, scene)): raise FileNotFoundError('нет сцены stickmen/_build/%s' % scene)
     if rq.get('only_stills') and rq.get('checks', True):               # последние правки: полный круг не нужен, но движение и физику перепроверяем всегда
