@@ -179,7 +179,7 @@ def check_runner(post):
                 f'• пересечения (--clipcheck): кадров с касаниями {done.get("clip")}\n{lines}\n'
                 f'• кадров-превью: {done.get("stills", 0)} → {rel}/stills/' + (f'; лист уже собран: {rel}/checks/sheet.png' if done.get('sheet') else '')
                 + (f'; render.json — черновик от офиса, проверь' if done.get('render_json') else '') + f'{gtxt}\n{errs}\n'
-                f'Подробности — {rel}/checks/allcheck.log (строки CLIP, FRAMECUT, PROPCUT, ACTCUT, FACECUT, PHYSCUT, DOOR, SIT, FOOT, OLDVER) и отчёты *.json там же. '
+                f'Подробности — {rel}/checks/allcheck.log (строки CLIP, FRAMECUT, PROPCUT, ACTCUT, FACECUT, PHYSCUT, DOOR, SIT, FOOT, OLDVER, LIVE) и отчёты *.json там же. '
                 f'{how} Сам vstill не запускай и не жди. Всё обязательное чисто уже сейчас — сразу: посмотри checks/sheet.png и скопируй его в preview_sheet.png (свой *_sheet.py не пиши; подписи — "labels" в request.json), проверь render.json, '
                 f'закончи ответ (офис отдаст Ревьюеру).'}, post)
             done['told'] = time.time(); json.dump(done, open(done_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
