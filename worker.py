@@ -412,6 +412,7 @@ def long_en(post):
 
 
 CSTATE = os.path.join(HERE, 'cover_state.json')
+SHORT_COVERS_FROM = 1794942000          # 2026-11-18 00:00 (+05): шорты, собранные с этого дня, офис сам отдаёт Художнику обложек; более ранние — только по просьбе владельца
 
 
 def covers(post):
@@ -453,6 +454,21 @@ def covers(post):
                   'text': f'Сделай обложку для лонга «{i["title"]}» (stickmen/longs/{cid}/, план — план.md; эпизоды: {", ".join(i["eps"])}; кадры эпизодов — '
                           f'stickmen/_build/<out из render.json эпизода>/). Формат 1280×720. Три разные идеи → stickmen/longs/{cid}/cover/ (v1.jpg, v2.jpg, v3.jpg, cover.md, sheet.jpg) — как в твоих правилах.'}, post)
         event(f'Лонг «{i["title"]}»: обложка — в работу', 'handoff', desk='lanim', to='cover')
+        break
+    if not idle('cover') or staff_is_lap(): return                       # стол Художника (Chrome, подписка Google) — только на Маке
+    for mp4 in sorted(glob.glob(os.path.join(S_, 'final', '*', '*.mp4')), key=os.path.getmtime):   # новый готовый шорт без обложки Художника → задача (владелец, 2026-11-18: «хотелось бы, чтобы шортсы тоже» — ИИ-обложки не только лонгам)
+        if os.path.getmtime(mp4) < SHORT_COVERS_FROM or now - os.path.getmtime(mp4) < 120: continue      # старые ролики не трогаем; свежий финал ещё дописывается
+        film = os.path.basename(os.path.dirname(mp4)); d = os.path.join(DRAFTS, film); cid = 'short:' + film
+        if cid in cs['asked'] or not os.path.isdir(d) or os.path.isdir(os.path.join(d, 'cover')) or pipeline.long_of(d): continue
+        try:
+            if pipeline.state(d).get('stage') != 'готово' or published(film) or yt_out(film.split('_')[0]): continue
+        except Exception: continue
+        title = pipeline.title_of(d); cs['asked'].append(cid); save()
+        dispatch({'id': 'cv%d' % (time.time() * 1000), 'desk': 'cover', 'film': film,
+                  'text': f'Сделай обложку для шорта «{title}» (stickmen/drafts/{film}/ — сценарий.md и render.json; финал — stickmen/final/{film}/; чистые кадры рендера — '
+                          f'stickmen/_build/<out из render.json>/). Формат 1080×1920 (9:16). Три разные идеи → stickmen/drafts/{film}/cover/ (v1.jpg, v2.jpg, v3.jpg, cover.md, sheet.jpg) — '
+                          f'как в твоих правилах: два варианта из кадров, третий — ИИ (Nano Banana). Автообложка из кадра уже лежит в stickmen/final/{film}/cover.jpg — сделай заметно лучше неё.'}, post)
+        event(f'Шорт «{title}»: обложка — в работу', 'handoff', desk='editor', to='cover')
         break
 
 
