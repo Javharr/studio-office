@@ -755,6 +755,22 @@ def draft_fix(post, d, f, title, anim, rvd, mt, body):
     event(f'{name(rvd or TEAMS['reviewer'][0])} → {name(anim)}: черновик «{title}» — на исправление', 'handoff', desk=rvd or TEAMS['reviewer'][0], to=anim)
 
 
+def loop_seam_note(d, f):
+    """стык петли на черновике шорта (Videos/_shared/_tools/loopseam.py) — строки для Ревьюера; старые ролики (сценарий с «Призыв:», сцена начата до 19.11) и лонги — пусто."""
+    try:
+        if pipeline.long_of(d): return ''
+        if re.search(r'^\W*Призыв', open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read(), re.M): return ''
+        stem = os.path.splitext(json.load(open(os.path.join(d, 'render.json'), encoding='utf-8')).get('scene', ''))[0]; g = {}
+        exec(open(os.path.join(V, '_shared', '_tools', 'live_old_scenes.py'), encoding='utf-8').read(), g); key = lambda n: (re.match(r'_?([a-z]+\d+)', n) or [n, n])[1]
+        if not stem or stem in g.get('OLD', ()) or key(stem) in {key(n) for n in g.get('OLD', ())}: return ''
+        out = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'loopseam.py'), os.path.join(d, 'draft.mp4'), '--out', os.path.join(d, 'checks')],
+                             capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=180).stdout.strip()
+        if not out: return ''
+        return (f'СТЫК ПЕТЛИ (владелец 19.11: «зритель не должен понять, что он сначала начал смотреть»; офис проверил сам, лист — stickmen/drafts/{f}/checks/loop_seam.jpg, посмотри его): '
+                + ' | '.join(ln[:300] for ln in out.splitlines()) + ' — строка LOOP ГРУБО = ПРАВКИ «петля» первой строкой (если в сцене нет `# LOOP_OK: …`). ')
+    except Exception as e: print('loopseam:', f, e, flush=True); return ''
+
+
 def check_long_draft(post, d, st, title):
     """черновик эпизода лонга → Ревьюер смотрит видео до владельца (на видео недочёты видно лучше, чем на кадрах). Один круг на версию.
     ПРАВКИ → Аниматору (дальше как правки черновика: кадры исправленных мест → владельцу). ОК → True: показать черновик владельцу с заметкой."""
@@ -787,6 +803,7 @@ def check_long_draft(post, d, st, title):
                   + ('' if lg else 'Шорт: первая секунда — понятный хук (кто, где, что), последние 2–3 с — панч, без затянутых пауз. '
                                     'МОНТАЖ (владелец 13.11: «главное — монтаж хороший»): первый кадр — конфликт крупным планом, не спокойная вводная сцена; камера живая на каждом плане (наезд, резкий наезд на ключевом слове, тряска на ударе); '
                                     'планы до 2,5 с, статичного дольше 3 с нет; звук на каждой склейке и гэге, короткая тишина перед панчем; ключевая фраза крупной надписью. НАДПИСИ: тема ролика вверху с первого кадра; каждую надпись нарежь отдельным кадром в полном размере, прочитай буква за буквой и выпиши в отчёт — оборвана, с опечаткой, срезана краем, мелькает меньше 1 с, ниже 0,75 кадра → ПРАВКИ. Нет чего-то из этого — ПРАВКИ с секундой. ') +
+                  + loop_seam_note(d, f) +
                   f'Итог — stickmen/drafts/{f}/review_draft.md: первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ», дальше список с секундами (мм:сс) и что не так. Только заметное зрителю.'}, post)
         event(f'{name(anim)} → {name(who)}: черновик «{title}» на проверку', 'handoff', desk=anim, to=who)
         return False

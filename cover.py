@@ -76,6 +76,9 @@ def style(im, text):
 
 
 def make(d, fin, mp4, title):
+    pk = os.path.join(d, 'cover', 'cover.jpg')                          # владелец уже выбрал обложку Художника — автообложка из кадра её не затирает (2026-11-19)
+    if os.path.exists(pk) and os.path.exists(os.path.join(d, 'cover', '.pick')):
+        import shutil; shutil.copyfile(pk, os.path.join(fin, 'cover.jpg')); return
     try: rc = json.load(open(os.path.join(d, 'render.json'), encoding='utf-8')).get('cover') or {}
     except (OSError, ValueError): rc = {}
     dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout or 0)
