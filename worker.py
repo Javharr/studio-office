@@ -467,7 +467,7 @@ def covers(post):
         dispatch({'id': 'cv%d' % (time.time() * 1000), 'desk': 'cover', 'film': film,
                   'text': f'Сделай обложку для шорта «{title}» (stickmen/drafts/{film}/ — сценарий.md и render.json; финал — stickmen/final/{film}/; чистые кадры рендера — '
                           f'stickmen/_build/<out из render.json>/). Формат 1080×1920 (9:16). Три разные идеи → stickmen/drafts/{film}/cover/ (v1.jpg, v2.jpg, v3.jpg, cover.md, sheet.jpg) — '
-                          f'как в твоих правилах: два варианта из кадров, третий — ИИ (Nano Banana). Автообложка из кадра уже лежит в stickmen/final/{film}/cover.jpg — сделай заметно лучше неё.'}, post)
+                          f'все три — ТОЛЬКО из кадров ролика, без ИИ (владелец 19.11: «в шортсах лучше без ИИ превью»): три разные идеи, крупные планы — своей копией сцены. Автообложка из кадра уже лежит в stickmen/final/{film}/cover.jpg — сделай заметно лучше неё.'}, post)
         event(f'Шорт «{title}»: обложка — в работу', 'handoff', desk='editor', to='cover')
         break
 
