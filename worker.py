@@ -1450,6 +1450,37 @@ def assign_film(f, new, post):
 RENDER_DESK = 'lap_edit' if NODE == 'lap' else TEAMS['editor'][0]                                               # от чьего имени сообщения очереди рендера
 
 
+def delete_film(f):
+    """владелец нажал «Удалить ролик»: останавливаем рендер и сессии столов по этому ролику, закрываем вопросы, папку переносим в drafts/_otkaz/.
+    Ничего не стираем: сцена, кадры и финал (если был) остаются на месте — вернуть ролик можно переносом папки обратно."""
+    src = os.path.join(DRAFTS, f)
+    if not f or f.startswith('_') or not os.path.isdir(src): return 'Этого ролика уже нет в списке.'
+    if pipeline.long_of(f): return 'Это эпизод лонга — отдельно не убираю: напиши Сценаристу лонгов, что его не нужно.'
+    t = pipeline.title_of(src); did = []
+    try:                                                                # рендер этого ролика — из очереди, идущий — остановить
+        q_ = lapq if LAPNODE else renders; n = 0
+        for j in list(q_.load()):
+            if j.get('film') == f and j.get('state') in tuple(q_.ACTIVE) + ('queued',) and q_.cancel(j['id']): n += 1
+        if n: did.append('рендер остановлен')
+    except Exception as e: print('delete_film render:', f, e, flush=True)
+    n = 0
+    for pid, x in list(bg().items()):                                   # сессии столов, которые сейчас делают этот ролик
+        if x.get('film') == f and x.get('pid') and pid_alive(x['pid']):
+            try: jobs(drop=x.get('id')); plat.kill(x['pid'], tree=True); n += 1
+            except Exception as e: print('delete_film kill:', f, e, flush=True)
+    if n: did.append('работа столов остановлена (%d)' % n)
+    with lock:                                                          # открытые вопросы владельцу по этому ролику
+        a_ = _load(ASKS, []); b_ = [x for x in a_ if x.get('film') != f]
+        if len(b_) != len(a_): json.dump(b_, open(ASKS, 'w', encoding='utf-8'), ensure_ascii=False)
+    os.makedirs(os.path.join(DRAFTS, '_otkaz'), exist_ok=True); dst = os.path.join(DRAFTS, '_otkaz', f)
+    if os.path.exists(dst): dst += time.strftime('_%m%d_%H%M')
+    shutil.move(src, dst)
+    fin = os.path.join(V, 'stickmen', 'final', f)
+    if os.path.isdir(fin): did.append('готовое видео осталось в stickmen/final/%s' % f)
+    event(f'Ролик «{t}» удалён владельцем (папка — в drafts/_otkaz)', 'done', desk='studio')
+    return f'🗑 «{t}» удалён из роликов' + (': ' + ', '.join(did) if did else '') + f'. Папка лежит в stickmen/drafts/_otkaz/{os.path.basename(dst)} — ничего не стёрто, вернуть можно.'
+
+
 def render_cmd(m, post):
     """кнопки сайта про рендер (без Claude): «Ок → черновик / сразу финал» под кадрами, «Ок → финал» под черновиком, машины, убрать из очереди."""
     rq = m['rq']; desk = m.get('desk') or 'studio'
@@ -1506,6 +1537,8 @@ def render_cmd(m, post):
                 os.makedirs(os.path.join(DRAFTS, '_otkaz'), exist_ok=True); t = pipeline.title_of(src)
                 shutil.move(src, os.path.join(DRAFTS, '_otkaz', os.path.basename(src)))
                 text = f'🗑 «{t}» убрал из роликов (лежит в stickmen/drafts/_otkaz/, если передумаешь).'
+        elif rq.get('del'):                                             # «Удалить ролик» в карточке (владелец 2026-11-19): работу остановить, папку — в drafts/_otkaz/
+            text = delete_film(os.path.basename(str(rq['del'])))
         elif rq.get('longen'):                                          # вкладка «Общий монтаж»: «Английская дорожка»
             ld = longs.find(rq['longen'])
             if not ld: raise ValueError('нет лонга ' + rq['longen'])
@@ -1556,7 +1589,7 @@ def render_cmd(m, post):
             event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
     if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK
-    if rq.get('assign') or rq.get('drop') or rq.get('later'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
+    if rq.get('assign') or rq.get('drop') or rq.get('later') or rq.get('del'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 

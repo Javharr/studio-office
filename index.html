@@ -141,6 +141,7 @@
   .covers button.p { background: var(--accent); color: #14151c; } .covers button:hover { filter: brightness(1.1); } .covers button:focus-visible { outline: 2px solid var(--accent); }
   .covers.v { grid-template-columns: repeat(3, minmax(0, 170px)); } .covers.v img { aspect-ratio: 9 / 16; } .covers.v button { padding: 6px 10px; font-size: 12.5px; white-space: nowrap; }
   .fc.done > .cvf.cvf { grid-column: 1 / -1; display: grid; gap: 8px; } .covers.v { gap: 8px; }
+  .delbtn { all: unset; cursor: pointer; font-size: 12.5px; color: var(--faint); padding: 4px 8px; border-radius: 8px; } .delbtn:hover, .delbtn:focus-visible { color: #ff6b6b; background: rgba(255,107,107,.10); }
   .covers figure.on img { border-color: var(--ok); } .covers figcaption { display: flex; justify-content: center; } .covers b { color: var(--ok); font-size: 13px; }
   .quick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
   .quick::-webkit-scrollbar { display: none; }
@@ -900,6 +901,9 @@ function actCard(f) {
   return `<article class="fc act" data-f="${esc(f.id)}">${head(f, '<span class="pill wait">ждёт тебя</span>')}${steps(f)}${SENT[f.id] ? sentHTML(f) : body}${outs(f)}</article>`;
 }
 const DROPQ = new Set(); let LATER_OPEN = false;
+const DELDONE = {};                                                // удалённые ролики прячем сразу и держим 90 с, пока Мак / ноутбук не уберут папку (id → время)
+const DELQ = new Set();                                              // «Удалить ролик»: первое нажатие — переспросить, второе (за 5 с) — удалить
+const delBtn = f => f.long ? '' : `<div class="acts"><button type="button" class="delbtn" data-del="${esc(f.id)}" data-t="${esc(f.title)}">${DELQ.has(f.id) ? 'Точно удалить? Нажми ещё раз' : '🗑 Удалить ролик'}</button></div>`;
 const APICK = [['', 'авто'], ['animator', '1'], ['animator2', '2'], ['animator3', '3']];
 function crewHTML(f) {                                                 // кто над роликом работал / работает / будет
   const c = f.crew || {}, rows = [['writer', '✍️'], ['voice', '🎙'], ['animator', '🎬'], ['reviewer', '🔍'], ['editor', '✂️']];
@@ -923,11 +927,11 @@ function workCard(f) {
     : own ? `<div class="now2"><span>Ход за <b>${esc(deskName(own))}</b> — ${esc(lc(f.next))}</span>${idle && f.stage_i < 4 ? ` <button type="button" class="chipbtn p" data-step="${esc(f.id)}" data-desk="${own}" data-t="${esc(f.title)}" data-what="${esc(f.next)}" data-vdir="${esc(f.voice_dir || '')}">▶ ${esc(f.next)}</button>` : ''}</div>` : '';
   const lastH = last ? `<div class="last">${who(last.desk, last.t)}<div class="say">${fold({ id: 'l' + f.id, text: last.text }, md(last.text), 280)}</div></div>` : '';
   const pick = f.stage_i >= 1 && f.stage_i <= 3 && !f.long ? animPick(f) : '';   // у эпизодов лонга Аниматор один — свой
-  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${crewHTML(f)}${f.rjob ? '' : now}${pick}${lastH}${outs(f)}${talk(f)}</article>`;
+  return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${crewHTML(f)}${f.rjob ? '' : now}${pick}${lastH}${outs(f)}${talk(f)}${delBtn(f)}</article>`;
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
   <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}${f.long ? '' : coverBlockF(f)}
-  ${f.long ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(f.id)}" data-t="${esc(f.title)}">▶ Выпустил на YouTube</button></div>`}</article>`;
+  ${f.long ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(f.id)}" data-t="${esc(f.title)}">▶ Выпустил на YouTube</button></div>`}${delBtn(f)}</article>`;
 // очередь рендера: по одному ролику, по порядку; ✕ — убрать (идёт — второе нажатие останавливает)
 const STOP = new Set(); let ARCH_OPEN = false; const PUBO = {};   // нажал «Выпустил» / «Вернуть» — показываем сразу, пока Мак не прислал новое состояние (до 3 мин)              // архив «выпущено на YouTube» свёрнут, пока не откроешь
 function rqHTML() {
@@ -1241,6 +1245,12 @@ function renderFilms() {
     DROPQ.delete(id); if (S && S.films) S.films = S.films.filter(x => x.id !== id); lastFilms = ''; renderFilms();
     await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drop: id, title: b.dataset.t }) });
     setTimeout(load, 1500); });
+  q('[data-del]', async b => {                                       // удалить ролик целиком: офис остановит работу и уберёт папку в drafts/_otkaz (второе нажатие подтверждает)
+    const id = b.dataset.del;
+    if (!DELQ.has(id)) { DELQ.add(id); lastFilms = ''; renderFilms(); setTimeout(() => { if (DELQ.delete(id)) { lastFilms = ''; renderFilms(); } }, 5000); return; }
+    DELQ.delete(id); DELDONE[id] = Date.now(); if (S && S.films) S.films = S.films.filter(x => x.id !== id); lastFilms = ''; renderFilms();
+    await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ del: id, title: b.dataset.t }) });
+    setTimeout(load, 2500); });
   q('[data-apick]', async b => {
     const f = ((S && S.films) || []).find(x => x.id === b.dataset.apick); if (!f) return;
     const busyNow = (f.desk || '').startsWith('animator') && f.stage_i === 3 && f.desk !== b.dataset.ak && b.dataset.ak;
@@ -1287,6 +1297,7 @@ function setView(v) { view = v; document.querySelectorAll('[data-view]').forEach
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
 async function load() {
   try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined;
+    if (S.films) S.films = S.films.filter(f => !(DELDONE[f.id] && Date.now() - DELDONE[f.id] < 90000));
     (S.films || []).forEach(f => { const q = (S.takes || {})[f.id]; if (q && !f.taken) { f.taken = true; f.queued = q; f.stage = 'в очереди'; } });   // взят, стол пока занят прошлым — не «ждёт тебя»
     apply(); shopRetry(); }
   catch (e) { const off = document.getElementById('offline'); off.hidden = false; off.textContent = 'Нет связи с сайтом'; }
