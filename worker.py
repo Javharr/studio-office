@@ -657,8 +657,15 @@ def autopilot(post):
         f = os.path.basename(d)
         if pipeline.long_of(d) or not (ps.get('needs_ok') and ps.get('review') == 'preview'): continue
         sheet = os.path.join(d, 'preview_sheet.png'); st = pipeline.status(d)
-        if not os.path.exists(sheet) or (LAPNODE and not os.path.exists(os.path.join(d, 'render.json'))): continue   # нет листа / рецепта рендера — ждём, спросим на следующем круге
+        if not os.path.exists(sheet): continue
         mt = os.path.getmtime(sheet)
+        if LAPNODE and not os.path.exists(os.path.join(d, 'render.json')):   # ноутбук: без рецепта рендера черновик не поставить — один раз напомнить Аниматору и ждать
+            if time.time() - mt > 600 and st.get('auto_rj') != int(mt) and not st.get('later'):
+                set_film(f, auto_rj=int(mt)); a_ = renders.anim_of(f)
+                dispatch({'id': 'rj%d' % (time.time() * 1000), 'desk': a_, 'film': f, 'kind': 'take',
+                          'text': f'ПМ (владелец спит) готов одобрить кадры «{pipeline.title_of(d)}», но у ролика нет рецепта рендера stickmen/drafts/{f}/render.json — '
+                                  'без него черновик не поставить в очередь. Запиши render.json (как в прошлых роликах) и ничего больше не меняй.'}, post)
+            continue
         if time.time() - mt < 120 or st.get('later') or st.get('auto_skip') == int(mt): continue
         why = ''
         try: scene = json.load(open(os.path.join(d, 'checks', 'request.json'), encoding='utf-8')).get('scene') or ''
