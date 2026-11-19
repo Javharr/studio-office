@@ -898,7 +898,7 @@ function actCard(f) {
     ${FIX.has('k' + f.id) ? box('k' + f.id, desk, f.id, `Поправь ${dr ? 'черновик' : 'кадры'} «${f.title}»: `, 'Что поправить?') : ''}</div>`; }
   if (!body) body = `<div class="say">${esc(f.next || f.stage)}</div>${f.stall_note ? `<details class="sc" data-k="st${esc(f.id)}"><summary>Разбор Аниматора</summary><pre>${esc(f.stall_note)}</pre></details>` : ''}${talk(f)}`
     + (f.stall ? `<div class="acts"><button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button></div>` : '');
-  return `<article class="fc act" data-f="${esc(f.id)}">${head(f, '<span class="pill wait">ждёт тебя</span>')}${steps(f)}${SENT[f.id] ? sentHTML(f) : body}${outs(f)}</article>`;
+  return `<article class="fc act" data-f="${esc(f.id)}">${head(f, '<span class="pill wait">ждёт тебя</span>')}${steps(f)}${SENT[f.id] ? sentHTML(f) : body}${outs(f)}${delBtn(f)}</article>`;
 }
 const DROPQ = new Set(); let LATER_OPEN = false;
 const DELDONE = {};                                                // удалённые ролики прячем сразу и держим 90 с, пока Мак / ноутбук не уберут папку (id → время)
