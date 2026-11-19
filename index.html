@@ -139,6 +139,8 @@
   .covers figure { margin: 0; display: grid; gap: 6px; } .covers img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 2px solid transparent; display: block; }
   .covers button { all: unset; cursor: pointer; padding: 6px 16px; border-radius: 999px; background: var(--sunk); color: var(--ink); font-size: 13px; font-weight: 600; }
   .covers button.p { background: var(--accent); color: #14151c; } .covers button:hover { filter: brightness(1.1); } .covers button:focus-visible { outline: 2px solid var(--accent); }
+  .covers.v { grid-template-columns: repeat(3, minmax(0, 170px)); } .covers.v img { aspect-ratio: 9 / 16; } .covers.v button { padding: 6px 10px; font-size: 12.5px; white-space: nowrap; }
+  .fc.done > .cvf.cvf { grid-column: 1 / -1; display: grid; gap: 8px; } .covers.v { gap: 8px; }
   .covers figure.on img { border-color: var(--ok); } .covers figcaption { display: flex; justify-content: center; } .covers b { color: var(--ok); font-size: 13px; }
   .quick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
   .quick::-webkit-scrollbar { display: none; }
@@ -923,7 +925,7 @@ function workCard(f) {
   return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${crewHTML(f)}${f.rjob ? '' : now}${pick}${lastH}${outs(f)}${talk(f)}</article>`;
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
-  <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}
+  <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}${f.long ? '' : coverBlockF(f)}
   ${f.long ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(f.id)}" data-t="${esc(f.title)}">▶ Выпустил на YouTube</button></div>`}</article>`;
 // очередь рендера: по одному ролику, по порядку; ✕ — убрать (идёт — второе нажатие останавливает)
 const STOP = new Set(); let ARCH_OPEN = false; const PUBO = {};   // нажал «Выпустил» / «Вернуть» — показываем сразу, пока Мак не прислал новое состояние (до 3 мин)              // архив «выпущено на YouTube» свёрнут, пока не откроешь
@@ -943,6 +945,14 @@ const isLongView = () => view === 'long';
 const mmss = d => { const t = Math.round(d || 0); return `${Math.floor(t / 60)} мин ${t % 60} с`; };   // 359,6 с → «6 мин 0 с», а не «5 мин 60 с»
 let LTAB = {};                                                       // открытая вкладка у каждого лонга
 const LATERF = f => f.later && (!f.taken && f.stage_i <= 1 || f.stage_i === 4);   // + отложенные с одобренными кадрами (2026-11-15, Попкорн)
+function coverBlockF(f) {                                             // карточка шорта: варианты обложки от Художника — выбрать кнопкой (как у лонга)
+  const cs = f.covers || [], pk = f.cover_pick || 0, key = 'C' + f.id; if (!cs.length || !f.cover_dir) return '';
+  return `<div class="cvf"><h4 style="font-size:14px;margin:4px 0 0">Обложка${pk ? ' · выбран вариант ' + pk : ' · выбери вариант'}</h4>
+    <div class="covers v">${cs.map(c => `<figure class="${pk === c.n ? 'on' : ''}"><a href="${c.img}" target="_blank" rel="noopener"><img src="${c.img}" alt="Вариант ${c.n}" loading="lazy"></a>
+      <figcaption>${pk === c.n ? '<b>✓ Выбран</b>' : `<button type="button" class="${pk ? '' : 'p'}" data-cpick="${c.n}" data-cdir="${esc(f.cover_dir)}">Выбрать ${c.n}</button>`}</figcaption></figure>`).join('')}</div>
+    ${f.cover_note ? `<details class="sc" data-k="cov${esc(f.id)}"><summary>Что на вариантах</summary><pre>${esc(f.cover_note)}</pre></details>` : ''}
+    <div class="acts">${fixBtn(key, '✎ Поправить обложку')}</div>${FIX.has(key) ? box(key, 'cover', f.id, `Поправь обложку шорта «${f.title}» (${f.cover_dir}): `, 'Что поменять? Например: «во втором варианте другой текст»') : ''}</div>`;
+}
 function coverBlock(l) {                                              // под вкладками лонга: обложка — варианты Художника, выбрать кнопкой
   const cs = l.covers || [], pk = l.cover_pick || 0, key = 'C' + l.id;
   const inner = !cs.length ? `<div class="acts"><button type="button" data-cmake="${esc(l.id)}" data-t="${esc(l.title)}">🖼 Сделать обложку</button><small>Художник обложек пришлёт три варианта сюда.</small></div>`
@@ -1249,7 +1259,7 @@ function renderFilms() {
     STOP.delete(id); b.disabled = true; await post('/api/render', { cancel: id, title: b.dataset.t });
     if (S && S.renders) S.renders = S.renders.filter(j => j.id !== id); redo(); setTimeout(load, 1500); });
   q('[data-ltab]', b => { LTAB[b.dataset.l] = b.dataset.ltab; lastFilms = ''; renderFilms(); });
-  q('[data-cpick]', async b => { b.disabled = true; await post('/api/chat', { desk: 'cover', text: `Беру ${b.dataset.cpick} (stickmen/longs/${b.dataset.l}/cover)` }); sent(b, 'Обложка выбрана: вариант ' + b.dataset.cpick); });
+  q('[data-cpick]', async b => { b.disabled = true; await post('/api/chat', { desk: 'cover', text: `Беру ${b.dataset.cpick} (${b.dataset.cdir || 'stickmen/longs/' + b.dataset.l + '/cover'})` }); sent(b, 'Обложка выбрана: вариант ' + b.dataset.cpick); });
   q('[data-cmake]', async b => { b.disabled = true; await post('/api/chat', { desk: 'cover', text: `Сделай обложку для лонга «${b.dataset.t}» (stickmen/longs/${b.dataset.cmake}/, план — план.md). Формат 1280×720, три варианта.` }); sent(b, 'Художник обложек делает варианты'); });
   q('[data-longen]', async b => { b.disabled = true; await post('/api/render', { longen: b.dataset.longen, title: b.dataset.t }); sent(b, 'Озвучка записывает английскую дорожку'); });
   q('[data-longok]', async b => { b.disabled = true; await post('/api/render', { longok: b.dataset.longok, what: 'plan', title: b.dataset.t }); sent(b, 'План одобрен — Сценарист лонгов пишет эпизоды'); });

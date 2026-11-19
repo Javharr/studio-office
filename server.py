@@ -154,6 +154,16 @@ def films():
             if col: item['collage'] = '/file?p=' + os.path.relpath(col, V)
             cv = os.path.join(f, 'cover.jpg') if f else ''
             if cv and os.path.exists(cv): item['cover'] = '/file?p=%s&v=%d' % (os.path.relpath(cv, V), os.path.getmtime(cv))
+            try:                                                        # обложки от Художника: выбрать прямо в карточке ролика (владелец 2026-11-19: «вот где выбрать»), как у лонгов
+                cd_ = os.path.join(d, 'cover'); vs = sorted(glob.glob(os.path.join(cd_, 'v[0-9].jpg')))
+                if vs and not item.get('long'):
+                    item['covers'] = [{'n': int(os.path.basename(x)[1]), 'img': '/file?p=%s&v=%d' % (os.path.relpath(x, V), os.path.getmtime(x))} for x in vs]
+                    cj, pk, md_ = (os.path.join(cd_, n_) for n_ in ('cover.jpg', '.pick', 'cover.md'))
+                    ok_ = os.path.exists(cj) and os.path.exists(pk) and os.path.getmtime(cj) >= max(os.path.getmtime(x) for x in vs)
+                    item['cover_pick'] = int(re.sub(r'\D', '', open(pk).read()) or 0) if ok_ else 0
+                    item['cover_note'] = open(md_, encoding='utf-8').read().strip()[:1500] if os.path.exists(md_) else ''
+                    item['cover_dir'] = os.path.relpath(cd_, V).replace(os.sep, '/')
+            except Exception as e: print('covers:', base, e, flush=True)
             for p in ([os.path.join(f, 'описание.txt')] if f else []) + [os.path.join(d, 'описание.txt')]:
                 if os.path.exists(p):
                     item['desc'] = open(p, encoding='utf-8').read().strip()[:3000]; break

@@ -123,6 +123,7 @@ def main():
                     if f.get(k) and time.time() - t < 3 * 86400 and (f.get(k + '_mb') or 0) <= 40: upload(f[k]); f[k + '_up'] = True
                 for k in ('sheet', 'collage', 'cover'):
                     if f.get(k): upload(f[k])
+                for c_ in f.get('covers', []): upload(c_['img'])   # варианты обложки шорта (карточка ролика)
             for it in st.get('improve', {}).get('items', []):            # Мастерская: картинки «было / стало»
                 if it.get('img'): upload(it['img'])
             for l_ in st.get('longs', []):                               # обложки лонгов (варианты Художника)
@@ -136,6 +137,7 @@ def main():
                 for f in st['films']:
                     for k in ('sheet', 'collage', 'cover'):
                         if f.get(k): upload(f[k])
+                    for c_ in f.get('covers', []): upload(c_['img'])
                 for it in st.get('improve', {}).get('items', []):
                     if it.get('img'): upload(it['img'])
                 for l_ in st.get('longs', []):
