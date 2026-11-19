@@ -308,10 +308,10 @@ def _advance(post):
                     post({'desk': who, 'role': 'bot', 'film': f, 'text': f'🎬 Финал «{title}» собран — проверка Whisper, коллаж и описание (автоматически).'})
                     threading.Thread(target=finalize_film, args=(d, f, title, who, mp4, post), daemon=True).start()
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
-    if LAPNODE: return                                                  # дальше — только Мак: дизайнеры, автопилот ПМ, лонги, обложки
-    designer(post)
-    try: autopilot(post)
+    try: autopilot(post)                                                # ночной режим ПМ — и на ноутбуке (свои ролики, своя очередь рендера; 2026-11-19)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'autopilot:', e, flush=True)
+    if LAPNODE: return                                                  # дальше — только Мак: дизайнеры, лонги, обложки
+    designer(post)
     try: lessons()
     except Exception as e: print(time.strftime('%H:%M:%S'), 'lessons:', e, flush=True)
     long_glue(post); check_long_montage(post); long_en(post)
@@ -639,23 +639,26 @@ def autopilot(post):
     (владелец 2026-11-14: «пусть „Ждёт тебя“ отвечает он… черновые пусть он, финальные я сам»). Без Claude. Черновик потом смотрит Ревьюер, финал — только владелец.
     Не трогает: лонги, «на потом», лист старше сцены (кадры ещё не пересняты), ролик со старыми версиями (v2check)."""
     ap = _load(os.path.join(HERE, 'autopilot.json'), {})
+    pmd = RENDER_DESK if LAPNODE else 'pm'; nlog = os.path.join(V, '_pm', 'ночь_ноут.md' if LAPNODE else 'ночь.md'); rq_ = lapq if LAPNODE else renders   # ноутбук: свой чат, свой журнал, своя очередь
     if time.time() > ap.get('until', 0):
         if ap.get('until') and not ap.get('reported'):                  # режим кончился — утренний список владельцу (Telegram + чат ПМ), один раз
-            try: rows = [x.strip() for x in open(os.path.join(V, '_pm', 'ночь.md'), encoding='utf-8') if x.strip()]
+            try: rows = [x.strip() for x in open(nlog, encoding='utf-8') if x.strip()]
             except OSError: rows = []
             t0 = ap.get('t0', ap['until'] - 11 * 3600); yr = time.strftime('%Y')
             mine = [x for x in rows if time.mktime(time.strptime(yr + ' ' + x[:11], '%Y %d.%m %H:%M')) >= t0 - 60]
             wait = [(pipeline.title_of(d), ps['stage']) for d, ps in pipeline.films_in_work() if ps.get('needs_ok')]
-            txt = ('☀️ Доброе утро. Пока ты спал, ПМ одобрил кадры и отправил в черновик: %d.\n' % len(mine) + '\n'.join('• ' + x[13:] for x in mine[:20])
+            txt = (('💻 Ноутбук. ' if LAPNODE else '☀️ Доброе утро. ') + 'Пока ты спал, ПМ одобрил кадры и отправил в черновик: %d.\n' % len(mine) + '\n'.join('• ' + x[13:] for x in mine[:20])
                    + ('\n\nЖдёт тебя сейчас (%d):\n' % len(wait) + '\n'.join('• «%s» — %s' % w for w in wait[:15]) if wait else '\n\nСейчас от тебя ничего не ждёт.')
                    + '\n\nНочной режим выключен — дальше кадры одобряешь ты.')
             ap['reported'] = time.time(); json.dump(ap, open(os.path.join(HERE, 'autopilot.json'), 'w'), ensure_ascii=False)
-            post({'desk': 'pm', 'role': 'bot', 'text': txt}); notify(txt)
+            post({'desk': pmd, 'role': 'bot', 'text': txt}); notify(txt)
         return
     for d, ps in list(pipeline.films_in_work()):
         f = os.path.basename(d)
         if pipeline.long_of(d) or not (ps.get('needs_ok') and ps.get('review') == 'preview'): continue
-        sheet = os.path.join(d, 'preview_sheet.png'); mt = os.path.getmtime(sheet); st = pipeline.status(d)
+        sheet = os.path.join(d, 'preview_sheet.png'); st = pipeline.status(d)
+        if not os.path.exists(sheet) or (LAPNODE and not os.path.exists(os.path.join(d, 'render.json'))): continue   # нет листа / рецепта рендера — ждём, спросим на следующем круге
+        mt = os.path.getmtime(sheet)
         if time.time() - mt < 120 or st.get('later') or st.get('auto_skip') == int(mt): continue
         why = ''
         try: scene = json.load(open(os.path.join(d, 'checks', 'request.json'), encoding='utf-8')).get('scene') or ''
@@ -670,7 +673,7 @@ def autopilot(post):
         title = pipeline.title_of(d); anim = renders.anim_of(f)
         if why:
             set_film(f, auto_skip=int(mt))
-            post({'desk': 'pm', 'role': 'bot', 'film': f, 'text': f'🌙 ПМ (пока владелец спит): кадры «{title}» не одобрил — {why}.'})
+            post({'desk': pmd, 'role': 'bot', 'film': f, 'text': f'🌙 ПМ (пока владелец спит): кадры «{title}» не одобрил — {why}.'})
             if 'старые' in why:
                 dispatch({'id': 'ap%d' % (time.time() * 1000), 'desk': anim, 'film': f, 'kind': 'take',
                           'text': f'ПМ не одобрил кадры «{title}»: в сцене {os.path.basename(sp)} старые версии кукол / вещей / комнат:\n' + '\n'.join(old[:12])
@@ -680,12 +683,12 @@ def autopilot(post):
         try: verdict = open(rv, encoding='utf-8').readline().strip()
         except OSError: pass
         set_film(f, approved=True, auto_ok='pm'); answered(anim, f)
-        j, n = renders.add(f, 'draft', renders.parse_devs(''))
+        j, n = rq_.add(f, 'draft', rq_.parse_devs(''))
         post({'desk': anim, 'close_ask': f, 'review': 'preview'})
-        post({'desk': 'pm', 'role': 'bot', 'film': f, 'text': f'🌙 ПМ (пока владелец спит): кадры «{title}» одобрил → черновое видео в очереди рендера, №{n}. '
+        post({'desk': pmd, 'role': 'bot', 'film': f, 'text': f'🌙 ПМ (пока владелец спит): кадры «{title}» одобрил → черновое видео в очереди рендера, №{n}. '
               + (f'Ревьюер: {verdict}. ' if verdict else '') + 'Черновик посмотрит Ревьюер, финал — за владельцем.'})
         event(f'ПМ одобрил кадры «{title}» → черновик в очереди №{n}', 'handoff', desk='pm', to=RENDER_DESK)
-        try: open(os.path.join(V, '_pm', 'ночь.md'), 'a', encoding='utf-8').write('%s  %s — кадры одобрены, черновик №%d в очереди. %s\n' % (time.strftime('%d.%m %H:%M'), title, n, verdict))
+        try: open(nlog, 'a', encoding='utf-8').write('%s  %s — кадры одобрены, черновик №%d в очереди. %s\n' % (time.strftime('%d.%m %H:%M'), title, n, verdict))
         except OSError: pass
 
 
