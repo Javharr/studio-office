@@ -824,6 +824,7 @@ const when = t => { if (!t) return ''; const d = new Date(t * 1000), now = new D
   return d.toDateString() === now.toDateString() ? 'сегодня в ' + hm : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ' в ' + hm; };
 // «Ролики» — рабочее место владельца: что ждёт его решения (кадры, черновик, где рендерить, начинать?) — с кнопками прямо здесь,
 // что в работе (кто и что делает, последний ответ, написать сотруднику) и готовые (смотреть, описание, коллаж). Ответы уходят в те же чаты.
+const CPICK = {};                                                     // обложка: выбранный вариант показываем сразу, не дожидаясь Мака (папка обложек → номер)
 const PLAY = new Set(), FIX = new Set(), DRAFT = {}, SENT = {};       // открытые видео; открытые поля «Поправить / Написать»; набранный текст; что отправлено
 const sameFilm = (a, id) => !!a && (a === id || a.replace(/\/+$/, '').split('/').pop() === id);
 const asksOf = f => ((S && S.asks) || []).filter(a => sameFilm(a.film, f.id));
@@ -946,7 +947,7 @@ const mmss = d => { const t = Math.round(d || 0); return `${Math.floor(t / 60)} 
 let LTAB = {};                                                       // открытая вкладка у каждого лонга
 const LATERF = f => f.later && (!f.taken && f.stage_i <= 1 || f.stage_i === 4);   // + отложенные с одобренными кадрами (2026-11-15, Попкорн)
 function coverBlockF(f) {                                             // карточка шорта: варианты обложки от Художника — выбрать кнопкой (как у лонга)
-  const cs = f.covers || [], pk = f.cover_pick || 0, key = 'C' + f.id; if (!cs.length || !f.cover_dir) return '';
+  const cs = f.covers || [], pk = CPICK[f.cover_dir] || f.cover_pick || 0, key = 'C' + f.id; if (!cs.length || !f.cover_dir) return '';
   return `<div class="cvf"><h4 style="font-size:14px;margin:4px 0 0">Обложка${pk ? ' · выбран вариант ' + pk : ' · выбери вариант'}</h4>
     <div class="covers v">${cs.map(c => `<figure class="${pk === c.n ? 'on' : ''}"><a href="${c.img}" target="_blank" rel="noopener"><img src="${c.img}" alt="Вариант ${c.n}" loading="lazy"></a>
       <figcaption>${pk === c.n ? '<b>✓ Выбран</b>' : `<button type="button" class="${pk ? '' : 'p'}" data-cpick="${c.n}" data-cdir="${esc(f.cover_dir)}">Выбрать ${c.n}</button>`}</figcaption></figure>`).join('')}</div>
@@ -954,7 +955,7 @@ function coverBlockF(f) {                                             // кар�
     <div class="acts">${fixBtn(key, '✎ Поправить обложку')}</div>${FIX.has(key) ? box(key, 'cover', f.id, `Поправь обложку шорта «${f.title}» (${f.cover_dir}): `, 'Что поменять? Например: «во втором варианте другой текст»') : ''}</div>`;
 }
 function coverBlock(l) {                                              // под вкладками лонга: обложка — варианты Художника, выбрать кнопкой
-  const cs = l.covers || [], pk = l.cover_pick || 0, key = 'C' + l.id;
+  const cs = l.covers || [], pk = CPICK['stickmen/longs/' + l.id + '/cover'] || l.cover_pick || 0, key = 'C' + l.id;
   const inner = !cs.length ? `<div class="acts"><button type="button" data-cmake="${esc(l.id)}" data-t="${esc(l.title)}">🖼 Сделать обложку</button><small>Художник обложек пришлёт три варианта сюда.</small></div>`
     : `<div class="covers">${cs.map(c => `<figure class="${pk === c.n ? 'on' : ''}"><a href="${c.img}" target="_blank" rel="noopener"><img src="${c.img}" alt="Вариант ${c.n}" loading="lazy"></a>
         <figcaption>${pk === c.n ? '<b>✓ Выбран</b>' : `<button type="button" class="${pk ? '' : 'p'}" data-cpick="${c.n}" data-l="${esc(l.id)}">Выбрать ${c.n}</button>`}</figcaption></figure>`).join('')}</div>
@@ -1259,7 +1260,9 @@ function renderFilms() {
     STOP.delete(id); b.disabled = true; await post('/api/render', { cancel: id, title: b.dataset.t });
     if (S && S.renders) S.renders = S.renders.filter(j => j.id !== id); redo(); setTimeout(load, 1500); });
   q('[data-ltab]', b => { LTAB[b.dataset.l] = b.dataset.ltab; lastFilms = ''; renderFilms(); });
-  q('[data-cpick]', async b => { b.disabled = true; await post('/api/chat', { desk: 'cover', text: `Беру ${b.dataset.cpick} (${b.dataset.cdir || 'stickmen/longs/' + b.dataset.l + '/cover'})` }); sent(b, 'Обложка выбрана: вариант ' + b.dataset.cpick); });
+  q('[data-cpick]', async b => { const dir = b.dataset.cdir || 'stickmen/longs/' + b.dataset.l + '/cover', n = +b.dataset.cpick;
+    CPICK[dir] = n; lastFilms = ''; renderFilms();                        // «✓ Выбран» — сразу; Мак положит файл через несколько секунд
+    await post('/api/chat', { desk: 'cover', text: `Беру ${n} (${dir})` }); setTimeout(load, 6000); });
   q('[data-cmake]', async b => { b.disabled = true; await post('/api/chat', { desk: 'cover', text: `Сделай обложку для лонга «${b.dataset.t}» (stickmen/longs/${b.dataset.cmake}/, план — план.md). Формат 1280×720, три варианта.` }); sent(b, 'Художник обложек делает варианты'); });
   q('[data-longen]', async b => { b.disabled = true; await post('/api/render', { longen: b.dataset.longen, title: b.dataset.t }); sent(b, 'Озвучка записывает английскую дорожку'); });
   q('[data-longok]', async b => { b.disabled = true; await post('/api/render', { longok: b.dataset.longok, what: 'plan', title: b.dataset.t }); sent(b, 'План одобрен — Сценарист лонгов пишет эпизоды'); });
