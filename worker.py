@@ -776,7 +776,7 @@ def loop_seam_note(d, f):
         out = subprocess.run([sys.executable, os.path.join(V, '_shared', '_tools', 'loopseam.py'), os.path.join(d, 'draft.mp4'), '--out', os.path.join(d, 'checks')],
                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=180).stdout.strip()
         if not out: return ''
-        return (f'СТЫК ПЕТЛИ (владелец 19.11: «зритель не должен понять, что он сначала начал смотреть»; офис проверил сам, лист — stickmen/drafts/{f}/checks/loop_seam.jpg, посмотри его: по обе стороны красной черты должны быть РАЗНЫЕ планы — стык это обычная склейка, возврата героев и камеры в первый кадр нет): '
+        return (f'СТЫК ПЕТЛИ (владелец 19.11: «зритель не должен понять, что он сначала начал смотреть»; офис проверил сам, лист — stickmen/drafts/{f}/checks/loop_seam.jpg, посмотри его: картинка по обе стороны красной черты одна и та же, кроме надписи-темы; в последнюю секунду герои не переезжают в позу на глазах): '
                 + ' | '.join(ln[:300] for ln in out.splitlines()) + ' — строка LOOP ГРУБО = ПРАВКИ «петля» первой строкой (если в сцене нет `# LOOP_OK: …`). ')
     except Exception as e: print('loopseam:', f, e, flush=True); return ''
 
