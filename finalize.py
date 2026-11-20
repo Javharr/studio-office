@@ -63,7 +63,8 @@ if tiles:
 for f in glob.glob(os.path.join(tmp, '*')): os.remove(f)
 os.rmdir(tmp)
 
-if not pipeline.long_of(d):                                             # обложка шорта (cover.py); не вышла — ролик это не задерживает
+import staff
+if getattr(staff, 'SHORT_COVERS', False) and not pipeline.long_of(d):   # обложка шорта (cover.py) — выключена 2026-11-21 (владелец: «убери это всё с шортсов»); не вышла — ролик это не задерживает
     try:
         import cover; cover.make(d, fin, mp4, title)
     except Exception as e: res['cover_error'] = str(e)[:200]

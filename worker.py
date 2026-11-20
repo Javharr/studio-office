@@ -9,7 +9,7 @@
 import glob, json, os, queue, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC2_DESKS
+from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC2_DESKS, SHORT_COVERS
 import pipeline
 import renders
 import longs
@@ -421,7 +421,10 @@ def covers(post):
     cs = _load(CSTATE, {}); cs.setdefault('shown', []); cs.setdefault('asked', []); now = time.time()
     def save(): json.dump(cs, open(CSTATE, 'w', encoding='utf-8'), ensure_ascii=False)
     S_ = os.path.join(V, 'stickmen')
-    for fd in sorted(glob.glob(os.path.join(S_, 'longs', '*', 'cover')) + glob.glob(os.path.join(S_, 'drafts', '*', 'cover'))):
+    if not SHORT_COVERS:                                                # обложки шортов выключены (владелец 2026-11-21) — снять висящие вопросы «выбери вариант»
+        for a_ in [x for x in _load(ASKS, []) if x.get('desk') == 'cover' and x.get('film') and os.path.isdir(os.path.join(DRAFTS, x['film'])) and not pipeline.long_of(os.path.join(DRAFTS, x['film']))]:
+            post({'desk': 'cover', 'close_ask': a_['film'], 'review': a_.get('review')}); answered('cover', a_['film'])
+    for fd in sorted(glob.glob(os.path.join(S_, 'longs', '*', 'cover')) + (glob.glob(os.path.join(S_, 'drafts', '*', 'cover')) if SHORT_COVERS else [])):
         par = os.path.dirname(fd); lg = os.path.basename(os.path.dirname(par)) == 'longs'
         title = longs.title(par) if lg else pipeline.title_of(par)
         for name in ('sheet.jpg', 'cover.jpg'):
@@ -455,7 +458,7 @@ def covers(post):
                           f'stickmen/_build/<out из render.json эпизода>/). Формат 1280×720. Три разные идеи → stickmen/longs/{cid}/cover/ (v1.jpg, v2.jpg, v3.jpg, cover.md, sheet.jpg) — как в твоих правилах.'}, post)
         event(f'Лонг «{i["title"]}»: обложка — в работу', 'handoff', desk='lanim', to='cover')
         break
-    if not idle('cover') or NODE != 'mac': return                       # стол Художника (Chrome, подписка Google) — только на Маке
+    if not SHORT_COVERS or not idle('cover') or NODE != 'mac': return                       # стол Художника (Chrome, подписка Google) — только на Маке
     for mp4 in sorted(glob.glob(os.path.join(S_, 'final', '*', '*.mp4')), key=os.path.getmtime):   # новый готовый шорт без обложки Художника → задача (владелец, 2026-11-18: «хотелось бы, чтобы шортсы тоже» — ИИ-обложки не только лонгам)
         if os.path.getmtime(mp4) < SHORT_COVERS_FROM or now - os.path.getmtime(mp4) < 120: continue      # старые ролики не трогаем; свежий финал ещё дописывается
         film = os.path.basename(os.path.dirname(mp4)); d = os.path.join(DRAFTS, film); cid = 'short:' + film
