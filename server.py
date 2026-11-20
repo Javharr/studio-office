@@ -28,8 +28,8 @@ BLOBS_MAX = 80 * 1024 * 1024          # память Railway платная: б�
 MSGS = []                             # облако: чат с сотрудниками  {id, desk, role: user|bot|tool, text, t, state: queued|taken|done}
 RESTORED = [False]; RESTORED_N = set()                    # переписку с Мака возвращаем один раз за запуск облака
 from staff import DESKS as STAFF, DEPTS as STAFF_DEPTS, TEAMS, dept_desks
-try: from staff import SHORT_COVERS
-except ImportError: SHORT_COVERS = False
+try: from staff import SHORT_COVERS, SHORT_AUTOCOVER
+except ImportError: SHORT_COVERS, SHORT_AUTOCOVER = False, True
 CHAT_DESKS = tuple(STAFF)
 PUSHED = {'state': None, 'at': 0}
 PUSHED_N = {}                         # второй офис (ноутбук): узел → {'state', 'at'}; Мак — в PUSHED как раньше
@@ -155,7 +155,7 @@ def films():
             col = next(iter(sorted(glob.glob(os.path.join(f, '*collage*.jpg')) if f else []) or sorted(glob.glob(os.path.join(d, '*collage*.jpg')))), None)
             if col: item['collage'] = '/file?p=' + os.path.relpath(col, V)
             cv = os.path.join(f, 'cover.jpg') if f else ''
-            if cv and os.path.exists(cv) and (SHORT_COVERS or item.get('long')): item['cover'] = '/file?p=%s&v=%d' % (os.path.relpath(cv, V), os.path.getmtime(cv))
+            if cv and os.path.exists(cv) and (SHORT_AUTOCOVER or item.get('long')): item['cover'] = '/file?p=%s&v=%d' % (os.path.relpath(cv, V), os.path.getmtime(cv))
             try:                                                        # обложки от Художника: выбрать прямо в карточке ролика (владелец 2026-11-19: «вот где выбрать»), как у лонгов
                 cd_ = os.path.join(d, 'cover'); vs = sorted(glob.glob(os.path.join(cd_, 'v[0-9].jpg')))
                 if vs and not item.get('long') and SHORT_COVERS:

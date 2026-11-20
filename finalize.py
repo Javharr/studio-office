@@ -64,7 +64,7 @@ for f in glob.glob(os.path.join(tmp, '*')): os.remove(f)
 os.rmdir(tmp)
 
 import staff
-if getattr(staff, 'SHORT_COVERS', False) and not pipeline.long_of(d):   # обложка шорта (cover.py) — выключена 2026-11-21 (владелец: «убери это всё с шортсов»); не вышла — ролик это не задерживает
+if getattr(staff, 'SHORT_AUTOCOVER', True) and not pipeline.long_of(d):   # одна автообложка шорта (cover.py); варианты Художника у шортов выключены 2026-11-21; не вышла — ролик это не задерживает
     try:
         import cover; cover.make(d, fin, mp4, title)
     except Exception as e: res['cover_error'] = str(e)[:200]
