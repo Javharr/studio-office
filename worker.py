@@ -765,6 +765,22 @@ def draft_fix(post, d, f, title, anim, rvd, mt, body):
     event(f'{name(rvd or TEAMS['reviewer'][0])} → {name(anim)}: черновик «{title}» — на исправление', 'handoff', desk=rvd or TEAMS['reviewer'][0], to=anim)
 
 
+def len_note(d, f, draft=False):
+    """длина шорта (владелец 2026-11-21: «видео слишком короткие стали… по 18–19 секунд») — строка для Ревьюера: готовый шорт 22–25 с, не длиннее 27.
+    Длина — у черновика по draft.mp4, у кадров-превью по render.json (end / 30). Сценарии старше 21.11 только называем, без ПРАВОК; лонги — пусто."""
+    try:
+        if pipeline.long_of(d): return ''
+        if draft: sec = duration(os.path.join(d, 'draft.mp4'))
+        else: sec = json.load(open(os.path.join(d, 'render.json'), encoding='utf-8')).get('end', 0) / 30.0
+        if not sec: return ''
+        new = os.path.getmtime(os.path.join(d, 'сценарий.md')) >= LEN_FROM
+        if sec < LEN_MIN - 0.3: why = ('короче %d с — ПРАВКИ «длина»: добрать шуткой или реакцией из сценария, не паузами' % LEN_MIN) if new else 'сценарий написан до 21.11 — за длину не возвращай'
+        elif sec > LEN_MAX + 0.3: why = 'длиннее %d с — ПРАВКИ «длина»: что вычеркнуть' % LEN_MAX
+        else: why = 'в норме'
+        return ' ДЛИНА: %s %.1f с (шорт 22–25 с, не короче %d и не длиннее %d; владелец 21.11) — %s. ' % ('черновик' if draft else 'сцена по render.json', sec, LEN_MIN, LEN_MAX, why)
+    except Exception as e: print('len_note:', f, e, flush=True); return ''
+
+
 def loop_seam_note(d, f):
     """стык петли на черновике шорта (Videos/_shared/_tools/loopseam.py) — строки для Ревьюера; старые ролики (сценарий с «Призыв:», сцена начата до 19.11) и лонги — пусто."""
     try:
@@ -813,7 +829,7 @@ def check_long_draft(post, d, st, title):
                   + ('' if lg else 'Шорт: первая секунда — понятный хук (кто, где, что), последние 2–3 с — панч, без затянутых пауз. '
                                     'МОНТАЖ (владелец 13.11: «главное — монтаж хороший»): первый кадр — конфликт крупным планом, не спокойная вводная сцена; камера живая на каждом плане (наезд, резкий наезд на ключевом слове, тряска на ударе); '
                                     'планы до 2,5 с, статичного дольше 3 с нет; звук на каждой склейке и гэге, короткая тишина перед панчем; ключевая фраза крупной надписью. НАДПИСИ: тема ролика вверху с первого кадра; каждую надпись нарежь отдельным кадром в полном размере, прочитай буква за буквой и выпиши в отчёт — оборвана, с опечаткой, срезана краем, мелькает меньше 1 с, ниже 0,75 кадра → ПРАВКИ. Нет чего-то из этого — ПРАВКИ с секундой. ')
-                  + loop_seam_note(d, f) +
+                  + loop_seam_note(d, f) + len_note(d, f, True) +
                   f'Итог — stickmen/drafts/{f}/review_draft.md: первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ», дальше список с секундами (мм:сс) и что не так. Только заметное зрителю.'}, post)
         event(f'{name(anim)} → {name(who)}: черновик «{title}» на проверку', 'handoff', desk=anim, to=who)
         return False
@@ -906,7 +922,7 @@ def check_frames(post, d, st, title):
               + (f' (круг {rounds} из {ROUNDS}).' if rounds > 1 else '.')})
         dispatch({'id': jid, 'desk': who, 'film': f, 'text': f'Проверь кадры-превью «{title}» (делал {name(anim)}): кадры в stickmen/drafts/{f}/stills/ ({n} шт.), '
                   f'лист stickmen/drafts/{f}/preview_sheet.png, сценарий stickmen/drafts/{f}/сценарий.md. Итог — stickmen/drafts/{f}/review.md '
-                  f'(первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ»).' + motion_note(d, f) + (' Это исправленная версия — проверь, что прошлые ошибки ушли, и всё заново.' if rounds > 1 else '')}, post)
+                  f'(первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ»).' + motion_note(d, f) + len_note(d, f) + (' Это исправленная версия — проверь, что прошлые ошибки ушли, и всё заново.' if rounds > 1 else '')}, post)
         event(f'{name(anim)} → {name(who)}: кадры «{title}» на проверку', 'handoff', desk=anim, to=who)
         return
     if not fresh(rv, st) or not idle(rvd): return                       # ещё проверяет
@@ -1299,6 +1315,7 @@ def resume(e, post):
     background(e, post)
 
 
+LEN_MIN, LEN_MAX, LEN_FROM = 22, 27, time.mktime((2026, 11, 21, 0, 0, 0, 0, 0, -1))   # длина шорта, с; правило — для сценариев с 21.11
 CTX_MAX = 120_000                                                    # (было 200k; 2026-11-12: 70 % токенов уходило на шаги с историей >100k, свежая сессия ~30k) длиннее — следующая задача в новой сессии (каждый шаг читает всю историю: 1M токенов на шаг съедал лимиты)
 CHAT = os.path.join(HERE, 'chat.json')                               # копия переписки (её пишет pusher.py)
 SMETA = os.path.join(HERE, 'session_meta.json')                     # стол → {sid, film, ctx}
