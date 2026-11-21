@@ -867,7 +867,8 @@ def requeue_draft(post, d, st, title):
     if not (os.path.exists(sheet) and os.path.exists(mp4)): return
     mt = int(os.path.getmtime(sheet)); anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
     if mt <= os.path.getmtime(mp4) or st.get('draft_auto') == mt or st.get('fix_draft_sheet') == mt or time.time() - mt < 120 or not idle(anim): return
-    if mt <= st.get('fix_draft_t', 0) or any(x.get('desk') == anim for x in bg().values()) or any(x.get('desk') == anim for x in _load(PAUSED, [])): return   # лист старше самой просьбы о правке / Аниматор ещё работает в фоне или на паузе по лимиту (2026-11-16: карточка «правки готовы» со старыми кадрами)
+    if mt <= st.get('fix_draft_t', 0) or any(x.get('desk') == anim and x.get('film') in (None, '', f) for x in bg().values()) or any(x.get('desk') == anim for x in _load(PAUSED, [])): return   # лист старше самой просьбы о правке / Аниматор ещё работает в фоне или на паузе по лимиту (2026-11-16: карточка «правки готовы» со старыми кадрами)
+    # ↑ 2026-11-21: фоновая работа того же Аниматора над ДРУГИМ роликом карточку не держит (L04·2 ждал, пока Аниматор лонгов пишет L04·3)
     rq = os.path.join(d, 'checks', 'request.json')                     # Аниматор ещё переснимает кадры через офис — подождать итога
     if os.path.exists(rq):
         try: dn = json.load(open(os.path.join(d, 'checks', 'done.json'), encoding='utf-8'))
