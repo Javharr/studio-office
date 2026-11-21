@@ -672,9 +672,27 @@ def takes():
     return {j['m']['film']: j['desk'] for j in js.values() if (j.get('m') or {}).get('kind') == 'take' and j['m'].get('film')}
 
 
+def fix_reply(d):
+    """владелец попросил поправить, Аниматор ответил в чате и ничего не изменил (не нашёл / нужен скриншот) → его ответ. Без этого карточка писала
+    «над правками никто не работает», а вопрос Аниматора владелец не видел (2026-11-21, «Беглец»: «будто бы лонги сломались»)."""
+    try:
+        import pipeline
+        st = pipeline.status(d); t0 = max(st.get('fix_draft_t') or 0, (st.get('fix_t') or 0) if st.get('fix_by') == 'owner' else 0)
+        if not t0 or not st.get('desk'): return ''
+        if any(os.path.getmtime(x) > t0 + 120 for x in glob.glob(os.path.join(d, '*')) if not x.endswith('office.json')): return ''   # что-то уже переделано — идёт обычным путём
+        best = ''
+        for m in _j('chat.json', []):
+            if m.get('desk') != st['desk'] or m.get('role') != 'bot' or float(m.get('t') or 0) < t0: continue
+            if m.get('final'): return best
+            if len(str(m.get('text') or '')) > 120: best = str(m['text']).strip()[:4000]
+    except Exception as e: print('fix_reply:', d, e, flush=True)
+    return ''
+
+
 def stalled(fl, jobs):
     """ролик стоит, а на сайте «ход за Аниматором» (владелец 2026-11-13: «почему это не показывается?»): над ним никто не работает больше 2 часов —
     значит, ждёт владельца. Финал убрали из очереди → «поставить снова?»; правки не идут → «напиши, что делать» (+ разбор Аниматора, если есть)."""
+    import pipeline
     now = time.time(); busy = {j.get('film') for j in jobs.values() if j.get('film')}; rq = _j('renders.json', [])
     jt = ' '.join(str(j.get('text') or (j.get('m') or {}).get('text') or '') for j in jobs.values())      # задание уже у стола (в работе или в очереди стола) — ролик не стоит
     fmt = lambda t: time.strftime('%d.%m в %H:%M', time.localtime(t))
@@ -684,7 +702,8 @@ def stalled(fl, jobs):
         d = os.path.join(V, 'stickmen', 'drafts', f['id']); oj = os.path.join(d, 'office.json')
         if ('drafts/%s/' % f['id']) in jt: continue
         last = max([f.get('since') or 0] + [os.path.getmtime(x) for x in glob.glob(os.path.join(d, '*'))])   # любая свежая работа в папке: кадры, проверки, разборы
-        if any(x.get('film') == f['id'] and x.get('state') in ('queued', 'running', 'fetching', 'assembling') for x in rq) or now - last < 2 * 3600: continue
+        rep = fix_reply(d) if 'на исправлении' in (f.get('stage') or '') else ''
+        if any(x.get('film') == f['id'] and x.get('state') in ('queued', 'running', 'fetching', 'assembling') for x in rq) or (now - last < 2 * 3600 and not rep): continue
         if f.get('stage') == 'рендер и сборка' and not os.path.exists(os.path.join(d, 'draft.mp4')) and not pipeline.status(d).get('draft_ok'):
             # кадры одобрены, черновика нет (владелец 2026-11-15: Попкорн сняли с черновика — карточка звала «Ок → финал»)
             c = max((x.get('t_end') or 0 for x in rq if x.get('film') == f['id'] and x.get('kind') == 'draft' and x.get('state') in ('cancelled', 'failed')), default=0)
@@ -692,11 +711,14 @@ def stalled(fl, jobs):
                      stall=('Кадры одобрены, а черновик убрали из очереди рендера %s. Поставить снова или отложить?' % fmt(c)) if c else 'Кадры одобрены, но черновик не запущен. Поставить в очередь?')
         elif f.get('stage') == 'рендер и сборка':
             c = max((x.get('t_end') or 0 for x in rq if x.get('film') == f['id'] and x.get('kind') == 'final' and x.get('state') in ('cancelled', 'failed')), default=0)
+            fj = max((x for x in rq if x.get('film') == f['id'] and x.get('kind') == 'final' and x.get('state') in ('cancelled', 'failed')), key=lambda x: x.get('t_end') or 0, default={})
             f.update(owner='you', needs_ok=True, review='draft',
-                     stall=('Черновик одобрен, но финала нет в очереди рендера: его убрали %s. Поставить финал снова?' % fmt(c)) if c else 'Черновик одобрен, но финал не запущен. Поставить финал в очередь?')
+                     stall=(('Финал не собрался %s: %s. Поставить финал снова?' % (fmt(c), (fj.get('note') or 'рендер упал')[:200])) if fj.get('state') == 'failed' else
+                            ('Черновик одобрен, но финала нет в очереди рендера: его убрали %s. Поставить финал снова?' % fmt(c))) if c else 'Черновик одобрен, но финал не запущен. Поставить финал в очередь?')
         elif 'на исправлении' in (f.get('stage') or ''):
             np_ = os.path.join(d, 'правки_черновика.md'); note = open(np_, encoding='utf-8').read().strip()[:4000] if os.path.exists(np_) and os.path.getmtime(np_) >= last - 3 * 3600 else ''
-            f.update(owner='you', stall='Над правками никто не работает с %s%s. Напиши, что делать: переделывать, отложить или убрать.' % (fmt(last), ' — Аниматор разобрал черновик и ждёт твоего ответа' if note else ''), stall_note=note)
+            if rep and not note: f.update(owner='you', stall='Аниматор посмотрел твою правку и ничего не менял — ждёт твоего ответа: ' + rep.split('\n')[0][:300] + ' Весь ответ — ниже, «Разбор Аниматора».', stall_note=rep)
+            else: f.update(owner='you', stall='Над правками никто не работает с %s%s. Напиши, что делать: переделывать, отложить или убрать.' % (fmt(last), ' — Аниматор разобрал черновик и ждёт твоего ответа' if note else ''), stall_note=note)
             f['next'] = f['stall']
 
 

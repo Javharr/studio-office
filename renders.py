@@ -291,6 +291,31 @@ def missing(rc, out):
     return bad
 
 
+def clear_broken(rc, out, bad, devs=()):
+    """битые кадры (файл есть, но PNG недописан) убрать в _build/_broken_frames/<out>/: vqueue считает кадр готовым по одному наличию файла и не перерисовывает его —
+    финал L04·1 дважды (19 и 21.11) падал «после 3 кругов нет 5 кадров (1328-1332)», хотя докат «рендерил» их за 5 секунд."""
+    n = 0
+    for f in bad:
+        p = os.path.join(B, out, rc.get('sub', ''), '%04d.png' % f)
+        if not os.path.exists(p): continue
+        try:
+            dst = os.path.join(B, '_broken_frames', out, rc.get('sub', '')); os.makedirs(dst, exist_ok=True)
+            os.replace(p, os.path.join(dst, '%04d_%d.png' % (f, time.time()))); n += 1
+        except OSError as e: print(time.strftime('%H:%M:%S'), 'clear_broken:', p, e, flush=True)
+    if rc.get('sub'): return n
+    for dev in devs:                                                    # тот же битый файл лежит на машине, которая его рендерила (L04·1: ноутбук) — там его тоже убрать, иначе она его «уже сделала»
+        if dev not in ('pc', 'lap'): continue
+        host, root = ('laprender', 'C:') if dev == 'lap' else ('winrender', 'D:')
+        try:
+            sys.path.insert(0, os.path.join(V, '_shared', '_tools')); import vstill
+            src = '%s\\Videos\\stickmen\\_build\\%s' % (root, out); dst = '%s\\Videos\\stickmen\\_build\\_broken_frames\\%s' % (root, out)
+            for i in range(0, min(len(bad), 600), 150):
+                names = ','.join("'%04d.png'" % f for f in bad[i:i + 150])
+                vstill.ps(host, "New-Item -ItemType Directory -Force '%s' | Out-Null; foreach ($n in %s) { $p = Join-Path '%s' $n; if (Test-Path $p) { Move-Item -Force $p (Join-Path '%s' $n) } }" % (dst, names, src, dst), 120)
+        except Exception as e: print(time.strftime('%H:%M:%S'), 'clear_broken', dev, e, flush=True)
+    return n
+
+
 def ranges(frames):
     out = []
     for f in frames:
@@ -360,6 +385,7 @@ def run(jid, ctx):
                 if bad:
                     tries = j.get('tries', 0) + 1
                     if tries >= TRIES: raise RuntimeError('после %d кругов нет %d кадров (%s)' % (tries, len(bad), ranges(bad)[:80]))
+                    clear_broken(rc, out, bad, j.get('devs') or ())                              # иначе рендер пропустит их как «уже есть»
                     update(jid, state='running', tries=tries, relaunch=True, only=ranges(bad), done=int(rc['end']) - len(bad)); continue
                 update(jid, state='assembling', done=int(rc['end'])); continue
             if j['state'] == 'assembling':
