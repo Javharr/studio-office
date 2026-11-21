@@ -9,7 +9,7 @@
 import glob, json, os, queue, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC2_DESKS, SHORT_COVERS
+from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC2_DESKS, SHORT_COVERS, LONG_ANIMS
 import pipeline
 import renders
 import longs
@@ -325,15 +325,16 @@ def _advance(post):
             notify(f'✅ «{title}» готов полностью — видео, проверка и описание (stickmen/final/README.md). Можно выкладывать.')
 
 
-LONG_ANIMS = ('lanim',); LONG_ACTIVE = 1                             # лонги: свой Аниматор, по одному эпизоду за раз (бонус к шортам, владелец 2026-11-01)
+LONG_ACTIVE = 1                             # лонги: свой Аниматор, по одному эпизоду за раз В КАЖДОМ лонге (с 2026-11-21 разные лонги — параллельно) (бонус к шортам, владелец 2026-11-01)
 GLUING = set()
 
 
 def long_turn(f, fw):
-    """можно ли начинать эпизод лонга: план одобрен, ни один другой эпизод лонгов не на озвучке / сцене (≥ LONG_ACTIVE; эпизод на черновике/правках не мешает — владелец 2026-11-08), все предыдущие эпизоды этого лонга готовы или в работе."""
+    """можно ли начинать эпизод лонга: план одобрен, ни один другой эпизод ЭТОГО ЖЕ лонга не на озвучке / сцене (≥ LONG_ACTIVE; эпизод на черновике/правках не мешает — владелец 2026-11-08), все предыдущие эпизоды этого лонга готовы или в работе."""
     ld = longs.find(pipeline.long_of(f))
     if not ld or not pipeline.status(ld).get('plan_ok'): return False
-    busy_ = [os.path.basename(d) for d, ps in fw if pipeline.long_of(d) and os.path.basename(d) != f and 2 <= ps['stage_i'] <= 3
+    lg_ = pipeline.long_of(f)                                           # счёт — внутри СВОЕГО лонга: разные лонги идут одновременно (владелец 2026-11-21: «это же два разных лонга… если разные то можно»)
+    busy_ = [os.path.basename(d) for d, ps in fw if pipeline.long_of(d) == lg_ and os.path.basename(d) != f and 2 <= ps['stage_i'] <= 3
              and (pipeline.status(d).get('desk') or pipeline.status(d).get('asked'))]
     if len(busy_) >= LONG_ACTIVE: return False
     k = int(pipeline.LONG_RE.match(f).group(2))

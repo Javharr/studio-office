@@ -427,7 +427,8 @@ const DEPTS = [
     agents: [{ id: 'qa', name: 'Тестировщик', seat: [240, 350], hair: '#1f1f1f', shirt: '#3b6fd8' }] },
   { id: 'long', name: 'Лонг', lead: 'lwriter', room: [309, 296, 67, 80], label: [343, 306], door: { x: 309, y: 338, side: 'l' },   // длинные ролики 16:9 (staff.py — lwriter, lanim); вход через «Работу»
     agents: [{ id: 'lwriter', name: 'Сценарист лонгов', map: 'Сцен. Л', seat: [327, 350], hair: '#4a2c1a', shirt: '#d65db1' },
-             { id: 'lanim', name: 'Аниматор лонгов', map: 'Аним. Л', seat: [359, 350], hair: '#2b2b2b', shirt: '#00a3a3' }] },
+             { id: 'lanim', name: 'Аниматор лонгов', map: 'Аним. Л', seat: [359, 350], hair: '#2b2b2b', shirt: '#00a3a3' },
+             { id: 'lanim2', name: 'Аниматор лонгов 2', map: 'Аним. Л2', seat: [359, 322], hair: '#6b3f1d', shirt: '#00c2a8' }] },
 ];
 const LEADNAME = { studio: 'Студия', work: 'Работа' };                     // координаторы без места на карте
 const THREADS = [
@@ -693,7 +694,7 @@ function pinHTML() {
 // Показывается в общем чате Студии и в личном чате того, чей сейчас ход.
 const TEAM = { voice: ['voice', 'voice2'], animator: ['animator', 'animator2', 'animator3'] };   // как TEAMS в staff.py
 const freeOf = role => TEAM[role].find(k => !(S && S.desks && S.desks[k] && S.desks[k].status === 'work')) || TEAM[role][0];   // свободный озвучщик / аниматор
-const ANIMS = TEAM.animator, animOf = f => ANIMS.includes(f.desk) || f.desk === 'lanim' ? f.desk : f.long ? 'lanim' : 'animator';   // кто из аниматоров ведёт ролик
+const ANIMS = TEAM.animator, animOf = f => ANIMS.includes(f.desk) || f.desk === 'lanim' || f.desk === 'lanim2' ? f.desk : f.long ? 'lanim' : 'animator';   // кто из аниматоров ведёт ролик
 // новые сценарии (ещё не в работе) — в чате Сценариста: прочитал и одобрил одной кнопкой → Озвучка
 function newHTML(films) {
   const fresh = to === 'writer' || to === 'lap_writer' ? films.filter(f => f.stage_i === 1 && !f.taken && (f.node === 'lap') === (to === 'lap_writer')).slice(0, 4) : [];
