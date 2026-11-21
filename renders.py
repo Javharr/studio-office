@@ -291,6 +291,25 @@ def missing(rc, out):
     return bad
 
 
+def drop_stale_comp(rc, out, cmd=''):
+    """кэш сборки <кадры>/_comp/NNNNN.png (кадр с надписями): *_assemble.py берёт его, если файл просто есть, и не видит, что сам кадр потом перерендерили —
+    видео собиралось из СТАРЫХ кадров (владелец 20.11 о черновиках: «куртка наполовину», хотя сцена исправлена; 21.11 финал L04·1 — рывок двери остался после перерендера).
+    Перед сборкой убираем из кэша всё, что старше самого свежего кадра рендера или самого скрипта сборки; сборка сделает эти кадры заново."""
+    try:
+        fd = os.path.join(B, out, rc.get('sub', '')); cd = os.path.join(fd, '_comp')
+        raws = glob.glob(os.path.join(fd, '[0-9][0-9][0-9][0-9].png'))
+        if not os.path.isdir(cd) or not raws: return 0
+        newest = max(os.path.getmtime(p) for p in raws)
+        for s in re.findall(r'[\w.-]+_assemble\.py', cmd or ''):
+            if os.path.exists(os.path.join(B, s)): newest = max(newest, os.path.getmtime(os.path.join(B, s)))
+        n = 0
+        for p in glob.glob(os.path.join(cd, '[0-9]*.png')):
+            if os.path.getmtime(p) < newest: os.remove(p); n += 1
+        if n: print(time.strftime('%H:%M:%S'), 'сборка %s: из кэша _comp убрано устаревших кадров: %d' % (out, n), flush=True)
+        return n
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'drop_stale_comp:', out, e, flush=True); return 0
+
+
 def clear_broken(rc, out, bad, devs=()):
     """битые кадры (файл есть, но PNG недописан) убрать в _build/_broken_frames/<out>/: vqueue считает кадр готовым по одному наличию файла и не перерисовывает его —
     финал L04·1 дважды (19 и 21.11) падал «после 3 кругов нет 5 кадров (1328-1332)», хотя докат «рендерил» их за 5 секунд."""
@@ -392,6 +411,7 @@ def run(jid, ctx):
                 STEP.add(jid); cmd = rc.get('assemble_' + j['kind']); t0 = time.time(); err = ''
                 if cmd:
                     if lapf: cmd = cmd.replace('../drafts/%s/' % film, '../drafts/_lap/%s/' % film).replace('py -3.12 ', 'python3 ')   # ролик ноутбука: его папка на Маке — в drafts/_lap
+                    drop_stale_comp(rc, out, cmd)                           # иначе сборка возьмёт из кэша кадры до перерендера
                     r = subprocess.run(cmd.replace('{frames}', out), shell=True, cwd=B, capture_output=True, text=True, timeout=3600)
                     err = '' if r.returncode == 0 else (r.stderr or r.stdout)[-600:]
                 STEP.discard(jid)
