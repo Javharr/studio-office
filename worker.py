@@ -1554,6 +1554,18 @@ def render_cmd(m, post):
                         if fr > 5e7: post({'desk': desk, 'role': 'bot', 'text': f'🧹 «{t}»: удалил кадры рендера — освободилось {fr / 1e9:.1f} ГБ. Видео, сцена и голоса на месте.'})
                     except Exception as e: print(time.strftime('%H:%M:%S'), 'cleanup:', e, flush=True)
                 threading.Thread(target=_clean, daemon=True).start()
+        elif rq.get('clean'):                                           # кнопка внизу «Роликов»: «Очистить кадры выпущенных роликов» (владелец 2026-11-22) — финальные видео не трогаем
+            def _all(desk=desk):
+                try:
+                    import cleanup; fr, n_, sk, rem = cleanup.run_all(remote=not LAPNODE)
+                    HN = {'winrender': 'ПК', 'laprender': 'ноутбуке'}
+                    t_ = (f'🧹 Кадры выпущенных роликов удалены: {fr / 1e9:.1f} ГБ, роликов — {n_}.' if n_ else '🧹 Кадров выпущенных роликов здесь нет — чистить нечего.')
+                    t_ += ''.join(f' На {HN.get(h, h)}: папок удалено — {k}.' for h, k in rem if k)
+                    if sk: t_ += ' Не тронул (нет финального видео, кадры — единственная копия): ' + ', '.join(sk[:8]) + '.'
+                    post({'desk': desk, 'role': 'bot', 'text': t_ + ' Финальные видео, сцены и голоса на месте.'})
+                except Exception as e: post({'desk': desk, 'role': 'bot', 'text': '⚠️ Очистка кадров: %s' % e})
+            threading.Thread(target=_all, daemon=True).start()
+            text = '🧹 Чищу кадры выпущенных роликов (финальные видео не трогаю) — итог напишу сюда.'
         elif rq.get('later'):
             src = os.path.join(DRAFTS, os.path.basename(rq['later'])); mk = os.path.join(src, '.later')
             if not os.path.isdir(src): text = 'Этого сценария уже нет.'

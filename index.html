@@ -903,6 +903,13 @@ function actCard(f) {
 }
 const DROPQ = new Set(); let LATER_OPEN = false;
 const DELDONE = {};                                                // удалённые ролики прячем сразу и держим 90 с, пока Мак / ноутбук не уберут папку (id → время)
+const CLEANQ = new Set(), CLEANED = {};                             // «Очистить кадры выпущенных»: первое нажатие — переспросить, второе (за 5 с) — чистить
+function cleanHTML() {
+  const b = (k, n, chat) => CLEANED[k] && Date.now() - CLEANED[k] < 90000 ? `<span class="sent">✓ ${n}: чищу — итог придёт в чат «${chat}»</span>`
+    : `<button type="button" class="chipbtn" data-clean="${k}">${CLEANQ.has(k) ? `Точно очистить на ${n}? Нажми ещё раз` : `🧹 Очистить кадры — ${n}`}</button>`;
+  return `<section class="fsec"><h3>Место на диске</h3><div class="acts">${b('mac', 'Mac', 'Студия')}${lapEver() ? b('lap', 'Ноутбук', 'Ноутбук') : ''}</div>
+    <small style="color:var(--faint)">Удаляет кадры рендера только у роликов из архива «выпущено на YouTube». Финальные видео, сцены и голоса остаются.</small></section>`;
+}
 const DELQ = new Set();                                              // «Удалить ролик»: первое нажатие — переспросить, второе (за 5 с) — удалить
 const delBtn = f => f.long ? '' : `<div class="acts"><button type="button" class="delbtn" data-del="${esc(f.id)}" data-t="${esc(f.title)}">${DELQ.has(f.id) ? 'Точно удалить? Нажми ещё раз' : '🗑 Удалить ролик'}</button></div>`;
 const APICK = [['', 'авто'], ['animator', '1'], ['animator2', '2'], ['animator3', '3']];
@@ -1046,7 +1053,8 @@ function filmsHTML() {
       <span class="acts">${f.taken ? '' : `<button type="button" class="chipbtn p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>`}<button type="button" class="chipbtn" data-later="${esc(f.id)}" data-off="1" data-t="${esc(f.title)}">↩ Вернуть</button></span></div>`).join('')}</div></details>` : ''}
     ${arch.length ? `<details class="fsec arch" id="arch"${ARCH_OPEN ? ' open' : ''}><summary data-arch><h3>Архив — выпущено на YouTube <em>${arch.length}</em></h3></summary><div class="archl">${arch.map(f => `<div class="ai">
       <span class="yt">▶</span><div><b>${esc(f.title)}</b><small>выпущен ${new Date(f.published * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</small></div>
-      <button type="button" class="chipbtn" data-pub="${esc(f.id)}" data-off="1" data-t="${esc(f.title)}">↩ Вернуть</button></div>`).join('')}</div></details>` : ''}`;
+      <button type="button" class="chipbtn" data-pub="${esc(f.id)}" data-off="1" data-t="${esc(f.title)}">↩ Вернуть</button></div>`).join('')}</div></details>` : ''}
+    ${cleanHTML()}`;
 }
 function statsHTML() {
   const D = (S && S.desks) || {}, days = (S && S.days) || {}, keys = ['work', 'study', 'studio', 'lobby'];
@@ -1246,6 +1254,11 @@ function renderFilms() {
     DROPQ.delete(id); if (S && S.films) S.films = S.films.filter(x => x.id !== id); lastFilms = ''; renderFilms();
     await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drop: id, title: b.dataset.t }) });
     setTimeout(load, 1500); });
+  q('[data-clean]', async b => {                                     // очистить кадры выпущенных роликов на Маке / ноутбуке (второе нажатие подтверждает)
+    const k = b.dataset.clean;
+    if (!CLEANQ.has(k)) { CLEANQ.add(k); lastFilms = ''; renderFilms(); setTimeout(() => { if (CLEANQ.delete(k)) { lastFilms = ''; renderFilms(); } }, 5000); return; }
+    CLEANQ.delete(k); CLEANED[k] = Date.now(); lastFilms = ''; renderFilms();
+    await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clean: k }) }); });
   q('[data-del]', async b => {                                       // удалить ролик целиком: офис остановит работу и уберёт папку в drafts/_otkaz (второе нажатие подтверждает)
     const id = b.dataset.del;
     if (!DELQ.has(id)) { DELQ.add(id); lastFilms = ''; renderFilms(); setTimeout(() => { if (DELQ.delete(id)) { lastFilms = ''; renderFilms(); } }, 5000); return; }

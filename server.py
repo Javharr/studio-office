@@ -315,9 +315,11 @@ class H(BaseHTTPRequestHandler):
             elif d.get('pub'):                                            # «Выпустил на YouTube» → ролик уходит в архив (и обратно)
                 film = re.sub(r'[^\w-]', '', str(d['pub']))[:80]; rq = {'pub': film, 'on': bool(d.get('on', True))}
                 text = ('YouTube: выпущен — ' if rq['on'] else 'YouTube: вернуть из архива — ') + str(d.get('title') or film)[:80]
+            elif d.get('clean') in ('mac', 'lap'):                         # внизу «Роликов»: очистить кадры выпущенных роликов (финальные видео остаются)
+                rq = {'clean': d['clean']}; text = 'Очистить кадры выпущенных роликов — ' + ('Ноутбук' if d['clean'] == 'lap' else 'Mac')
             if not rq: return self.send(400, b'bad request', 'text/plain')
             fid = rq.get('later') or rq.get('drop') or rq.get('del') or rq.get('pub') or (rq.get('add') or {}).get('film') or (rq.get('assign') or {}).get('film')
-            lapf = bool(fid) and any(f.get('id') == fid for pn in PUSHED_N.values() for f in (pn['state'] or {}).get('films') or []) or str(rq.get('cancel') or (rq.get('setdevs') or {}).get('id') or '').startswith('lr')   # ролик ноутбука — команду выполняет его офис
+            lapf = bool(fid) and any(f.get('id') == fid for pn in PUSHED_N.values() for f in (pn['state'] or {}).get('films') or []) or str(rq.get('cancel') or (rq.get('setdevs') or {}).get('id') or '').startswith('lr') or rq.get('clean') == 'lap'   # ролик ноутбука — команду выполняет его офис
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': 'lap_edit' if lapf else 'studio', 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued', 'rq': rq}
             MSGS.append(m); del MSGS[:-600]
             return self.send(200, json.dumps(m, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
