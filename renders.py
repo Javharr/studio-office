@@ -277,9 +277,18 @@ def pull(dev, out, frames):
                        shell=True, capture_output=True, timeout=1800)
 
 
+def stale(rc, out):
+    """кадры старше сцены (её .py и своих модулей) — отрисованы до правки; рендер считал их «готовыми» и черновик собирался из них
+    (владелец 20.11, 142: «куртка наполовину», хотя сцену исправили). render.json "same": "1-480" — кадры, которые правка не задела. 2026-11-22, _improve/2026-11-21_fresh_draft."""
+    try:
+        sys.path.insert(0, os.path.join(V, '_shared', '_tools')); import fresh
+        return fresh.stale_frames(rc['scene'], os.path.join(B, out, rc.get('sub', '')), rc['end'], rc.get('same'), B)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'stale:', out, e, flush=True); return []
+
+
 def missing(rc, out):
-    """кадры, которых нет или они битые (пустой / недописанный PNG)."""
-    bad = []
+    """кадры, которых нет, они битые (пустой / недописанный PNG) или старше сцены."""
+    old = set(stale(rc, out)); bad = []
     for f in range(1, int(rc['end']) + 1):
         p = os.path.join(B, out, rc.get('sub', ''), '%04d.png' % f)
         try:
@@ -287,7 +296,7 @@ def missing(rc, out):
             if ok:
                 with open(p, 'rb') as fh: fh.seek(-12, 2); ok = b'IEND' in fh.read()
         except OSError: ok = False
-        if not ok: bad.append(f)
+        if not ok or f in old: bad.append(f)
     return bad
 
 
@@ -349,6 +358,7 @@ def start_vqueue(j, rc, only=None):
     env = dict(os.environ, VDEV=','.join(j['devs']), VCTL=ctl_of(j), VARGS=rc.get(j['kind'] + '_args') or ('--res 40 --samples 6' if j['kind'] == 'draft' else '--samples 24'),
                VSUB=rc.get('sub', ''), VWAIT='')                     # VWAIT='' — машина подключается, только когда на ней нет НИКАКОГО Blender
     if only: env['VRANGES'] = only
+    if rc.get('same'): env['VSAME'] = str(rc['same'])                      # кадры, которые правка сцены не задела, — не пересчитывать (fresh.py)
     if rc.get('bake', True): env['VBAKE'] = '1'                              # render.json "bake": true — сцена собирается один раз (vqueue VBAKE, _docs/06); не вышло — очередь сама идёт старым путём
     with open(log_of(j), 'a') as fh: fh.write('%s %s\n' % (MARK, time.strftime('%H:%M:%S')))
     pr = subprocess.Popen([sys.executable, '-u', VQ, rc['scene'], out, str(rc['end']), str(rc.get('chunk', 120))], cwd=B, env=env,
@@ -403,7 +413,16 @@ def run(jid, ctx):
                 bad = missing(rc, out); STEP.discard(jid)
                 if bad:
                     tries = j.get('tries', 0) + 1
-                    if tries >= TRIES: raise RuntimeError('после %d кругов нет %d кадров (%s)' % (tries, len(bad), ranges(bad)[:80]))
+                    if tries >= TRIES:
+                        old = stale(rc, out)
+                        if old:                                             # черновик из старых кадров не собираем — Аниматору строка, что не так
+                            sys.path.insert(0, os.path.join(V, '_shared', '_tools')); import fresh
+                            ctx['dispatch']({'id': 'st%d' % (time.time() * 1000), 'desk': anim, 'film': film, 'text':
+                                f'Рендер ({kind}) «{title}» не собран: КАДРЫ СТАРШЕ СЦЕНЫ: {fresh.ranges(old)[:200]} (stickmen/_build/{out}). '
+                                f'Их перерендер {tries} раза не дал свежих кадров — скорее всего, сцену правят прямо во время рендера. '
+                                f'Закончи правки stickmen/_build/{rc["scene"]} и поставь {kind} в очередь заново; если правка точно не задела часть кадров — '
+                                f'запиши их в render.json: "same": "1-480".'})
+                        raise RuntimeError('после %d кругов нет %d кадров (%s)%s' % (tries, len(bad), ranges(bad)[:80], ', из них старше сцены %d' % len(old) if old else ''))
                     clear_broken(rc, out, bad, j.get('devs') or ())                              # иначе рендер пропустит их как «уже есть»
                     update(jid, state='running', tries=tries, relaunch=True, only=ranges(bad), done=int(rc['end']) - len(bad)); continue
                 update(jid, state='assembling', done=int(rc['end'])); continue
