@@ -69,7 +69,7 @@ def described(fin):
     """Монтажёр закончил: в final/README.md есть строка про этот ролик (папка ролика в таблице)."""
     try: text = open(os.path.join(FINAL, 'README.md'), encoding='utf-8').read()
     except OSError: return False
-    return bool(re.search(r'(^|[\s|/])' + re.escape(os.path.basename(fin)) + r'([\s|/]|$)', text, re.M))
+    return bool(re.search(r'(^|[\s|/\\])' + re.escape(os.path.basename(fin)) + r'([\s|/\\]|$)', text, re.M))   # «\» — строки с ноутбука (Windows)
 
 
 def final_mp4(d):
@@ -85,6 +85,8 @@ def state(d):
     mp4 = final_mp4(d)
     if mp4 and (described(fin) or time.time() - os.path.getmtime(mp4) > 86400
                 or (long_of(d) and os.path.exists(os.path.join(fin, 'finalize.json')))):   # эпизод лонга — в final/README не пишем, готов после проверки    # старые ролики (до офиса) — готовы и без строки
+        out.update(stage='готово', stage_i=5, owner='', next='')
+    elif not mp4 and not long_of(d) and (st.get('published') or described(os.path.basename(d))):   # финал удалён с диска, а ролик выпущен / описан в README — он готов, а не «в рендере» (2026-11-22: на ноутбуке удалили выпущенные видео)
         out.update(stage='готово', stage_i=5, owner='', next='')
     elif mp4:                                                           # финал собран — Монтажёр: Whisper, коллаж, описание, строка в README
         who = st.get('desk') if st.get('desk') in TEAMS['editor'] else TEAMS['editor'][0]
