@@ -62,6 +62,24 @@ def stat(desk, secs, what):
         json.dump(st, open(STATS, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
+def notify_ready(d, title):
+    """ролик готов полностью → в Telegram комплект для выкладки: финальное видео, обложка и описание (владелец 2026-11-23:
+    «чтобы в телеграм отправлялся финал видео готовых, его превью и описание»). Описание — отдельным сообщением, чтобы копировалось одним нажатием."""
+    try:
+        import html
+        fin = pipeline.final_dir(d); mp4 = pipeline.final_mp4(d)
+        cv = next((x for x in ([os.path.join(fin, 'cover.jpg')] + sorted(glob.glob(os.path.join(fin, '*collage*.jpg'))) if fin else []) if os.path.exists(x)), None)
+        desc = next((open(x, encoding='utf-8').read().strip() for x in ([os.path.join(fin, 'описание.txt')] if fin else []) + [os.path.join(d, 'описание.txt')] if os.path.exists(x)), '')
+        head = f'✅ «{title}» готов полностью. Можно выкладывать.'
+        if not mp4: return notify(head)
+        notify(head + f'\n🎬 Финальное видео — {duration(mp4):.0f} с, {os.path.getsize(mp4) / 1e6:.0f} МБ.', mp4)
+        sys.path.insert(0, os.path.join(HERE, 'integrations')); import telegram
+        if cv: telegram.send_media(cv, f'🖼 Обложка «{title}»' + ('' if os.path.basename(cv) == 'cover.jpg' else ' (коллаж — отдельной обложки нет)'), telegram.TEAM)
+        if desc: telegram.send(f'📝 Описание «{html.escape(title)}» — нажми на текст, чтобы скопировать:\n\n<code>{html.escape(desc[:3500])}</code>', None, telegram.TEAM)
+        print(time.strftime('%H:%M:%S'), 'telegram: комплект готового ролика |', title, '| обложка' if cv else '| без обложки', '| описание' if desc else '| без описания', flush=True)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'telegram (готовый ролик): ошибка —', e, flush=True)
+
+
 def set_film(film, **kw):
     """drafts/<ролик>/office.json — этап ролика для сайта."""
     d = os.path.join(DRAFTS, film)
@@ -322,7 +340,7 @@ def _advance(post):
         if st.get('shown_final') and not st.get('told_done') and pipeline.state(d)['stage_i'] == 5:
             title = pipeline.title_of(d); pipeline.save_status(d, told_done=True)
             event(f'«{title}» готов полностью: видео, проверка и описание', 'done', desk='editor')
-            notify(f'✅ «{title}» готов полностью — видео, проверка и описание (stickmen/final/README.md). Можно выкладывать.')
+            threading.Thread(target=notify_ready, args=(d, title), daemon=True).start()
 
 
 LONG_ACTIVE = 1                             # лонги: свой Аниматор, по одному эпизоду за раз В КАЖДОМ лонге (с 2026-11-21 разные лонги — параллельно) (бонус к шортам, владелец 2026-11-01)
