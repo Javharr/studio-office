@@ -72,9 +72,9 @@ def notify_ready(d, title):
         desc = next((open(x, encoding='utf-8').read().strip() for x in ([os.path.join(fin, 'описание.txt')] if fin else []) + [os.path.join(d, 'описание.txt')] if os.path.exists(x)), '')
         head = f'✅ «{title}» готов полностью. Можно выкладывать.'
         if not mp4: return notify(head)
-        notify(head + f'\n🎬 Финальное видео — {duration(mp4):.0f} с, {os.path.getsize(mp4) / 1e6:.0f} МБ.', mp4)
+        notify(head + f'\n🎬 Финальное видео — {duration(mp4):.0f} с, {os.path.getsize(mp4) / 1e6:.0f} МБ, файлом без сжатия.', mp4, as_file=True)
         sys.path.insert(0, os.path.join(HERE, 'integrations')); import telegram
-        if cv: telegram.send_media(cv, f'🖼 Обложка «{title}»' + ('' if os.path.basename(cv) == 'cover.jpg' else ' (коллаж — отдельной обложки нет)'), telegram.TEAM)
+        if cv: telegram.send_media(cv, f'🖼 Обложка «{title}»' + ('' if os.path.basename(cv) == 'cover.jpg' else ' (коллаж — отдельной обложки нет)'), telegram.TEAM, as_file=True)
         if desc: telegram.send(f'📝 Описание «{html.escape(title)}» — нажми на текст, чтобы скопировать:\n\n<code>{html.escape(desc[:3500])}</code>', None, telegram.TEAM)
         print(time.strftime('%H:%M:%S'), 'telegram: комплект готового ролика |', title, '| обложка' if cv else '| без обложки', '| описание' if desc else '| без описания', flush=True)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'telegram (готовый ролик): ошибка —', e, flush=True)
@@ -117,12 +117,12 @@ def repost(post):
         except Exception: pass
 
 
-def notify(text, media=None):
+def notify(text, media=None, as_file=False):
     """вопрос или готовый результат → владельцу в Telegram (если бот настроен); media — путь к картинке/видео, придёт вместе с текстом."""
     try:
         sys.path.insert(0, os.path.join(HERE, 'integrations')); import telegram
         msg = text + '\n\nОтветь на сайте: https://studio-office-production.up.railway.app'
-        r = telegram.send_media(media, msg, telegram.TEAM) if media else telegram.send(msg, None, telegram.TEAM)   # владельцу и брату
+        r = telegram.send_media(media, msg, telegram.TEAM, as_file) if media else telegram.send(msg, None, telegram.TEAM)   # владельцу и брату
         print(time.strftime('%H:%M:%S'), 'telegram:', 'ушло' if r and r.get('ok') else 'НЕ ушло', '|', text[:60].replace('\n', ' '), '|', os.path.basename(media) if media else '', flush=True)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'telegram: ошибка —', e, flush=True)
 

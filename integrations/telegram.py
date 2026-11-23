@@ -56,18 +56,18 @@ def _pend_save(x):
     except OSError as e: print('telegram pending:', e, flush=True)
 
 
-def send_media(path, caption='', to=None):
+def send_media(path, caption='', to=None, as_file=False):
     """картинка (как фото) или видео .mp4 владельцу с подписью; не вышло из-за сети — текст сразу, а сам файл офис досылает позже (retry_pending)."""
     if not (TOKEN and CHAT): return None
     if to and len(to) > 1:
-        res = [send_media(path, caption, [x]) for x in to]; return next((r for r in res if r), None)
+        res = [send_media(path, caption, [x], as_file) for x in to]; return next((r for r in res if r), None)
     chat_ = (to or [CHAT])[0]
-    try: return _media(path, caption, chat_)
+    try: return _media(path, caption, chat_, as_file=as_file)
     except Exception as e:
         print('telegram media:', e, flush=True)
         if os.path.exists(path) and 'больше 50' not in str(e):             # владелец 2026-11-17: «почему мне так и не скинули черновое лонга» — текст «не дошло» был тупиком
             q = [x for x in _pend_load() if not (x.get('path') == path and x.get('chat') == chat_)]
-            q.append({'path': path, 'caption': caption, 'chat': chat_, 't': time.time(), 'tries': 0, 'mt': os.path.getmtime(path)}); _pend_save(q[-40:])
+            q.append({'path': path, 'caption': caption, 'chat': chat_, 't': time.time(), 'tries': 0, 'mt': os.path.getmtime(path), 'as_file': as_file}); _pend_save(q[-40:])
             return send(caption + '\n\n⚠️ Видео пока не дошло (сеть) — дошлю сам, как только сеть вернётся.', None, [chat_])
         return send(caption + '\n\n⚠️ Видео не отправить: ' + str(e)[:80], None, [chat_])
 
@@ -81,7 +81,7 @@ def retry_pending():
         p_ = x.get('path', '')
         if not os.path.exists(p_) or os.path.getmtime(p_) != x.get('mt'): continue      # файла нет или он уже другой (новая версия уйдёт своей карточкой)
         try:
-            _media(p_, '📎 Досылаю: ' + x.get('caption', ''), x['chat'], attempts=1); sent += 1
+            _media(p_, '📎 Досылаю: ' + x.get('caption', ''), x['chat'], attempts=1, as_file=bool(x.get('as_file'))); sent += 1
             print(time.strftime('%H:%M:%S'), 'telegram: дослал', os.path.basename(os.path.dirname(p_)), os.path.basename(p_), flush=True)
         except Exception as e:
             x['tries'] = x.get('tries', 0) + 1
@@ -90,9 +90,14 @@ def retry_pending():
     _pend_save(left); return sent
 
 
-def _media(path, caption, chat_, attempts=4):
+def _media(path, caption, chat_, attempts=4, as_file=False):
     if True:
-        if path.lower().endswith('.mp4'):
+        if as_file:                                                  # файлом, как есть: Telegram не пережимает (владелец 2026-11-23: «почему в плохом качестве, в сжатом» — готовое видео и обложка)
+            data = open(path, 'rb').read(); method, field, ctype = 'sendDocument', 'document', 'application/octet-stream'
+            fname = (os.path.basename(os.path.dirname(path)) + '_' if os.path.basename(path) in ('cover.jpg', 'final_collage.jpg') else '') + os.path.basename(path)
+            fname = fname.encode('ascii', 'ignore').decode() or 'file' + os.path.splitext(path)[1]
+            if len(data) > 49_000_000: raise ValueError('файл больше 50 МБ')
+        elif path.lower().endswith('.mp4'):
             data = open(path, 'rb').read(); method, field, fname, ctype = 'sendVideo', 'video', 'draft.mp4', 'video/mp4'
             if len(data) > 49_000_000: raise ValueError('видео больше 50 МБ')
         elif path.lower().endswith(('.m4a', '.mp3')):                # звуковая дорожка (английская дорожка лонга)
@@ -103,7 +108,7 @@ def _media(path, caption, chat_, attempts=4):
             im = Image.open(path).convert('RGB'); im.thumbnail((2560, 2560)); buf = io.BytesIO(); im.save(buf, 'JPEG', quality=88)
             data = buf.getvalue(); method, field, fname, ctype = 'sendPhoto', 'photo', 'frames.jpg', 'image/jpeg'
         b = uuid.uuid4().hex; f = lambda k, v: f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
-        body = (f('chat_id', chat_) + f('caption', caption[:1000]) + (f('supports_streaming', 'true') if field == 'video' else b'')
+        body = (f('chat_id', chat_) + f('caption', caption[:1000]) + (f('supports_streaming', 'true') if field == 'video' else f('disable_content_type_detection', 'true') if field == 'document' else b'')
                 + f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{fname}"\r\nContent-Type: {ctype}\r\n\r\n'.encode() + data + f'\r\n--{b}--\r\n'.encode())
         for attempt in range(attempts):                                  # сеть до Telegram рвётся (Broken pipe, таймауты) — повторить, а не сдаваться сразу
             try:
