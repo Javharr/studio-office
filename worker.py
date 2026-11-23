@@ -71,7 +71,7 @@ def notify_ready(d, title):
         cv = next((x for x in ([os.path.join(fin, 'cover.jpg')] + sorted(glob.glob(os.path.join(fin, '*collage*.jpg'))) if fin else []) if os.path.exists(x)), None)
         desc = next((open(x, encoding='utf-8').read().strip() for x in ([os.path.join(fin, 'описание.txt')] if fin else []) + [os.path.join(d, 'описание.txt')] if os.path.exists(x)), '')
         head = f'✅ «{title}» готов полностью. Можно выкладывать.'
-        if not mp4: return notify(head)
+        if not mp4 or pipeline.long_of(d): return notify(head)                 # лонги: финальные видео в Telegram не шлём (владелец 2026-11-23) — только текст
         notify(head + f'\n🎬 Финальное видео — {duration(mp4):.0f} с, {os.path.getsize(mp4) / 1e6:.0f} МБ, файлом без сжатия.', mp4, as_file=True)
         sys.path.insert(0, os.path.join(HERE, 'integrations')); import telegram
         if cv: telegram.send_media(cv, f'🖼 Обложка «{title}»' + ('' if os.path.basename(cv) == 'cover.jpg' else ' (коллаж — отдельной обложки нет)'), telegram.TEAM, as_file=True)
@@ -380,7 +380,7 @@ def _glue(ld, i, post):
         text = (f'🎬 Лонг «{i["title"]}» готов — {sec // 60:.0f} мин {sec % 60:.0f} с, {os.path.getsize(out) / 1e6:.0f} МБ.\nФайл: {rel}'
                 + ('\nОписание — stickmen/longs/%s/описание.txt' % os.path.basename(ld) if os.path.exists(os.path.join(ld, 'описание.txt')) else ''))
         post({'desk': 'lanim', 'role': 'bot', 'text': text, 'media': url + '&v=%d' % os.path.getmtime(out)})
-        event(f'Лонг «{i["title"]}» склеен', 'done', desk='lanim'); notify(text, out)
+        event(f'Лонг «{i["title"]}» склеен', 'done', desk='lanim'); notify(text)       # склеенный лонг — только текст, видео в Telegram не шлём (владелец 2026-11-23)
     except Exception as e:
         post({'desk': 'lanim', 'role': 'bot', 'text': f'⚠️ Склейка лонга «{i["title"]}» не вышла: {e}'})
     finally: GLUING.discard(ld)
@@ -764,7 +764,7 @@ def show_final(post, d, mp4, st, title):
     post({'desk': who, 'role': 'bot', 'text': text, 'film': os.path.basename(d), 'media': url + '&v=%d' % mt})
     pipeline.save_status(d, shown_final=mt)
     event(f'{name(who)}: финал «{title}» собран', 'done', desk=who)
-    notify(text, mp4)
+    notify(text, None if pipeline.long_of(d) else mp4)                  # эпизод лонга — без видео (владелец 2026-11-23: «лонги не надо отправлять финальные»)
 
 
 ROUNDS = 3                                                            # кругов «Ревьюер → Аниматор» до показа владельцу
