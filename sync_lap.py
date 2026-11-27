@@ -62,15 +62,18 @@ def send(files):
 
 
 def pull(files):
-    """файлы ноутбука → Мак (имена идут в команде ssh; пачками по длине строки)."""
+    """файлы ноутбука → Мак, пачками. Имена — списком в файле на ноутбуке (в его кодировке, иначе tar Windows не находит русские имена вроде «описание.txt»);
+    кавычки cmd не понимает, а ошибку tar ноутбука раньше не было видно (код возврата брался у tar Мака) — ролики ноутбука молча не копировались (2026-11-27)."""
     batch, n = [], 0
     def go(b):
-        r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s %s" | tar -xf - -C "%s"' % (SSH, LV, ' '.join("'%s'" % x.replace("'", "") for x in b), V),
-                           shell=True, capture_output=True, timeout=7200)
+        ps("New-Item -ItemType Directory -Force '%s/logs' | Out-Null; [IO.File]::WriteAllLines('%s/logs/sync_pull.txt', @(%s), [Text.Encoding]::Default)"
+           % (LO, LO, ','.join("'%s'" % x.replace("'", "''") for x in b)))
+        r = subprocess.run('set -o pipefail; ssh -o BatchMode=yes %s "tar -cf - -C %s -T %s/logs/sync_pull.txt" | tar -xf - -C "%s"' % (SSH, LV, LO, V),
+                           shell=True, executable='/bin/bash', capture_output=True, timeout=7200)
         if r.returncode: raise RuntimeError('копирование с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
     for f in files:
-        if n + len(f.encode()) > 5000: go(batch); batch, n = [], 0
-        batch.append(f); n += len(f.encode()) + 3
+        if n + len(f) > 1500: go(batch); batch, n = [], 0                 # команда PowerShell идёт в base64 (UTF-16) — длина строки cmd ограничена
+        batch.append(f); n += len(f) + 3
     if batch: go(batch)
 
 
@@ -83,8 +86,8 @@ def readme_merge():
     src = open(mine, encoding='utf-8').read(); have = set(x.strip() for x in src.splitlines()); add = []
     for ln in theirs.splitlines():
         s = ln.strip()
-        if s.startswith('|') and s not in have and not re.match(r'^\|[\s:|-]+\|$', s) and re.search(r'\b[5-9]\d\d_\w+', s):   # строка таблицы про ролик ноутбука (номера с 500)
-            key = re.search(r'\b([5-9]\d\d_\w+)', s).group(1)
+        if s.startswith('|') and s not in have and not re.match(r'^\|[\s:|-]+\|$', s) and re.search(r'\b\d{2,3}_\w+', s):   # строка таблицы про ролик (ноутбук ведёт и ролики с номерами Мака — 153, 155; раньше брали только с 500, и их строки стирались)
+            key = re.search(r'\b(\d{2,3}_\w+)', s).group(1)
             if key not in src: add.append(s)
     if add: open(mine, 'w', encoding='utf-8').write(src.rstrip('\n') + '\n' + '\n'.join(add) + '\n')
     return len(add)
