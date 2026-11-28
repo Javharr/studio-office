@@ -380,7 +380,7 @@ def run(jid, ctx):
     try:
         while True:
             j = get(jid)
-            if not j or j['state'] == 'cancelled': return
+            if not j or j['state'] in ('cancelled', 'queued'): return      # queued — лонг уступил шорту (tick), продолжит с готовых кадров
             if j['state'] == 'running':
                 if not alive(j.get('pid')):
                     if not j.get('pid') or j.get('relaunch'):
@@ -478,6 +478,13 @@ def tick(ctx):
         for j in act:
             if not (THREADS.get(j['id']) and THREADS[j['id']].is_alive()):
                 THREADS[j['id']] = threading.Thread(target=run, args=(j['id'], ctx), daemon=True); THREADS[j['id']].start()
+        if any(j['state'] == 'queued' and not pipeline.long_of(j['film']) and recipe(j['film']) for j in q):   # шорт ждёт, а считается лонг →
+            for j in act:                                               # лонг встаёт на паузу и продолжит после шортов (владелец, 2026-11-28: «почему всё ещё первым идут лонги»)
+                if j['state'] == 'running' and pipeline.long_of(j['film']) and not rendered(j):
+                    old = dict(j); j.update(state='queued', pid=None, relaunch=False, yield_lap=0, note='пауза: сначала шорты'); save(q)
+                    threading.Thread(target=kill, args=(old,), daemon=True).start()   # vqueue и Blender лонга на всех машинах; готовые кадры остаются
+                    ctx['event'](f'Рендер: лонг «{pipeline.title_of(fdir(j["film"]))}» на паузе — сначала шорты', 'info', desk='editor')
+            act = [j for j in q if j['state'] in ACTIVE]
         if any(j['state'] == 'running' and not rendered(j) for j in act): return            # рендерит по одному ролику; как только кусков на раздачу не осталось (одна машина досчитывает, кадры докачиваются, сборка) — свободные машины берут следующийт следующий
         for j in sorted(q, key=lambda x: bool(pipeline.long_of(x['film']))):   # эпизоды лонгов — после шортов (лонг — бонус)
             if j['state'] != 'queued': continue
@@ -496,7 +503,7 @@ def tick(ctx):
 def view():
     """для сайта: что рендерится, что в очереди, что недавно закончилось."""
     q = load(); out = []; n = 0
-    for j in sorted(q, key=lambda x: (x['state'] not in ACTIVE, x['state'] != 'queued', x.get('t_add', 0))):
+    for j in sorted(q, key=lambda x: (x['state'] not in ACTIVE, x['state'] != 'queued', x['state'] == 'queued' and bool(pipeline.long_of(x['film'])), x.get('t_add', 0))):   # в очереди лонги — после шортов, как и считаются
         if j['state'] not in ACTIVE + ('queued',) and time.time() - j.get('t_end', 0) > 86400: continue
         rc = recipe(j['film']) or {}
         if j['state'] in ACTIVE + ('queued',): n += 1
