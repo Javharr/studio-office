@@ -19,13 +19,22 @@ ACTIVE = ('running', 'assembling'); CH = {'draft': 90, 'final': 45}; STALE = 50 
 lock = threading.Lock(); THREADS = {}; PROC = {}
 
 
+RETRY_WAIT = 300                                          # пауза перед второй попыткой сорвавшегося рендера, с
+
+
 def load():
     try: return json.load(open(Q, encoding='utf-8'))
     except Exception: return []
 
 
 def save(q):
-    tmp = Q + '.tmp'; json.dump(q[-60:], open(tmp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1); os.replace(tmp, Q)
+    tmp = Q + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f: json.dump(q[-60:], f, ensure_ascii=False, indent=1)
+    for i in range(20):                                                  # Windows: файл очереди на миг занят другим процессом (WinError 5 / 32) — подождать, а не ронять рендер (27.11, №524)
+        try: os.replace(tmp, Q); return
+        except PermissionError:
+            if i == 19: raise
+            time.sleep(0.3)
 
 
 def update(jid, **kw):
@@ -202,7 +211,12 @@ def run(jid, ctx):
                                  f'и поправь команду сборки в stickmen/drafts/{film}/render.json (py -3.12 …), чтобы дальше офис собирал сам.'})
         update(jid, state='done', t_end=time.time(), note='собирает ' + ctx['name'](anim))
     except Exception as e:
-        update(jid, state='failed', t_end=time.time(), note=str(e)[:300]); log(jid, 'ОШИБКА', e); shutil.rmtree(os.path.join(LQ, jid), ignore_errors=True)
+        shutil.rmtree(os.path.join(LQ, jid), ignore_errors=True)
+        if not (j or {}).get('retry') and not (j or {}).get('test') and 'нет render.json' not in str(e):   # разовый сбой (текстура или файл заняты, Blender упал) — одна вторая попытка через RETRY_WAIT; готовые кадры остаются (владелец, 2026-11-28)
+            update(jid, state='queued', retry=1, t_wait=time.time() + RETRY_WAIT, note='вторая попытка после ошибки: ' + str(e)[:240]); log(jid, 'ОШИБКА — будет вторая попытка', e)
+            ctx['post']({'desk': 'lap_edit', 'role': 'bot', 'film': film, 'text': f'⚠️ Рендер ({kind}) «{title}» сорвался: {e}\nЧерез {RETRY_WAIT // 60} мин попробую ещё раз сам.'})
+            return
+        update(jid, state='failed', t_end=time.time(), note=str(e)[:300]); log(jid, 'ОШИБКА', e)
         ctx['post']({'desk': 'lap_edit', 'role': 'bot', 'film': film, 'text': f'⚠️ Рендер ({kind}) «{title}» не получился: {e}'})
         ctx['event'](f'Рендер: {kind} «{title}» — ошибка', 'info', desk='lap_edit')
 
@@ -216,7 +230,7 @@ def tick(ctx):
             t = threading.Thread(target=run, args=(j['id'], ctx), daemon=True); THREADS[j['id']] = t; t.start()
         if j['state'] == 'assembling' and not (t and t.is_alive()): update(j['id'], state='running')   # офис перезапустили на сборке — повторить её
     if act: return
-    nx = next((j for j in sorted(q, key=lambda x: x.get('t_add', 0)) if j['state'] == 'queued' and recipe(j['film'])), None)
+    nx = next((j for j in sorted(q, key=lambda x: x.get('t_add', 0)) if j['state'] == 'queued' and j.get('t_wait', 0) < time.time() and recipe(j['film'])), None)
     if nx:
         update(nx['id'], state='running', t_start=time.time())
         ctx['event'](f'Рендер: {renders.KIND[nx["kind"]]} «{pipeline.title_of(os.path.join(DRAFTS, nx["film"]))}» начался ({renders.devs_text(nx["devs"])})', 'start', desk='lap_edit')
