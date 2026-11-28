@@ -255,7 +255,7 @@ WQ = 'C:\\Videos\\stickmen\\_build\\_lapq'
 
 def mac_busy():
     """Мак занят своими роликами: идёт задание его очереди, где он выбран, или уже работает Blender с рендером."""
-    if any(j['state'] in renders.ACTIVE and 'mac' in j.get('devs', []) and not renders.is_lap(j['film']) for j in renders.load()): return True
+    if any(j['state'] in renders.ACTIVE and 'mac' in j.get('devs', []) and not renders.is_lap(j['film']) and not j.get('yield_lap') for j in renders.load()): return True
     r = subprocess.run(['pgrep', '-fl', 'Blender -b'], capture_output=True, text=True).stdout
     return any(('--render' in ln or 'bakerender' in ln) for ln in r.splitlines())
 
@@ -265,8 +265,44 @@ def help_tick(ctx, force=False):
     HELP['busy'] = True; threading.Thread(target=_help, args=(ctx, force), daemon=True).start()
 
 
+def lap_final_waits():
+    """на ноутбуке идёт ФИНАЛ, где выбран Мак, и есть свободные куски → True; ноутбук недоступен → None."""
+    try: names = renders._ssh('cmd /c dir /b %s 2>nul' % WQ, 25).split()
+    except Exception: return None
+    for jid in names:
+        try:
+            job = json.loads(renders._ssh('cmd /c type %s\\%s\\job.json' % (WQ, jid), 25))
+            if job.get('kind') == 'final' and 'mac' in job.get('devs', []) and any(re.fullmatch(r'todo_\d+_\d+', f) for f in renders._ssh('cmd /c dir /b %s\\%s' % (WQ, jid), 25).split()): return True
+        except Exception: continue
+    return False
+
+
+def yield_longs():
+    """финал ноутбука важнее лонга (владелец, 2026-11-28: «пусть финалы ноутбука тоже будут на самых хай»): пока он идёт, Мак уходит
+    с рендера лонга (лонг досчитывают ПК и ноутбук, когда свободны) и помогает ноутбуку; финал кончился — Мак возвращается к лонгу."""
+    act = [j for j in renders.load() if j['state'] in renders.ACTIVE and 'mac' in j.get('devs', []) and not renders.is_lap(j['film'])]
+    if not act or not all(pipeline.long_of(j['film']) for j in act): want = False          # Мак считает свой шорт — как раньше, не трогаем
+    else: want = bool(lap_final_waits())
+    for j in act:
+        if not pipeline.long_of(j['film']): continue
+        ctl = renders.ctl_of(j)
+        if want:
+            devs = [d for d in j['devs'] if d != 'mac']
+            try: cur = json.load(open(ctl)).get('devs')
+            except Exception: cur = None
+            if cur != devs: json.dump({'devs': devs}, open(ctl, 'w'))                         # vqueue читает на ходу: кусок Мака вернётся в очередь лонга
+            if not j.get('yield_lap'):
+                renders.update(j['id'], yield_lap=time.time(), note='Мак помогает финалу ноутбука')
+                print(time.strftime('%H:%M:%S'), 'lapq: Мак ушёл с лонга', j['film'], '— финал ноутбука', flush=True)
+        elif j.get('yield_lap'):
+            json.dump({'devs': j['devs']}, open(ctl, 'w')); renders.update(j['id'], yield_lap=0, note='')
+            print(time.strftime('%H:%M:%S'), 'lapq: Мак вернулся к лонгу', j['film'], flush=True)
+
+
 def _help(ctx, force=False):
     try:
+        try: yield_longs()
+        except Exception as e: print(time.strftime('%H:%M:%S'), 'lapq yield:', e, flush=True)
         if not force and mac_busy(): HELP['next'] = time.time() + 60; return
         try: names = renders._ssh('cmd /c dir /b %s 2>nul' % WQ, 25).split()
         except Exception: HELP['next'] = time.time() + 180; return          # ноутбук выключен
