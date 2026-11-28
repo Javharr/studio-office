@@ -299,8 +299,22 @@ def yield_longs():
             print(time.strftime('%H:%M:%S'), 'lapq: Мак вернулся к лонгу', j['film'], flush=True)
 
 
+def reclaim():
+    """офис Мака перезапустили посреди помощи — его куски run_mac_* остались бы «занятыми» на 50 мин (28.11: финал 526 стоял на 720/775).
+    Помощник на Маке один, так что при старте офиса все run_mac_* — брошенные: вернуть в todo."""
+    for jid in renders._ssh('cmd /c dir /b %s 2>nul' % WQ, 25).split():
+        for f in renders._ssh('cmd /c dir /b %s\\%s' % (WQ, jid), 25).split():
+            m = re.fullmatch(r'run_mac_(\d+)_(\d+)', f)
+            if m:
+                renders._ssh('cmd /c ren %s\\%s\\%s todo_%s_%s' % (WQ, jid, f, m[1], m[2]), 25)
+                print(time.strftime('%H:%M:%S'), 'lapq: брошенный кусок Мака', jid, m[1], m[2], 'вернул в очередь', flush=True)
+
+
 def _help(ctx, force=False):
     try:
+        if not HELP.get('reclaimed'):
+            try: reclaim(); HELP['reclaimed'] = True
+            except Exception: pass                                          # ноутбук выключен — попробуем в следующий раз
         try: yield_longs()
         except Exception as e: print(time.strftime('%H:%M:%S'), 'lapq yield:', e, flush=True)
         if not force and mac_busy(): HELP['next'] = time.time() + 60; return
