@@ -163,7 +163,7 @@ def pc_ps(script, timeout=90):
 
 
 def pc_blenders(like=()):
-    q = ' '.join('-and $_.CommandLine -like "*%s*"' % x for x in like)
+    q = ' '.join('-and $_.CommandLine -like "*%s*"' % x for x in like) or '-and $_.CommandLine -notlike "*--clipcheck*"'   # проверки сцен (только процессор) рендеру не мешают
     n = pc_ps('(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "blender.exe" %s } | Measure-Object).Count' % q)
     return int(n) if n.isdigit() else 99
 
