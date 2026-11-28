@@ -3,7 +3,8 @@
 Ноутбук — хозяин своих роликов: сам режет ролик на куски кадров, сам считает их своим Blender'ом и сам склеивает видео
 (команда сборки из render.json). Мак выключен — всё идёт дальше. Мак ПОМОГАЕТ, если выбран в машинах ролика («Рендерить на: Mac»)
 и не занят рендером своих роликов: по ssh берёт кусок, считает у себя и кладёт кадры обратно на ноутбук (help_tick — на Маке).
-ПК в роликах ноутбука не участвует: ноутбук им командовать не может (нет доступа между машинами).
+ПК ноутбук берёт САМ, без Мака (владелец, 2026-11-28: «чтобы ноутбук сразу сам мог взять ПК»; вход ноутбук → ПК по ssh-ключу владелец настроил сам):
+поток pc_worker кладёт на ПК файлы сцены, запускает там Blender на кусок run_pc_A_B и забирает кадры. ПК занят чужим рендером — ждёт.
 
 Куски — файлы-метки в C:/Videos/stickmen/_build/_lapq/<задание>/: todo_A_B → run_<кто>_A_B → done_A_B (переименование — это «взял кусок»).
 Задания — lapq.json рядом с офисом (тот же вид, что renders.json: сайт показывает одинаково)."""
@@ -49,7 +50,7 @@ def get(jid): return next((j for j in load() if j['id'] == jid), None)
 
 
 def parse_devs(s):
-    d = [x for x in renders.parse_devs(s) if x != 'pc']                 # ПК ноутбуку недоступен
+    d = renders.parse_devs(s)                                          # ПК ноутбук берёт сам по ssh (pc_worker), с 2026-11-28
     return ['lap'] + [x for x in d if x != 'lap']                       # ноутбук — хозяин, считает всегда
 
 
@@ -60,7 +61,7 @@ def add(film, kind, devs=None, **extra):
         if j and not extra:
             if devs and j['state'] == 'queued': j['devs'] = devs
         else:
-            j = {'id': 'lr%d' % (time.time() * 1000), 'film': film, 'kind': kind, 'devs': devs or ['lap', 'mac'], 'state': 'queued', 't_add': time.time(), **extra}; q.append(j)
+            j = {'id': 'lr%d' % (time.time() * 1000), 'film': film, 'kind': kind, 'devs': devs or ['lap', 'mac', 'pc'], 'state': 'queued', 't_add': time.time(), **extra}; q.append(j)
         save(q)
         line = [x['id'] for x in q if x['state'] in ACTIVE] + [x['id'] for x in q if x['state'] == 'queued']
         return j, line.index(j['id']) + 1
@@ -69,7 +70,7 @@ def add(film, kind, devs=None, **extra):
 def set_devs(jid, devs):
     j = get(jid)
     if not j or j['state'] not in ACTIVE + ('queued',): return None
-    update(jid, devs=['lap'] + [d for d in ('mac',) if d in devs]); return get(jid)
+    update(jid, devs=['lap'] + [d for d in ('mac', 'pc') if d in devs]); return get(jid)
 
 
 def cancel(jid):
@@ -131,6 +132,129 @@ def kill_stale(outp):
     except Exception: pass
 
 
+# ============================================================ ПК в помощь (ноутбук ходит на него сам по ssh)
+PCH = 'bohod@100.98.227.96'; PCB = 'D:\\Videos\\stickmen\\_build'; NOWIN = 0x08000000
+PCBL = 'C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe'
+
+
+def pc_run(cmd, timeout=90, shell=False):
+    """команда с ssh на ноутбуке: вывод — только в файл. Если Python читает вывод ssh.exe через свой канал (capture_output / PIPE),
+    Windows-ssh зависает сразу после старта (проверено 2026-11-28), а в файл — отвечает за полсекунды."""
+    os.makedirs(LOGS, exist_ok=True); tmp = os.path.join(LOGS, 'lapq_pc_%d_%d.out' % (os.getpid(), threading.get_ident()))
+    with open(tmp, 'wb') as fo:
+        p = subprocess.Popen(cmd, stdout=fo, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, shell=shell, creationflags=NOWIN)
+        try: p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.kill(); p.wait(); raise RuntimeError('ПК не ответил за %d с' % timeout)
+    out = open(tmp, 'rb').read().decode('utf-8', 'replace').strip()
+    try: os.remove(tmp)
+    except OSError: pass
+    return p.returncode, out
+
+
+SSHPC = 'ssh -o BatchMode=yes -o ConnectTimeout=12 ' + PCH
+
+
+def pc_ps(script, timeout=90):
+    import base64
+    rc_, out = pc_run(SSHPC.split() + ['powershell -NoProfile -NonInteractive -EncodedCommand ' + base64.b64encode(("$ProgressPreference='SilentlyContinue'; " + script).encode('utf-16-le')).decode()], timeout)
+    if rc_: raise RuntimeError('ПК не отвечает: ' + out[-160:])
+    return out
+
+
+def pc_blenders(like=()):
+    q = ' '.join('-and $_.CommandLine -like "*%s*"' % x for x in like)
+    n = pc_ps('(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "blender.exe" %s } | Measure-Object).Count' % q)
+    return int(n) if n.isdigit() else 99
+
+
+def pc_send(src, names, dst):
+    """файлы и папки из src на ноутбуке → в dst на ПК (tar через ssh)."""
+    if not names: return
+    os.makedirs(LOGS, exist_ok=True); lst = os.path.join(LOGS, 'lapq_pc_send.txt'); open(lst, 'w', encoding='mbcs').write('\n'.join(names) + '\n')
+    rc_, out = pc_run('tar -cf - -C "%s" -T "%s" | %s "tar -xf - -C %s"' % (src, lst, SSHPC, dst), 1800, shell=True)   # канал между tar и ssh делает cmd — так не виснет
+    if rc_: raise RuntimeError('файлы на ПК не ушли: ' + out[-160:])
+
+
+def pc_sync(rc):
+    """на ПК — файлы этой сцены (<сцена>.py, <сцена>_*.*), модули, которых там нет, её папки голосов и текстуры. Общая библиотека (_shared, *_lib.py)
+    на ПК — та же копия с Мака, что и на ноутбуке; её сюда не возим."""
+    stem = os.path.splitext(os.path.basename(rc['scene']))[0]
+    there = set(pc_ps("Get-ChildItem '%s' -File -Name" % PCB, 120).split())
+    ok = re.compile(r'^[\w.-]+\.(py|wav|json|png|jpg|txt|npy|mp3|m4a|blend)$'); mod = re.compile(r'^[\w.-]+\.(py|json|npy|txt)$')
+    names = [n for n in os.listdir(B) if os.path.isfile(os.path.join(B, n)) and ok.match(n) and (n == stem + '.py' or n.startswith(stem + '_') or (mod.match(n) and n not in there))]
+    src = ''
+    for n in names:
+        if n.endswith('.py'): src += open(os.path.join(B, n), encoding='utf-8', errors='replace').read()
+    names += sorted(d for d in set(re.findall(r"['\"](voice_[\w.-]+)['\"]", src)) if os.path.isdir(os.path.join(B, d)))
+    pics = set(re.findall(r"['\"/]([\w.-]+\.(?:png|jpg|jpeg))['\"]", src)); tx = os.path.join(B, 'tex')
+    names += ['tex/' + n for n in (os.listdir(tx) if os.path.isdir(tx) else []) if re.fullmatch(r'[\w.-]+', n) and (n.startswith(stem + '_') or n in pics)]
+    pc_send(B, names, 'D:/Videos/stickmen/_build'); return len(names)
+
+
+def pc_render(jid, rc, out, args, a, b, mine):
+    """Blender на ПК на кадры a..b (через WMI — так он видит видеокарту); ждём конца, следим, что задание ещё идёт и ПК в нём выбран."""
+    fr = '%d-%d' % (a, b); bat = 'D:\\Videos\\vrender_job_lapq.bat'
+    line = '"%s" -b -P %s -- --out %s\\%s --render %s --frames %s >> %s\\%s_lapq.log 2>&1' % (PCBL, rc['scene'], PCB, out, ' '.join(args), fr, PCB, out)
+    pc_ps("%d..%d | ForEach-Object { Remove-Item ('%s\\%s\\{0:D4}.png' -f $_) -ErrorAction SilentlyContinue }; "
+          "Set-Content -Path '%s' -Encoding ASCII -Value @('@echo off', 'cd /d %s', '%s'); "
+          "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='cmd.exe /c %s'; CurrentDirectory='%s'} | Out-Null" % (a, b, PCB, out, bat, PCB, line, bat, PCB), 120)
+    time.sleep(20); t0 = time.time(); errs = 0; like = ('--frames ' + fr, out)
+    while True:
+        try: n = pc_blenders(like); errs = 0
+        except Exception:
+            errs += 1; n = 1
+            if errs > 20: raise RuntimeError('ПК перестал отвечать')
+        if n == 0: return
+        j = get(jid)
+        if not j or j['state'] != 'running' or 'pc' not in j['devs'] or time.time() - t0 > 3 * 3600:
+            try: pc_ps('Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "blender.exe" -and $_.CommandLine -like "*--frames %s*" -and $_.CommandLine -like "*%s*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }' % (fr, out))
+            except Exception: pass
+            raise RuntimeError('остановлен')
+        try: os.utime(mine)
+        except OSError: pass
+        time.sleep(15)
+
+
+def pc_fetch(out, outp, a, b):
+    names = ['%04d.png' % f for f in range(a, b + 1)]
+    try: pc_run('%s "tar -cf - -C D:/Videos/stickmen/_build/%s %s" | tar -xf - -C "%s"' % (SSHPC, out, ' '.join(names), outp), 1800, shell=True)
+    except Exception: pass
+    return [n for n in names if not (os.path.exists(os.path.join(outp, n)) and os.path.getsize(os.path.join(outp, n)) > 0)]
+
+
+def pc_worker(jid, rc, out, outp, jd, args):
+    """поток задания: пока ПК выбран и свободен (ни одного Blender — чужой рендер не трогаем), берёт куски с конца очереди и считает их на ПК."""
+    fails = 0; synced = False
+    while True:
+        try:
+            j = get(jid)
+            if not j or j['state'] != 'running' or not os.path.isdir(jd): return
+            if 'pc' not in j['devs']: time.sleep(20); continue
+            todo = sorted((k for k, v in marks(jd).items() if v[0] == 'todo'), reverse=True)
+            if not todo: time.sleep(10); continue
+            if not synced: log(jid, 'pc: файлы сцены на ПК —', pc_sync(rc)); synced = True      # заранее, пока ПК ещё занят
+            if pc_blenders(): time.sleep(45); continue
+            time.sleep(20)
+            if pc_blenders(): time.sleep(45); continue                    # между кусками чужого рендера ПК пуст пару секунд — не влезаем
+            a, b = todo[0]; mine = os.path.join(jd, 'run_pc_%d_%d' % (a, b))
+            try: os.replace(os.path.join(jd, 'todo_%d_%d' % (a, b)), mine)
+            except OSError: continue
+            try:
+                log(jid, 'pc start', a, b); pc_render(jid, rc, out, args, a, b, mine)
+                miss = pc_fetch(out, outp, a, b)
+                if miss: raise RuntimeError('нет кадров: %d из %d (лог на ПК: %s\\%s_lapq.log)' % (len(miss), b - a + 1, PCB, out))
+                os.replace(mine, os.path.join(jd, 'done_%d_%d' % (a, b))); log(jid, 'pc finished', a, b); fails = 0
+            except Exception as e:
+                if os.path.exists(mine): os.replace(mine, os.path.join(jd, 'todo_%d_%d' % (a, b)))
+                if str(e) == 'остановлен': log(jid, 'pc: кусок', a, b, 'остановлен'); continue
+                fails += 1; log(jid, 'pc FAILED', a, b, e, 'попытка', fails)
+                if fails >= 3: log(jid, 'pc: три сбоя подряд — этот ролик досчитают без ПК'); return
+                time.sleep(60)
+        except Exception as e:
+            log(jid, 'pc:', e); time.sleep(90)
+
+
 def log(jid, *a):
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'lapq-%s.log' % jid), 'a', encoding='utf-8') as f: f.write(time.strftime('%H:%M:%S ') + ' '.join(str(x) for x in a) + '\n')
@@ -149,8 +273,9 @@ def run(jid, ctx):
         if not mk:
             for a, b in chunks_of(want - frames_have(outp), int(j.get('ch') or CH[j['kind']])): open(os.path.join(jd, 'todo_%d_%d' % (a, b)), 'w').close()
         for (a, b), (st, who, f) in mk.items():                          # офис перезапускался посреди куска — свой кусок вернуть в очередь
-            if st == 'run' and who == 'lap': os.replace(os.path.join(jd, f), os.path.join(jd, 'todo_%d_%d' % (a, b)))
+            if st == 'run' and who in ('lap', 'pc'): os.replace(os.path.join(jd, f), os.path.join(jd, 'todo_%d_%d' % (a, b)))
         kill_stale(outp)
+        threading.Thread(target=pc_worker, args=(jid, rc, out, outp, jd, args), daemon=True).start()
         log(jid, 'start', film, j['kind'], out, 'кадров', len(want), 'есть', len(frames_have(outp) & want))
         while True:
             j = get(jid)
@@ -159,7 +284,7 @@ def run(jid, ctx):
             mk = marks(jd); have = frames_have(outp) & want; update(jid, done=len(have))
             for (a, b), (st, who, f) in mk.items():                      # Мак взял кусок и пропал (выключили, занят) — кусок назад
                 p = os.path.join(jd, f)
-                if st == 'run' and who != 'lap' and (time.time() - os.path.getmtime(p) > STALE or (who not in j['devs'] and time.time() - os.path.getmtime(p) > 180)):
+                if st == 'run' and who not in ('lap', 'pc') and (time.time() - os.path.getmtime(p) > STALE or (who not in j['devs'] and time.time() - os.path.getmtime(p) > 180)):
                     log(jid, 'кусок', a, b, 'у', who, 'завис — возвращаю'); os.replace(p, os.path.join(jd, 'todo_%d_%d' % (a, b)))
             todo = sorted(k for k, v in mk.items() if v[0] == 'todo')
             if todo:
@@ -255,7 +380,7 @@ WQ = 'C:\\Videos\\stickmen\\_build\\_lapq'
 
 def mac_busy():
     """Мак занят своими роликами: идёт задание его очереди, где он выбран, или уже работает Blender с рендером."""
-    if any(j['state'] in renders.ACTIVE and 'mac' in j.get('devs', []) and not renders.is_lap(j['film']) and not j.get('yield_lap') for j in renders.load()): return True
+    if any(j['state'] in renders.ACTIVE and 'mac' in j.get('devs', []) and not renders.is_lap(j['film']) and not (j.get('yield_lap') and 'mac' in j.get('yield_devs', ['mac'])) for j in renders.load()): return True
     r = subprocess.run(['pgrep', '-fl', 'Blender -b'], capture_output=True, text=True).stdout
     own = [' -P %s ' % (renders.recipe(j['film']) or {}).get('scene') for j in renders.load() if j['state'] in renders.ACTIVE and j.get('yield_lap')]   # сборка сцены лонга, который уступил, — не помеха
     return any(('--render' in ln or 'bakerender' in ln) and not any(s in ln for s in own) for ln in r.splitlines())
@@ -267,37 +392,41 @@ def help_tick(ctx, force=False):
 
 
 def lap_final_waits():
-    """на ноутбуке идёт ФИНАЛ, где выбран Мак, и есть свободные куски → True; ноутбук недоступен → None."""
+    """машины (mac, pc), которых ждёт ФИНАЛ ноутбука: они выбраны в нём и есть свободные куски; ноутбук недоступен → None."""
     try: names = renders._ssh('cmd /c dir /b %s 2>nul' % WQ, 25).split()
     except Exception: return None
+    want = set()
     for jid in names:
         try:
             job = json.loads(renders._ssh('cmd /c type %s\\%s\\job.json' % (WQ, jid), 25))
-            if job.get('kind') == 'final' and 'mac' in job.get('devs', []) and any(re.fullmatch(r'todo_\d+_\d+', f) for f in renders._ssh('cmd /c dir /b %s\\%s' % (WQ, jid), 25).split()): return True
+            if job.get('kind') == 'final' and any(re.fullmatch(r'todo_\d+_\d+', f) for f in renders._ssh('cmd /c dir /b %s\\%s' % (WQ, jid), 25).split()):
+                want |= set(job.get('devs', [])) & {'mac', 'pc'}
         except Exception: continue
-    return False
+    return want
 
 
 def yield_longs():
-    """финал ноутбука важнее лонга (владелец, 2026-11-28: «пусть финалы ноутбука тоже будут на самых хай»): пока он идёт, Мак уходит
-    с рендера лонга (лонг досчитывают ПК и ноутбук, когда свободны) и помогает ноутбуку; финал кончился — Мак возвращается к лонгу."""
-    act = [j for j in renders.load() if j['state'] in renders.ACTIVE and 'mac' in j.get('devs', []) and not renders.is_lap(j['film'])]
-    if not act or not all(pipeline.long_of(j['film']) for j in act): want = False          # Мак считает свой шорт — как раньше, не трогаем
-    else: want = bool(lap_final_waits())
-    for j in act:
-        if not pipeline.long_of(j['film']): continue
-        ctl = renders.ctl_of(j)
-        if want:
-            devs = [d for d in j['devs'] if d != 'mac']
+    """финал ноутбука важнее лонга (владелец, 2026-11-28: «пусть финалы ноутбука тоже будут на самых хай»): пока он идёт, Мак и ПК уходят
+    с рендера лонга (Мак помогает ноутбуку сам, ПК ноутбук берёт по ssh); финал кончился — возвращаются. Машину, где Мак считает свой шорт, не трогаем."""
+    act = [j for j in renders.load() if j['state'] in renders.ACTIVE and not renders.is_lap(j['film'])]
+    longs_ = [j for j in act if pipeline.long_of(j['film'])]
+    if not longs_: return
+    want = lap_final_waits() or set()
+    want = {d for d in want if not any(d in j.get('devs', []) and not pipeline.long_of(j['film']) for j in act)}
+    for j in longs_:
+        ctl = renders.ctl_of(j); off = [d for d in ('mac', 'pc') if d in want and d in j['devs']]
+        if off:
+            devs = [d for d in j['devs'] if d not in off]
             try: cur = json.load(open(ctl)).get('devs')
             except Exception: cur = None
-            if cur != devs: json.dump({'devs': devs}, open(ctl, 'w'))                         # vqueue читает на ходу: кусок Мака вернётся в очередь лонга
-            if not j.get('yield_lap'):
-                renders.update(j['id'], yield_lap=time.time(), note='Мак помогает финалу ноутбука')
-                print(time.strftime('%H:%M:%S'), 'lapq: Мак ушёл с лонга', j['film'], '— финал ноутбука', flush=True)
+            if cur != devs: json.dump({'devs': devs}, open(ctl, 'w'))                         # vqueue читает на ходу: куски этих машин вернутся в очередь лонга
+            if not j.get('yield_lap') or j.get('yield_devs') != off:
+                who = ' и '.join(renders.DEVS[d] for d in off)
+                renders.update(j['id'], yield_lap=time.time(), yield_devs=off, note='%s помога%s финалу ноутбука' % (who, 'ют' if len(off) > 1 else 'ет'))
+                print(time.strftime('%H:%M:%S'), 'lapq:', who, '— с лонга', j['film'], 'на финал ноутбука', flush=True)
         elif j.get('yield_lap'):
-            json.dump({'devs': j['devs']}, open(ctl, 'w')); renders.update(j['id'], yield_lap=0, note='')
-            print(time.strftime('%H:%M:%S'), 'lapq: Мак вернулся к лонгу', j['film'], flush=True)
+            json.dump({'devs': j['devs']}, open(ctl, 'w')); renders.update(j['id'], yield_lap=0, yield_devs=[], note='')
+            print(time.strftime('%H:%M:%S'), 'lapq: машины вернулись к лонгу', j['film'], flush=True)
 
 
 def reclaim():
