@@ -362,8 +362,8 @@ DESKS['cover'] = ('Художник обложек', 'studio', VIDEOS, COVER, Tr
 # На нём столы полегче, чтобы не тратить лимит основного; Аниматоры и Озвучка — на основном (у Pro лимит в разы меньше).
 ACC2 = os.path.expanduser('~/.claude-acc2')
 ACC2_DESKS = set()       # подписка второго аккаунта закончилась — все столы на основном (владелец, 2026-11-12); было {'animator3', 'designer', 'designer2'} if os.path.exists(os.path.join(ACC2, '.claude.json')) else set()
-MODELS = {'writer': ('opus', 'medium'), 'pm': ('opus', 'medium'), 'cover': ('opus', 'high'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids},
-          'lwriter': ('opus', 'high'), 'lanim': ('opus', 'high'), 'lanim2': ('opus', 'high')}   # лонг: сценарист и аниматор — Opus high (владелец, 2026-11-11)   # стол → (модель, усилие); остальные — по умолчанию
+MODELS = {'writer': ('claude-fable-5-2', 'medium'), 'pm': ('opus', 'medium'), 'cover': ('opus', 'high'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids},
+          'lwriter': ('claude-fable-5-2', 'high'), 'lanim': ('opus', 'high'), 'lanim2': ('opus', 'high')}   # лонг: сценарист и аниматор — Opus high (владелец, 2026-11-11)   # стол → (модель, усилие); остальные — по умолчанию
 NEXT = {k: 'editor' for k in TEAMS['animator']}           # конвейер; сценарий → Озвучка и голоса → Аниматор офис передаёт сам (pipeline.py)
 HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa',)}
 
@@ -392,7 +392,7 @@ DESKS['lap_writer'] = ('Сценарист · ноутбук', 'lap', VIDEOS, DE
     'drafts/_otkaz/ и final/ на ноутбуке. Номера до 500 — ролики Мака, их не занимай. Что уже выпущено на канале (чтобы не повторяться) — '
     'stickmen/final/README.md, это копия с Мака. После одобрения сценария владельцем: py -3.12 C:/office/pipeline.py ok <папка ролика> — '
     'дальше ролик ведут Озвучка, Аниматор, Ревьюер и Монтажёр ноутбука.'), False)
-MODELS['lap_writer'] = MODELS['writer']
+MODELS['lap_writer'] = MODELS['writer']   # все Сценаристы (writer, lwriter, lap_writer) — на Fable 5.2 (владелец, 2026-11-28)
 # второй Аниматор ноутбука (владелец, 2026-11-16: «создай ноутбуку второго аниматора чтобы было легче ему») — два ролика в сцене одновременно
 DESKS['lap_anim2'] = ('Аниматор 2 · ноутбук',) + DESKS['lap_anim'][1:3] + (DESKS['lap_anim'][3] + '\n\nНа ноутбуке три Аниматора (lap_anim, lap_anim2, lap_anim3): каждый ведёт свой ролик, чужой ролик и его файлы сцены не трогай.',) + DESKS['lap_anim'][4:]
 MODELS['lap_anim2'] = MODELS['lap_anim']
