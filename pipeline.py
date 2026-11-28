@@ -96,7 +96,9 @@ def state(d):
             who = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
             out.update(stage='черновик на исправлении', stage_i=4, owner=who, next='Исправить черновик по твоим замечаниям', review='draft')
             sh = os.path.join(d, 'preview_sheet.png')
-            if os.path.exists(sh) and st.get('draft_auto') == int(os.path.getmtime(sh)):   # правки сделаны, кадры исправленных мест показаны владельцу
+            if os.path.exists(sh) and st.get('draft_auto') == int(os.path.getmtime(sh)) and st.get('part_draft') == st.get('draft_auto'):
+                out.update(next='Офис пересчитывает исправленную часть черновика')   # владелец ответил «Да» на «пересчитать часть с правками?»
+            elif os.path.exists(sh) and st.get('draft_auto') == int(os.path.getmtime(sh)):   # правки сделаны, кадры исправленных мест показаны владельцу
                 out.update(stage='правки черновика ждут OK', owner='you', next='Посмотреть кадры исправленных мест', needs_ok=True, fixed_sheet=True)
         else:
             dm = int(os.path.getmtime(os.path.join(d, 'draft.mp4')))
@@ -180,3 +182,31 @@ if __name__ == '__main__':
         why = can_render(d, sys.argv[3:]) if os.path.exists(os.path.join(d, 'office.json')) else None
         if why: sys.exit(why)
     else: sys.exit('python3 pipeline.py ok|frames-ok|draft-ok <папка ролика в stickmen/drafts>')
+
+
+def fixed_ranges(d):
+    """кадры исправленных мест из fixed.md Аниматора («(кадры 124–321)», «кадр 560») — если fixed.md свежее черновика. → [(a, b)], слитые, по возрастанию.
+    Для «пересчитать ту часть черновика, где были правки» (владелец 2026-11-29)."""
+    fx = os.path.join(d, 'fixed.md'); mp4 = os.path.join(d, 'draft.mp4')
+    try:
+        if os.path.exists(mp4) and os.path.getmtime(fx) <= os.path.getmtime(mp4): return []
+        txt = open(fx, encoding='utf-8', errors='replace').read()
+    except OSError: return []
+    rs = []
+    for m in re.finditer(r'кадр[а-я]*\s+(\d+)(?:\s*[–—-]\s*(\d+))?', txt, re.I):
+        a = int(m.group(1)); b = int(m.group(2) or a); rs.append((min(a, b), max(a, b)))
+    out = []
+    for a, b in sorted(rs):
+        if out and a <= out[-1][1] + 1: out[-1] = (out[-1][0], max(out[-1][1], b))
+        else: out.append((a, b))
+    return out
+
+
+def same_of(rs, end):
+    """кадры ВНЕ исправленных мест — строкой для VSAME / render.json "same" ('1-123,322-477')."""
+    out = []; a = 1
+    for x, y in rs:
+        if x > a: out.append('%d-%d' % (a, x - 1))
+        a = max(a, y + 1)
+    if a <= int(end): out.append('%d-%d' % (a, int(end)))
+    return ','.join(out)

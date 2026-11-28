@@ -898,7 +898,7 @@ def requeue_draft(post, d, st, title):
     try:
         if UPLOAD: UPLOAD(url)
     except Exception as e: print('upload:', e, flush=True)
-    q = f'🛠 Правки черновика «{title}» готовы — кадры исправленных мест.' + fixed_list(d, mp4) + (' Недочёты в видео нашёл Ревьюер (review_draft.md).' if st.get('dreview_done') == st.get('fix_draft') else ''); after = 'Нажми «Ок» — запущу финальный рендер. Нужны ещё правки — «Поправить».'
+    q = f'🛠 Правки черновика «{title}» готовы — кадры исправленных мест.' + fixed_list(d, mp4) + (' Недочёты в видео нашёл Ревьюер (review_draft.md).' if st.get('dreview_done') == st.get('fix_draft') else ''); after = 'Пересчитать ту часть черновика, где были правки? «Да» — пересчитаю только её и покажу новый черновик. «Нет» — дальше «Финал» или «Поправить».'
     ask(post, {'desk': anim, 'role': 'bot', 'text': q + '\n' + after, 'ask': title, 'from': anim, 'film': f, 'review': 'draft', 'media': url + '&v=%d' % mt})
     pipeline.save_status(d, draft_auto=mt)
     event(f'{name(anim)}: правки черновика «{title}» ждут твой OK', 'ask', desk=anim)
@@ -1631,24 +1631,28 @@ def render_cmd(m, post):
             a = rq['add']; f = os.path.basename(str(a.get('film', ''))); kind = 'final' if a.get('kind') == 'final' else 'draft'; d = os.path.join(DRAFTS, f)
             if not LAPNODE and (renders.is_lap(f) or not os.path.isdir(d)): renders.lap_pull(f); d = renders.fdir(f)   # на Маке ролика нет — он написан на ноутбуке (номера с 500): забрать оттуда   # ролик ноутбука: забрать свежую сцену и рецепт, рендер — в общей очереди
             if not os.path.isdir(d): raise ValueError('нет ролика ' + f)
+            part = bool(a.get('part')) and kind == 'draft'; prs = pipeline.fixed_ranges(d) if part else []; pn = ''     # «Да» на «пересчитать ту часть черновика, где были правки?»
+            if part:
+                set_film(f, part_draft=pipeline.status(d).get('draft_auto'))
+                pn = (' Пересчитываю только исправленные места: кадры ' + ', '.join('%d–%d' % r for r in prs) + '; остальной черновик остаётся.') if prs else ' В fixed.md нет номеров кадров — пересчитываю всё, что старше правок.'
             if LAPNODE:                                                    # ноутбук: одобрение отмечаем здесь, сам рендер — в общую очередь на Маке
                 if rq.get('approve') == 'preview': set_film(f, approved=True, **({'draft_ok': True, 'skip_draft': True} if kind == 'final' else {}))
                 if rq.get('approve') == 'draft': set_film(f, draft_ok=True)
                 answered(desk, f)
                 if not os.path.exists(os.path.join(d, 'render.json')): raise ValueError(f'у «{pipeline.title_of(d)}» ещё нет render.json — Аниматор ноутбука должен записать рецепт')
-                jq, n = lapq.add(f, kind, lapq.parse_devs(a.get('devs') or ''))     # ноутбук — хозяин своих роликов (2026-11-17): своя очередь, сам считает и склеивает; Мак помогает, если выбран
+                jq, n = lapq.add(f, kind, lapq.parse_devs(a.get('devs') or ''), **({'part': [list(r) for r in (prs or [(1, 10 ** 6)])]} if part else {}))     # ноутбук — хозяин своих роликов (2026-11-17): своя очередь, сам считает и склеивает; Мак помогает, если выбран
                 post({'id': m['id'], 'desk': desk, 'role': 'bot', 'film': f, 'final': True,
                       'text': f'🖥 {renders.KIND[kind].capitalize()} «{pipeline.title_of(d)}» — в очереди рендера ноутбука, №{n} ({renders.devs_text(jq["devs"])}). '
-                              + ('Мак подключится, когда освободится от своих роликов.' if 'mac' in jq['devs'] else 'Считает только ноутбук.')})
+                              + ('Мак подключится, когда освободится от своих роликов.' if 'mac' in jq['devs'] else 'Считает только ноутбук.') + pn})
                 event(f'Рендер: {renders.KIND[kind]} «{pipeline.title_of(d)}» в очереди ноутбука №{n}', 'handoff', desk=desk); return
             if rq.get('approve') == 'preview': set_film(f, approved=True, **({'draft_ok': True, 'skip_draft': True} if kind == 'final' else {}))
             if rq.get('approve') == 'draft': set_film(f, draft_ok=True)
             answered(desk, f)
-            j, n = renders.add(f, kind, renders.parse_devs(a.get('devs') or ''))
+            j, n = renders.add(f, kind, renders.parse_devs(a.get('devs') or ''), **({'same': pipeline.same_of(prs, (renders.recipe(f) or {}).get('end') or prs[-1][1])} if part and prs else {}))
             t = pipeline.title_of(d); where = renders.devs_text(j['devs'])
             text = (f'🖥 {renders.KIND[kind].capitalize()} «{t}» — в очереди рендера, №{n} ({where}). '
                     + ('Начну сразу, как машины освободятся.' if n == 1 else 'Начну после тех, кто впереди.')
-                    + ('' if renders.recipe(f) else f' Рецепта рендера (render.json) ещё нет — его запишет {name(renders.anim_of(f))}.'))
+                    + ('' if renders.recipe(f) else f' Рецепта рендера (render.json) ещё нет — его запишет {name(renders.anim_of(f))}.') + pn)
             event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
     if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK

@@ -8,7 +8,7 @@
 
 Куски — файлы-метки в C:/Videos/stickmen/_build/_lapq/<задание>/: todo_A_B → run_<кто>_A_B → done_A_B (переименование — это «взял кусок»).
 Задания — lapq.json рядом с офисом (тот же вид, что renders.json: сайт показывает одинаково)."""
-import json, os, re, shutil, subprocess, sys, threading, time
+import glob, json, os, re, shutil, subprocess, sys, threading, time
 
 import pipeline, renders
 from staff import VIDEOS as V
@@ -192,6 +192,16 @@ def pc_sync(rc):
     pc_send(B, names, 'D:/Videos/stickmen/_build'); return len(names)
 
 
+PCTURN = 'D:\\Videos\\lapq_turn.txt'
+
+
+def pc_turn(on):
+    """ПК ПО ОЧЕРЕДИ с Маком (владелец 2026-11-29): пока ноутбук ждёт ПК или считает на нём, он обновляет на ПК эту отметку — vqueue Мака,
+    досчитав свой кусок, новый не берёт (_shared/_tools/vqueue.py, lap_turn). Отметка старше 150 с не считается (ноутбук выключили)."""
+    try: pc_ps(("Set-Content -Path '%s' -Value 1" if on else "Remove-Item '%s' -ErrorAction SilentlyContinue") % PCTURN, 40)
+    except Exception: pass
+
+
 def pc_render(jid, rc, out, args, a, b, mine):
     """Blender на ПК на кадры a..b (через WMI — так он видит видеокарту); ждём конца, следим, что задание ещё идёт и ПК в нём выбран."""
     fr = '%d-%d' % (a, b); bat = 'D:\\Videos\\vrender_job_lapq.bat'
@@ -199,8 +209,10 @@ def pc_render(jid, rc, out, args, a, b, mine):
     pc_ps("%d..%d | ForEach-Object { Remove-Item ('%s\\%s\\{0:D4}.png' -f $_) -ErrorAction SilentlyContinue }; "
           "Set-Content -Path '%s' -Encoding ASCII -Value @('@echo off', 'cd /d %s', '%s'); "
           "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='cmd.exe /c %s'; CurrentDirectory='%s'} | Out-Null" % (a, b, PCB, out, bat, PCB, line, bat, PCB), 120)
-    time.sleep(20); t0 = time.time(); errs = 0; like = ('--frames ' + fr, out)
+    time.sleep(20); t0 = time.time(); errs = 0; like = ('--frames ' + fr, out); k = 0
     while True:
+        k += 1
+        if k % 3 == 1: pc_turn(True)
         try: n = pc_blenders(like); errs = 0
         except Exception:
             errs += 1; n = 1
@@ -229,14 +241,14 @@ def pc_worker(jid, rc, out, outp, jd, args):
     while True:
         try:
             j = get(jid)
-            if not j or j['state'] != 'running' or not os.path.isdir(jd): return
+            if not j or j['state'] != 'running' or not os.path.isdir(jd): pc_turn(False); return
             if 'pc' not in j['devs']: time.sleep(20); continue
             todo = sorted((k for k, v in marks(jd).items() if v[0] == 'todo'), reverse=True)
             if not todo: time.sleep(10); continue
             if not synced: log(jid, 'pc: файлы сцены на ПК —', pc_sync(rc)); synced = True      # заранее, пока ПК ещё занят
-            if pc_blenders(): time.sleep(45); continue
-            time.sleep(20)
-            if pc_blenders(): time.sleep(45); continue                    # между кусками чужого рендера ПК пуст пару секунд — не влезаем
+            if pc_blenders(): pc_turn(True); time.sleep(40); continue     # ПК занят (Мак) — встаём в очередь: Мак досчитает свой кусок и уступит
+            pc_turn(True); time.sleep(20)
+            if pc_blenders(): time.sleep(40); continue                    # между кусками чужого рендера ПК пуст пару секунд — не влезаем
             a, b = todo[0]; mine = os.path.join(jd, 'run_pc_%d_%d' % (a, b))
             try: os.replace(os.path.join(jd, 'todo_%d_%d' % (a, b)), mine)
             except OSError: continue
@@ -245,8 +257,10 @@ def pc_worker(jid, rc, out, outp, jd, args):
                 miss = pc_fetch(out, outp, a, b)
                 if miss: raise RuntimeError('нет кадров: %d из %d (лог на ПК: %s\\%s_lapq.log)' % (len(miss), b - a + 1, PCB, out))
                 os.replace(mine, os.path.join(jd, 'done_%d_%d' % (a, b))); log(jid, 'pc finished', a, b); fails = 0
+                pc_turn(False); time.sleep(75)                               # теперь очередь Мака: даём ему взять ПК; если не нужен — возьмём снова
             except Exception as e:
                 if os.path.exists(mine): os.replace(mine, os.path.join(jd, 'todo_%d_%d' % (a, b)))
+                pc_turn(False)
                 if str(e) == 'остановлен': log(jid, 'pc: кусок', a, b, 'остановлен'); continue
                 fails += 1; log(jid, 'pc FAILED', a, b, e, 'попытка', fails)
                 if fails >= 3: log(jid, 'pc: три сбоя подряд — этот ролик досчитают без ПК'); return
@@ -270,6 +284,15 @@ def run(jid, ctx):
         args = (rc.get(j['kind'] + '_args') or ('--res 40 --samples 6' if j['kind'] == 'draft' else '--samples 24')).split()
         want = need(j, rc); fails = {}; rounds = 0
         mk = marks(jd)
+        if j.get('part') and not mk and not j.get('part_done'):          # «пересчитать исправленную часть черновика»: старые кадры этих мест — в _stale_frames, считаем только их
+            n = 0; dst0 = os.path.join(B, '_stale_frames', out)
+            for dd in [outp] + [x for x in glob.glob(os.path.join(outp, '*')) if os.path.isdir(x)]:
+                for a, b in j['part']:
+                    for fr in range(int(a), min(int(b), int(rc['end'])) + 1):
+                        p = os.path.join(dd, '%04d.png' % fr)
+                        if os.path.exists(p):
+                            dst = os.path.join(dst0, os.path.relpath(dd, outp)); os.makedirs(dst, exist_ok=True); os.replace(p, os.path.join(dst, '%04d.png' % fr)); n += 1
+            update(jid, part_done=1); log(jid, 'часть черновика по правкам:', j['part'], '— старых кадров убрано', n)
         if not mk:
             for a, b in chunks_of(want - frames_have(outp), int(j.get('ch') or CH[j['kind']])): open(os.path.join(jd, 'todo_%d_%d' % (a, b)), 'w').close()
         for (a, b), (st, who, f) in mk.items():                          # офис перезапускался посреди куска — свой кусок вернуть в очередь

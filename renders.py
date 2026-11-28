@@ -138,17 +138,18 @@ def out_dir(rc, kind):
     return rc['out'] + ('_draft' if kind == 'draft' else '')           # черновик — своя папка (другое разрешение)
 
 
-def add(film, kind, devs=None):
+def add(film, kind, devs=None, **extra):
     """поставить ролик в очередь (тот же ролик и вид уже стоит — только обновить машины). → (задание, место в очереди)."""
     with lock:
         q = load()
         j = next((x for x in q if x['film'] == film and x['kind'] == kind and x['state'] in ACTIVE + ('queued',)), None)
         if j:
             if devs and j['state'] == 'queued': j['devs'] = devs
+            if j['state'] == 'queued': j.update(extra)
         else:
             jid = 'r%d' % (time.time() * 1000)
             while any(x['id'] == jid for x in q): jid += 'x'                # два нажатия в одну миллисекунду
-            j = {'id': jid, 'film': film, 'kind': kind, 'devs': devs or ['mac', 'pc', 'lap'], 'state': 'queued', 't_add': time.time()}
+            j = {'id': jid, 'film': film, 'kind': kind, 'devs': devs or ['mac', 'pc', 'lap'], 'state': 'queued', 't_add': time.time(), **extra}
             q.append(j)
         save(q)
         line = [x['id'] for x in q if x['state'] in ACTIVE] + [x['id'] for x in q if x['state'] == 'queued']
@@ -376,6 +377,7 @@ def anim_of(film):
 def run(jid, ctx):
     """одно задание целиком: рендер → забрать кадры → проверить → собрать. Продолжает с того шага, на котором остановилось."""
     j = get(jid); film = j['film']; rc = recipe(film); title = pipeline.title_of(fdir(film)); kind = KIND[j['kind']]; lapf = is_lap(film)
+    if rc and j.get('same'): rc = dict(rc, same=j['same'])              # «пересчитать исправленную часть черновика»: остальные кадры не трогаем (pipeline.same_of)
     anim = anim_of(film); out = out_dir(rc, j['kind'])
     try:
         while True:

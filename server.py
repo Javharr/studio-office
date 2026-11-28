@@ -308,6 +308,7 @@ class H(BaseHTTPRequestHandler):
                 a = d['add']; film = re.sub(r'[^\w-]', '', str(a.get('film') or ''))[:80]; kind = 'final' if a.get('kind') == 'final' else 'draft'
                 rq = {'add': {'film': film, 'kind': kind, 'devs': str(a.get('devs') or 'mac,pc,lap')[:40]}}
                 if d.get('approve') in ('preview', 'draft'): rq['approve'] = d['approve']
+                if a.get('part') and kind == 'draft': rq['add']['part'] = 1; rq.pop('approve', None)      # пересчитать исправленную часть черновика — это не одобрение
                 text = f'Рендер: {"финал" if kind == "final" else "черновик"} «{film}» ({" + ".join(DEVN.get(x, x) for x in rq["add"]["devs"].split(","))}) — в очередь.'
             elif d.get('imp'):                                            # Мастерская: «Принять» улучшение 3D-дизайнера
                 rq = {'imp': re.sub(r'[^\w.-]', '', str(d['imp']))[:80], 'act': d.get('act') if d.get('act') in ('go', 'no') else 'ok'}
@@ -331,7 +332,14 @@ class H(BaseHTTPRequestHandler):
                     ch = str(d.get('choice') or ''); rv = m['ask'].get('review')
                     rd = d.get('render') if isinstance(d.get('render'), dict) else None
                     if rv and ch == 'ok' and rd:                               # «Ок → черновик / сразу финал» + машины — сразу в очередь рендера (без Claude)
-                        m['ask']['state'] = 'ok'; kind = 'final' if rd.get('kind') == 'final' or rv == 'draft' else 'draft'; t = m['ask']['task']
+                        part = rv == 'draft' and rd.get('kind') == 'draft' and bool(rd.get('part'))      # «Да» на «пересчитать ту часть черновика, где были правки?»
+                        m['ask']['state'] = 'ok'; kind = 'final' if (rd.get('kind') == 'final' or rv == 'draft') and not part else 'draft'; t = m['ask']['task']
+                        if part:
+                            devs = str(rd.get('devs') or 'mac,pc,lap')[:40]
+                            MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user', 't': time.time(), 'state': 'queued',
+                                         'text': f'Черновик «{t}»: пересчитать исправленную часть ({" + ".join(DEVN.get(x, x) for x in devs.split(","))}) — в очередь.',
+                                         'film': m['ask'].get('film', ''), 'rq': {'add': {'film': m['ask'].get('film', ''), 'kind': 'draft', 'devs': devs, 'part': 1}}})
+                            continue
                         what = {'draft': 'черновик', 'final': 'финал'}[kind]; devs = str(rd.get('devs') or 'mac,pc,lap')[:40]
                         names = ' + '.join(DEVN.get(x, x) for x in devs.split(','))
                         MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user', 't': time.time(), 'state': 'queued',

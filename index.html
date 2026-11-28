@@ -859,13 +859,14 @@ const devsHTML = () => `<div class="devs" role="group" aria-label="Машины 
 const rjobHTML = j => !j ? '' : `<div class="rj ${j.state === 'queued' ? '' : 'on'}"><i class="dot ${j.state === 'queued' ? '' : 'work'}"></i><span>${j.state === 'queued' ? `В очереди рендера №${j.pos}: ${j.kind === 'final' ? 'финал' : 'черновик'} · ${esc(devsName(j.devs))}${j.recipe ? '' : ' · ждёт рецепт от Аниматора'}`
   : `Рендер ${j.kind === 'final' ? 'финала' : 'черновика'}: ${j.state === 'fetching' ? 'забираю кадры' : j.state === 'assembling' ? 'собираю видео' : `${j.done}/${j.end} кадров`} · ${esc(devsName(j.devs))}`}</span>${j.end && j.state === 'running' ? `<b style="--p:${Math.round(100 * j.done / j.end)}%"></b>` : ''}</div>`;
 const devsName = ds => (ds || []).map(d => DEVN[d] || d).join(' + ');
+const NOPART = new Set();   // «Нет» на «пересчитать ту часть черновика, где были правки?» → кнопки «Финал» / «Поправить»
 const fixBtn = (key, label) => FIX.has(key) ? '' : `<button type="button" data-fixo="${key}">${label}</button>`;
 function askHTML(a, f) {
   const say = `<div class="say">${fold({ id: 'a' + a.id, text: a.text }, md(a.text), a.review ? 900 : 320)}</div>`, key = 'f' + a.id;
   if (a.review) { const dr = a.review === 'draft';
     return `<div class="ask rev">${who(a.desk, a.t)}${say}<div class="mw">${media(a.media || (dr ? (f.draft_up ? f.draft : '') : f.sheet))}</div>
-      ${devsHTML()}<div class="acts">${dr ? `<button type="button" class="p" data-ans="${a.id}" data-choice="ok" data-rk="final">✓ Ок → финал</button>`
-        : `<button type="button" class="p" data-ans="${a.id}" data-choice="ok" data-rk="draft">✓ Ок → черновик</button><button type="button" data-ans="${a.id}" data-choice="ok" data-rk="final">⚡ Ок → сразу финал</button>`}${fixBtn(key, '✎ Поправить')}</div>
+      ${devsHTML()}${dr && f.fixed_sheet && !NOPART.has(f.id) ? `<div class="say"><b>Пересчитать ту часть черновика, где были правки?</b></div><div class="acts"><button type="button" class="p" data-ans="${a.id}" data-choice="ok" data-rk="draft" data-part="1">Да, пересчитать</button><button type="button" data-nopart="${esc(f.id)}">Нет</button></div>` : `<div class="acts">${dr ? `<button type="button" class="p" data-ans="${a.id}" data-choice="ok" data-rk="final">${f.fixed_sheet ? '✓ Финал' : '✓ Ок → финал'}</button>`
+        : `<button type="button" class="p" data-ans="${a.id}" data-choice="ok" data-rk="draft">✓ Ок → черновик</button><button type="button" data-ans="${a.id}" data-choice="ok" data-rk="final">⚡ Ок → сразу финал</button>`}${fixBtn(key, '✎ Поправить')}</div>`}
       ${FIX.has(key) ? box(key, a.desk, f.id, `Поправь ${dr ? 'черновик' : 'кадры'} «${a.task}»: `, dr ? 'Что поправить в черновике?' : 'Что поправить в кадрах?', a.id) : ''}</div>`; }
   if (a.options && a.options.length) return `<div class="ask">${who(a.desk, a.t)}${say}${farm()}
     <div class="acts">${a.options.map((o, i) => `<button type="button" class="${i ? '' : 'p'}" data-ans="${a.id}" data-choice="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`;
@@ -894,8 +895,8 @@ function actCard(f) {
     ${FIX.has('s' + f.id) ? box('s' + f.id, f.long ? 'lwriter' : f.node === 'lap' ? 'lap_writer' : 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
   if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
     body = `<div class="ask rev">${who(desk)}<div class="say">${f.stall ? esc(f.stall) : f.fixed_sheet ? `🛠 Правки черновика (${f.long ? 'недочёты нашёл Ревьюер в видео' : 'по твоим замечаниям'}) сделаны — кадры исправленных мест (${when(f.sheet_t)}). Черновик целиком — кнопка «▶ Черновик».` : `${dr ? 'Черновое видео' : 'Кадры-превью'} (версия ${when(dr ? f.draft_t : f.sheet_t)}) ${dr ? 'ждёт' : 'ждут'} твоего решения.`}</div><div class="mw">${media(dr && !f.fixed_sheet ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
-    ${devsHTML()}<div class="acts">${dr ? `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="final" data-dr="1">✓ Ок → финал</button>`
-      : `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="draft">✓ Ок → черновик</button><button type="button" data-okf="${esc(f.id)}" data-rk="final">⚡ Ок → сразу финал</button>`}${fixBtn('k' + f.id, '✎ Поправить')}${f.stall ? `<button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button>` : ''}</div>
+    ${devsHTML()}${dr && f.fixed_sheet && !f.stall && !NOPART.has(f.id) ? `<div class="say"><b>Пересчитать ту часть черновика, где были правки?</b></div><div class="acts"><button type="button" class="p" data-okf="${esc(f.id)}" data-rk="draft" data-dr="1" data-part="1">Да, пересчитать</button><button type="button" data-nopart="${esc(f.id)}">Нет</button></div>` : `<div class="acts">${dr ? `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="final" data-dr="1">${f.fixed_sheet ? '✓ Финал' : '✓ Ок → финал'}</button>`
+      : `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="draft">✓ Ок → черновик</button><button type="button" data-okf="${esc(f.id)}" data-rk="final">⚡ Ок → сразу финал</button>`}${fixBtn('k' + f.id, '✎ Поправить')}${f.stall ? `<button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button>` : ''}</div>`}
     ${FIX.has('k' + f.id) ? box('k' + f.id, desk, f.id, `Поправь ${dr ? 'черновик' : 'кадры'} «${f.title}»: `, 'Что поправить?') : ''}</div>`; }
   if (!body) body = `<div class="say">${esc(f.next || f.stage)}</div>${f.stall_note ? `<details class="sc" data-k="st${esc(f.id)}"><summary>Разбор Аниматора</summary><pre>${esc(f.stall_note)}</pre></details>` : ''}${talk(f)}`
     + (f.stall ? `<div class="acts"><button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button></div>` : '');
@@ -1216,14 +1217,15 @@ function renderFilms() {
   q('[data-ans]', async b => {
     const a = ((S && S.asks) || []).find(x => x.id === b.dataset.ans) || {}, nm = deskName(a.desk || ''), ch = b.dataset.choice || '';
     b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true);
-    const rk = b.dataset.rk, devs = [...devSel()].join(',');
-    await post('/api/answer', Object.assign({ id: b.dataset.ans, yes: !!b.dataset.yes, choice: ch }, rk ? { render: { kind: rk, devs } } : {}));
+    const rk = b.dataset.rk, devs = [...devSel()].join(','), part = b.dataset.part ? 1 : 0;
+    await post('/api/answer', Object.assign({ id: b.dataset.ans, yes: !!b.dataset.yes, choice: ch }, rk ? { render: Object.assign({ kind: rk, devs }, part ? { part } : {}) } : {}));
     dropAsk(b.dataset.ans);
-    sent(b, rk ? `Одобрено — ${rk === 'final' ? 'финал' : 'черновик'} в очереди рендера (${devsName([...devSel()])})` : ch === 'ok' ? `Одобрено — ${nm} продолжает`
+    sent(b, part ? `Пересчитываю исправленную часть черновика (${devsName([...devSel()])})` : rk ? `Одобрено — ${rk === 'final' ? 'финал' : 'черновик'} в очереди рендера (${devsName([...devSel()])})` : ch === 'ok' ? `Одобрено — ${nm} продолжает`
       : ch ? `${ch} — в очереди рендера` : b.dataset.yes ? `${nm} начинает` : 'Отложено');
   });
   q('[data-fixo]', b => { const k = b.dataset.fixo; FIX.add(k); redo(); const t = v.querySelector(`form[data-key="${k}"] textarea`); if (t) t.focus(); });
   q('[data-close]', b => { FIX.delete(b.dataset.close); redo(); });
+  q('[data-nopart]', b => { NOPART.add(b.dataset.nopart); redo(); });
   v.querySelectorAll('form.fbox').forEach(fm => {
     const t = fm.querySelector('textarea'), k = fm.dataset.key;
     t.oninput = () => DRAFT[k] = t.value;
@@ -1235,6 +1237,7 @@ function renderFilms() {
       FIX.delete(k); delete DRAFT[k]; t.blur(); sent(fm, `Отправлено — ${deskName(fm.dataset.desk)}`); };
   });
   q('[data-okf]', async b => { b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true); const rk = b.dataset.rk;
+    if (b.dataset.part) { await post('/api/render', { add: { film: b.dataset.okf, kind: 'draft', devs: [...devSel()].join(','), part: 1 } }); return sent(b, `Пересчитываю исправленную часть черновика (${devsName([...devSel()])})`); }
     await post('/api/render', { add: { film: b.dataset.okf, kind: rk, devs: [...devSel()].join(',') }, approve: b.dataset.dr ? 'draft' : 'preview' });
     sent(b, `Одобрено — ${rk === 'final' ? 'финал' : 'черновик'} в очереди рендера (${devsName([...devSel()])})`); });
   q('[data-dev]', b => { const s = devSel(), k = b.dataset.dev; s.has(k) ? (s.size > 1 && s.delete(k)) : s.add(k); LS.set('office_devs', [...s]); redo(); });
