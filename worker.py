@@ -328,6 +328,13 @@ def _advance(post):
                     event(f'{name(src)} → {name(who)}: финал «{title}» собран, начал проверку и описание', 'handoff', desk=src, to=who)
     try: autopilot(post)                                                # ночной режим ПМ — и на ноутбуке (свои ролики, своя очередь рендера; 2026-11-19)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'autopilot:', e, flush=True)
+    for d in glob.glob(os.path.join(DRAFTS, '*')):                      # Монтажёр дописал строку в README → ролик готов полностью (и на ноутбуке: раньше стояло после «только Мак», и комплект в Telegram с ноутбука не уходил — 2026-11-28)
+        st = pipeline.status(d) if os.path.isdir(d) else {}
+        if st.get('shown_final') and not st.get('told_done') and pipeline.state(d)['stage_i'] == 5:
+            title = pipeline.title_of(d); pipeline.save_status(d, told_done=True); mp4_ = pipeline.final_mp4(d)
+            if LAPNODE and not (mp4_ and os.path.getmtime(mp4_) > 1795806000): continue   # старые готовые ролики ноутбука (до 28.11) — только отметить, не слать пачкой
+            event(f'«{title}» готов полностью: видео, проверка и описание', 'done', desk=RENDER_DESK if LAPNODE else 'editor')
+            threading.Thread(target=notify_ready, args=(d, title), daemon=True).start()
     if LAPNODE: return                                                  # дальше — только Мак: дизайнеры, лонги, обложки
     designer(post)
     try: lessons()
@@ -335,12 +342,6 @@ def _advance(post):
     long_glue(post); check_long_montage(post); long_en(post)
     try: covers(post)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'covers:', e, flush=True)
-    for d in glob.glob(os.path.join(DRAFTS, '*')):                      # Монтажёр дописал строку в README → ролик готов полностью
-        st = pipeline.status(d) if os.path.isdir(d) else {}
-        if st.get('shown_final') and not st.get('told_done') and pipeline.state(d)['stage_i'] == 5:
-            title = pipeline.title_of(d); pipeline.save_status(d, told_done=True)
-            event(f'«{title}» готов полностью: видео, проверка и описание', 'done', desk='editor')
-            threading.Thread(target=notify_ready, args=(d, title), daemon=True).start()
 
 
 LONG_ACTIVE = 1                             # лонги: свой Аниматор, по одному эпизоду за раз В КАЖДОМ лонге (с 2026-11-21 разные лонги — параллельно) (бонус к шортам, владелец 2026-11-01)
@@ -764,7 +765,7 @@ def show_final(post, d, mp4, st, title):
     post({'desk': who, 'role': 'bot', 'text': text, 'film': os.path.basename(d), 'media': url + '&v=%d' % mt})
     pipeline.save_status(d, shown_final=mt)
     event(f'{name(who)}: финал «{title}» собран', 'done', desk=who)
-    notify(text, None if pipeline.long_of(d) else mp4)                  # эпизод лонга — без видео (владелец 2026-11-23: «лонги не надо отправлять финальные»)
+    notify(text)                                                        # только текст: видео здесь уходило сжатым (sendVideo) и без описания; полный комплект файлом шлёт notify_ready, когда ролик готов (владелец 2026-11-28)
 
 
 ROUNDS = 3                                                            # кругов «Ревьюер → Аниматор» до показа владельцу
