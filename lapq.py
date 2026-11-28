@@ -257,7 +257,8 @@ def mac_busy():
     """Мак занят своими роликами: идёт задание его очереди, где он выбран, или уже работает Blender с рендером."""
     if any(j['state'] in renders.ACTIVE and 'mac' in j.get('devs', []) and not renders.is_lap(j['film']) and not j.get('yield_lap') for j in renders.load()): return True
     r = subprocess.run(['pgrep', '-fl', 'Blender -b'], capture_output=True, text=True).stdout
-    return any(('--render' in ln or 'bakerender' in ln) for ln in r.splitlines())
+    own = [' -P %s ' % (renders.recipe(j['film']) or {}).get('scene') for j in renders.load() if j['state'] in renders.ACTIVE and j.get('yield_lap')]   # сборка сцены лонга, который уступил, — не помеха
+    return any(('--render' in ln or 'bakerender' in ln) and not any(s in ln for s in own) for ln in r.splitlines())
 
 
 def help_tick(ctx, force=False):
