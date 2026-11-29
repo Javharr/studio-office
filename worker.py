@@ -1637,6 +1637,9 @@ def render_cmd(m, post):
                 os.makedirs(os.path.join(DRAFTS, '_otkaz'), exist_ok=True); t = pipeline.title_of(src)
                 shutil.move(src, os.path.join(DRAFTS, '_otkaz', os.path.basename(src)))
                 text = f'🗑 «{t}» убрал из роликов (лежит в stickmen/drafts/_otkaz/, если передумаешь).'
+        elif rq.get('sync'):                                            # «Обменяться сейчас» внизу «Роликов» (владелец 2026-11-29)
+            if LAPNODE: text = 'Обмен запускает офис на Маке.'
+            else: quick_sync(post, force=True); text = 'Начал обмен библиотекой с ноутбуком — итог придёт сюда.'
         elif rq.get('rollback'):                                        # «Откатить финал» в карточке (владелец 2026-11-29)
             text = rollback_final(os.path.basename(str(rq['rollback'])), str(rq.get('why') or ''), post)
         elif rq.get('del'):                                             # «Удалить ролик» в карточке (владелец 2026-11-19): работу остановить, папку — в drafts/_otkaz/
@@ -1695,7 +1698,7 @@ def render_cmd(m, post):
             event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
     if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK
-    if rq.get('assign') or rq.get('drop') or rq.get('later') or rq.get('del') or rq.get('rollback'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
+    if rq.get('assign') or rq.get('drop') or rq.get('later') or rq.get('del') or rq.get('rollback') or rq.get('sync'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 
@@ -1827,7 +1830,7 @@ def night_sync(post):
     def go():
         try:
             import sync_lap; rep = sync_lap.run()
-            json.dump({'day': day, 't': time.time(), 'rep': rep}, open(SYNC_STATE, 'w', encoding='utf-8'), ensure_ascii=False)
+            json.dump(dict(_load(SYNC_STATE, {}), day=day, t=time.time(), rep=rep, qt=time.time(), qerr=''), open(SYNC_STATE, 'w', encoding='utf-8'), ensure_ascii=False)
             try: os.remove(os.path.join(HERE, 'lessons_state.json'))       # правки с ноутбука — сразу в уроки Аниматоров
             except OSError: pass
             text = '🔄 Вечерний обмен Мак ↔ ноутбук: ' + ('\n• ' + '\n• '.join(rep) if rep else 'всё одинаковое, обновлять нечего.')
@@ -1837,6 +1840,38 @@ def night_sync(post):
         except Exception as e:
             json.dump(dict(st, tried=time.time()), open(SYNC_STATE, 'w', encoding='utf-8')); print(time.strftime('%H:%M:%S'), 'обмен с ноутбуком:', e, flush=True)
         finally: SYNCING[0] = 0
+    threading.Thread(target=go, daemon=True).start()
+
+
+QSYNC_EVERY = 600
+
+
+def quick_sync(post, force=False):
+    """обмен библиотекой (персонажи, локации, вещи, третий канал) Мак ↔ ноутбук — каждые 10 мин и по кнопке «Обменяться сейчас» (владелец 2026-11-29).
+    В чат пишет, только когда что-то переехало (или по кнопке)."""
+    st = _load(SYNC_STATE, {})
+    if SYNCING[0] or (not force and time.time() - st.get('qtried', 0) < QSYNC_EVERY):
+        if force: post({'desk': 'studio', 'role': 'bot', 'text': '🔄 Обмен уже идёт — итог придёт сюда.'})
+        return
+    SYNCING[0] = 1
+    def go():
+        st = _load(SYNC_STATE, {}); st['qtried'] = time.time()
+        try:
+            import sync_lap; rep = sync_lap.run(quick=True)
+            st['qt'] = time.time(); st['qerr'] = ''
+            if rep: st['qrep'] = rep; st['qrep_t'] = time.time()
+            if rep or force:
+                post({'desk': 'studio', 'role': 'bot', 'text': '🔄 Обмен библиотекой Мак ↔ ноутбук: ' + ('\n• ' + '\n• '.join(rep) if rep else 'всё одинаковое, обновлять нечего.')})
+        except ConnectionError:
+            st['qerr'] = 'ноутбук не в сети'
+            if force: post({'desk': 'studio', 'role': 'bot', 'text': '🔄 Обмен не получился: ноутбук не в сети. Попробую сам, когда появится.'})
+        except Exception as e:
+            st['qerr'] = str(e)[:200]; print(time.strftime('%H:%M:%S'), 'обмен библиотекой:', e, flush=True)
+            if force: post({'desk': 'studio', 'role': 'bot', 'text': '🔄 Обмен не получился: ' + str(e)[:300]})
+        finally:
+            try: json.dump(dict(_load(SYNC_STATE, {}), **{k: st[k] for k in ('qtried', 'qt', 'qerr', 'qrep', 'qrep_t') if k in st}), open(SYNC_STATE, 'w', encoding='utf-8'), ensure_ascii=False)
+            except Exception: pass
+            SYNCING[0] = 0
     threading.Thread(target=go, daemon=True).start()
 
 
@@ -1882,7 +1917,7 @@ def loop(get, post):
                     if not LAPNODE: pm_tick(post)
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'pm:', e, flush=True)
                 try:
-                    if not LAPNODE: night_sync(post)
+                    if not LAPNODE: night_sync(post); quick_sync(post)
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'sync:', e, flush=True)
                 try: api_refresh()
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'api:', e, flush=True)

@@ -319,6 +319,8 @@ class H(BaseHTTPRequestHandler):
             elif d.get('pub'):                                            # «Выпустил на YouTube» → ролик уходит в архив (и обратно)
                 film = re.sub(r'[^\w-]', '', str(d['pub']))[:80]; rq = {'pub': film, 'on': bool(d.get('on', True))}
                 text = ('YouTube: выпущен — ' if rq['on'] else 'YouTube: вернуть из архива — ') + str(d.get('title') or film)[:80]
+            elif d.get('sync'):                                           # внизу «Роликов»: «Обменяться сейчас» — библиотека Мак ↔ ноутбук (владелец 2026-11-29)
+                rq = {'sync': 1}; text = 'Обменяться библиотекой Мак ↔ ноутбук сейчас'
             elif d.get('clean') in ('mac', 'lap'):                         # внизу «Роликов»: очистить кадры выпущенных роликов (финальные видео остаются)
                 rq = {'clean': d['clean']}; text = 'Очистить кадры выпущенных роликов — ' + ('Ноутбук' if d['clean'] == 'lap' else 'Mac')
             if not rq: return self.send(400, b'bad request', 'text/plain')
@@ -775,7 +777,8 @@ def snapshot():
     except Exception as e: lg = []; print('longs:', e, flush=True)
     return {'time': time.time(), 'takes': takes(), 'longs': lg, 'render': render, 'render_at': at, 'films': fl, 'agents': agents(render, fl),
             'desks': desks, 'events': _j('events.json', [])[-30:], 'days': _j('stats.json', {}).get('_days', {}),
-            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': jobs, 'improve': improves(), 'acc': accounts()}
+            'canvas': {k: cv.get(k) for k in ('at', 'deadlines', 'unread', 'inbox', 'news', 'grades')}, 'reminders': rem, 'renders': rv, 'jobs': jobs, 'improve': improves(), 'acc': accounts(),
+            'sync': {k: v for k, v in _j('sync_state.json', {}).items() if k in ('t', 'qt', 'qerr', 'qrep', 'qrep_t')}}
 
 
 def accounts():

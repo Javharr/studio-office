@@ -920,11 +920,16 @@ function actCard(f) {
 }
 const DROPQ = new Set(); let LATER_OPEN = false;
 const DELDONE = {};                                                // удалённые ролики прячем сразу и держим 90 с, пока Мак / ноутбук не уберут папку (id → время)
+let SYNCED = 0;
 const CLEANQ = new Set(), CLEANED = {};                             // «Очистить кадры выпущенных»: первое нажатие — переспросить, второе (за 5 с) — чистить
 function cleanHTML() {
   const b = (k, n, chat) => CLEANED[k] && Date.now() - CLEANED[k] < 90000 ? `<span class="sent">✓ ${n}: чищу — итог придёт в чат «${chat}»</span>`
     : `<button type="button" class="chipbtn" data-clean="${k}">${CLEANQ.has(k) ? `Точно очистить на ${n}? Нажми ещё раз` : `🧹 Очистить кадры — ${n}`}</button>`;
-  return `<section class="fsec"><h3>Место на диске</h3><div class="acts">${b('mac', 'Mac', 'Студия')}${lapEver() ? b('lap', 'Ноутбук', 'Ноутбук') : ''}</div>
+  const sy = (S && S.sync) || {}, st = Math.max(sy.qt || 0, sy.t || 0), sline = (st ? 'Последний обмен: ' + when(st) : 'Обмена ещё не было') + (sy.qerr ? ' · сейчас не получается: ' + esc(sy.qerr) : '')
+    + (sy.qrep && sy.qrep.length ? '<br>Последний раз переехало (' + when(sy.qrep_t) + '): ' + sy.qrep.map(esc).join('; ') : '');
+  const sync = `<section class="fsec"><h3>Обмен Мак ↔ ноутбук</h3><div class="acts">${SYNCED && Date.now() - SYNCED < 90000 ? '<span class="sent">✓ Запустил — итог придёт в чат «Студия»</span>' : '<button type="button" class="chipbtn" data-sync="1">🔄 Обменяться сейчас</button>'}</div>
+    <small style="color:var(--faint)">Персонажи, локации, вещи и третий канал ездят в обе стороны сами каждые 10 минут. ${sline}</small></section>`;
+  return sync + `<section class="fsec"><h3>Место на диске</h3><div class="acts">${b('mac', 'Mac', 'Студия')}${lapEver() ? b('lap', 'Ноутбук', 'Ноутбук') : ''}</div>
     <small style="color:var(--faint)">Удаляет кадры рендера только у роликов из архива «выпущено на YouTube». Финальные видео, сцены и голоса остаются.</small></section>`;
 }
 const DELQ = new Set();                                              // «Удалить ролик»: первое нажатие — переспросить, второе (за 5 с) — удалить
@@ -1275,6 +1280,8 @@ function renderFilms() {
     DROPQ.delete(id); if (S && S.films) S.films = S.films.filter(x => x.id !== id); lastFilms = ''; renderFilms();
     await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drop: id, title: b.dataset.t }) });
     setTimeout(load, 1500); });
+  q('[data-sync]', async b => { SYNCED = Date.now(); lastFilms = ''; renderFilms();
+    await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sync: 1 }) }); });
   q('[data-clean]', async b => {                                     // очистить кадры выпущенных роликов на Маке / ноутбуке (второе нажатие подтверждает)
     const k = b.dataset.clean;
     if (!CLEANQ.has(k)) { CLEANQ.add(k); lastFilms = ''; renderFilms(); setTimeout(() => { if (CLEANQ.delete(k)) { lastFilms = ''; renderFilms(); } }, 5000); return; }
