@@ -355,6 +355,12 @@
   .dev small { font-weight: 500; color: #c9c9d3; margin-left: 2px; }
   @media (max-width: 560px) { .dev small { display: none; } }
   .dev:focus-visible { outline: 2px solid var(--accent); }
+  .chsw { all: unset; cursor: pointer; font-size: 13px; font-weight: 700; padding: 5px 11px; border-radius: 9px; background: var(--sunk); color: var(--ink); white-space: nowrap; border: 1.5px solid var(--accent); }
+  .chsw:focus-visible { outline: 2px solid var(--accent); }
+  .chsw b { color: var(--accent); } .chsw small { font-weight: 500; color: var(--dim); margin-left: 6px; }
+  @media (max-width: 560px) { .chsw small { display: none; } .chsw { padding: 4px 8px; font-size: 12px; } }
+  body[data-ch="lab"] { --accent: #19b3a6; }
+  .chnote { margin: 4px 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--sunk); font-size: 13.5px; }
   .offline { background: var(--warn); color: #fff; text-align: center; font-size: 13px; padding: 4px; }
 </style>
 </head>
@@ -362,6 +368,7 @@
 <div class="offline" id="offline" hidden></div>
 <header class="bar">
   <div class="brand"><i></i>Мой офис</div>
+  <button type="button" class="chsw" id="chsw" title="Переключить канал" aria-label="Канал"></button>
   <div class="status" id="status"></div>
   <nav class="seg" aria-label="Вид"><button data-view="office" class="on"><span class="dsk">Офис</span><span class="mob">Чаты</span></button><button data-view="map" class="mob">Карта</button><button data-view="films">Ролики</button><button data-view="long">Лонг</button><button data-view="shop"><span class="dsk">Мастерская</span><span class="mob">3D</span></button><button data-view="stats"><span class="dsk">Статистика</span><span class="mob">Цифры</span></button></nav>
   <a class="out" href="/logout" id="out" hidden>выйти</a>
@@ -810,6 +817,7 @@ function openThread(id, person) { if (!THREADS.some(t => t.id === id)) id = 'stu
   if (view === 'map') setView('office'); }                          // на телефоне тап по карте открывает чат
 async function send(text, desk, extra) {
   text = text.trim(); if (!text || !CLOUD) return;
+  if (CH === 'lab' && !/Blocky Lab/.test(text)) text = '[Третий канал Blocky Lab — правила: third_channel/ОФИС.md] ' + text;
   const d = DEPTS.find(x => x.id === thread); desk = desk || (to !== 'all' ? to : d.lead);
   await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ desk, text }, extra || {})) });
   if (AG[desk]) { AG[desk].st = 'work'; AG[desk].think = 'делаю: ' + text; people(); }
@@ -841,6 +849,13 @@ const media = (src, auto) => !src ? '' : src.includes('.mp4') ? (CLOUD ? `<div c
 const who = (desk, t) => `<div class="by"><img src="${deskAv(desk)}" alt=""><b>${esc(deskName(desk))}</b>${t ? ' · ' + when(t) : ''}</div>`;
 const lapOn = () => !!(S && S.nodes && S.nodes.lap && Date.now() / 1000 - S.nodes.lap < 180);   // офис на ноутбуке на связи (присылал состояние за последние 3 мин)
 const lapEver = () => !!(S && S.nodes && S.nodes.lap);
+// каналы (2026-11-29): один офис, одна команда и очередь; ролик третьего канала (Blocky Lab) — папка W<NN>_… (лонг — WL<NN>_K_…). Переключатель фильтрует ролики, очередь и вопросы.
+const CHS = { main: 'Blocky Life', lab: 'Blocky Lab' }, CHRE = /^WL?\d+_/i, chOf = id => CHRE.test(String(id || '')) ? 'lab' : 'main';
+let CH = LS.get('office_ch', 'main') === 'lab' ? 'lab' : 'main';
+function chFilter(s) { const ok = id => chOf(id) === CH;
+  if (s.films) s.films = s.films.filter(f => ok(f.id)); if (s.renders) s.renders = s.renders.filter(j => ok(j.film)); if (s.longs) s.longs = s.longs.filter(l => ok(l.id));
+  if (s.asks) s.asks = s.asks.filter(a => !a.film || ok(a.film)); return s; }
+function chDraw() { document.body.dataset.ch = CH; const b = document.getElementById('chsw'); if (b) b.innerHTML = `<b>${CHS[CH]}</b><small>⇄ ${CHS[CH === 'lab' ? 'main' : 'lab']}</small>`; }
 let NODEF = LS.get('office_node', 'all');                                 // «Ролики»: все / Мак / ноутбук (запоминается на устройстве)
 const nodeTag = f => lapEver() ? `<span class="ntag ${f.node === 'lap' ? 'l' : ''}">${f.node === 'lap' ? '💻 Ноутбук' : 'Мак'}</span> ` : '';
 const head = (f, pill) => `<header><div><h4>${esc(f.title)}</h4><small>${nodeTag(f)}${esc(f.id)}${f.since && f.stage_i < 5 ? ' · ' + when(f.since) : ''}</small></div>${pill}</header>`;
@@ -1046,6 +1061,7 @@ function filmsHTML() {
   if (LONG) return `<div class="fhead"><h1>Лонг</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${fin.length} готово</p></div>${longsHTML()}`;
   const done = fin.filter(f => !f.published), arch = fin.filter(f => f.published).sort((a, b) => b.published - a.published);
   return `<div class="fhead"><h1>${LONG ? 'Лонг' : 'Ролики'}</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length ? `<a href="#done" class="golink" data-godone>${done.length} готово ↓</a>` : '0 готово'}${arch.length ? ` · <a href="#arch" class="golink" data-goarch>${arch.length} на YouTube</a>` : ''}</p>${farm()}</div>
+    ${CH === 'lab' ? `<div class="chnote"><b>Третий канал — Blocky Lab</b> («What if…?», английский). Команда и очередь рендера общие с Blocky Life.${films.length ? '' : ' Роликов пока нет: открой «Офис» и напиши Сценаристу «идеи» — канал подставится сам.'}</div>` : ''}
     ${lapEver() ? `<div class="nodef" role="group" aria-label="Чьи ролики">${[['all', 'Все'], ['mac', 'Мак'], ['lap', '💻 Ноутбук']].map(([k, n]) => `<button type="button" class="chipbtn ${NODEF === k ? 'p' : ''}" data-nodef="${k}">${n}</button>`).join('')}${lapOn() ? '' : '<small>ноутбук не на связи</small>'}</div>` : ''}
     ${LONG ? longsHTML() : rqHTML()}
     <section class="fsec"><h3>Ждёт тебя ${you.length ? `<em>${you.length}</em>` : ''}</h3>${you.length ? `<div class="fcol">${you.map(actCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
@@ -1320,8 +1336,10 @@ function setView(v) { view = v; document.querySelectorAll('[data-view]').forEach
   document.getElementById('filmsView').hidden = v !== 'films' && v !== 'long'; document.getElementById('statsView').hidden = v !== 'stats'; document.getElementById('shopView').hidden = v !== 'shop';
   if (S) { if (v === 'shop') renderShop(); if (v === 'films' || v === 'long') { lastFilms = ''; renderFilms(); } if (v === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); } } }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+chDraw(); document.getElementById('chsw').onclick = () => { CH = CH === 'lab' ? 'main' : 'lab'; LS.set('office_ch', CH); chDraw(); lastFilms = ''; load(); };
 async function load() {
   try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined;
+    chFilter(S);
     if (S.films) S.films = S.films.filter(f => !(DELDONE[f.id] && Date.now() - DELDONE[f.id] < 90000));
     (S.films || []).forEach(f => { const q = (S.takes || {})[f.id]; if (q && !f.taken) { f.taken = true; f.queued = q; f.stage = 'в очереди'; } });   // взят, стол пока занят прошлым — не «ждёт тебя»
     apply(); shopRetry(); }
