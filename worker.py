@@ -898,7 +898,7 @@ def requeue_draft(post, d, st, title):
     try:
         if UPLOAD: UPLOAD(url)
     except Exception as e: print('upload:', e, flush=True)
-    q = f'🛠 Правки черновика «{title}» готовы — кадры исправленных мест.' + fixed_list(d, mp4) + (' Недочёты в видео нашёл Ревьюер (review_draft.md).' if st.get('dreview_done') == st.get('fix_draft') else ''); after = 'Пересчитать ту часть черновика, где были правки? «Да» — пересчитаю только её и покажу новый черновик. «Нет» — дальше «Финал» или «Поправить».'
+    q = f'🛠 Правки черновика «{title}» готовы — кадры исправленных мест.' + fixed_list(d, mp4) + (' Недочёты в видео нашёл Ревьюер (review_draft.md).' if st.get('dreview_done') == st.get('fix_draft') else ''); after = 'Переделать ту часть черновика, где были правки? «Да» — переделаю только её и покажу новый черновик. «Нет» — сразу финал. Нужны ещё правки — «Поправить».'
     ask(post, {'desk': anim, 'role': 'bot', 'text': q + '\n' + after, 'ask': title, 'from': anim, 'film': f, 'review': 'draft', 'media': url + '&v=%d' % mt})
     pipeline.save_status(d, draft_auto=mt)
     event(f'{name(anim)}: правки черновика «{title}» ждут твой OK', 'ask', desk=anim)
@@ -1501,6 +1501,43 @@ def assign_film(f, new, post):
 RENDER_DESK = 'lap_edit' if NODE == 'lap' else TEAMS['editor'][0]                                               # от чьего имени сообщения очереди рендера
 
 
+def rollback_final(f, why, post):
+    """владелец нажал «Откатить финал» (2026-11-29: «финальное видео вышло, но вышла какая-то ошибка — чтобы её можно было откатить»).
+    Финал НЕ удаляем: файлы из final/<ролик>/ (видео, описание, коллаж, whisper) уходят в final/<ролик>/_rollback_<дата>/. Ролик возвращается
+    Аниматору как «черновик на исправлении» с текстом владельца; дальше обычный путь: кадры исправленных мест → «переделать часть» / «финал»."""
+    d = os.path.join(DRAFTS, f)
+    if not f or f.startswith('_') or not os.path.isdir(d): return 'Этого ролика нет в списке.'
+    if pipeline.long_of(d): return 'Эпизод лонга так не откатываю — напиши Аниматору лонгов, что поправить.'
+    st = pipeline.status(d); t = pipeline.title_of(d); why = (why or '').strip()
+    if st.get('published'): return f'«{t}» отмечен выпущенным на YouTube — сначала верни его из архива, потом откатывай.'
+    if len(why) < 5: return f'Финал «{t}» не откатил: напиши, что в нём не так, — без этого Аниматору нечего править.'
+    fin = pipeline.final_dir(d); mp4 = pipeline.final_mp4(d)
+    if not mp4: return f'У «{t}» нет финального видео — откатывать нечего.'
+    try:                                                                # финал этого ролика ещё в очереди рендера / сборки — убрать
+        q_ = lapq if LAPNODE else renders
+        for j in list(q_.load()):
+            if j.get('film') == f and j.get('state') in tuple(q_.ACTIVE) + ('queued',): q_.cancel(j['id'])
+    except Exception as e: print('rollback_final render:', f, e, flush=True)
+    dst = os.path.join(fin, '_rollback_' + time.strftime('%Y%m%d_%H%M%S')); os.makedirs(dst, exist_ok=True); n = 0
+    for p in glob.glob(os.path.join(fin, '*')):
+        if os.path.isfile(p): os.replace(p, os.path.join(dst, os.path.basename(p))); n += 1
+    has_draft = os.path.exists(os.path.join(d, 'draft.mp4'))
+    anim = (st.get('crew') or {}).get('animator') or renders.anim_of(f)
+    pipeline.save_status(d, rolled=time.time(), draft_ok=False, skip_draft=False, desk=anim, **({} if has_draft else {'approved': False}))
+    owner_fix(f, 'черновик' if has_draft else 'кадры'); owner_fix_log(f, 'финал', why)
+    with lock:                                                          # старые вопросы по этому ролику («выпустил?», обложка) закрыть
+        a_ = _load(ASKS, []); b_ = [x for x in a_ if x.get('film') != f]
+        if len(b_) != len(a_): json.dump(b_, open(ASKS, 'w', encoding='utf-8'), ensure_ascii=False)
+    old = os.path.relpath(dst, V)
+    dispatch({'id': 'rb%d' % (time.time() * 1000), 'desk': anim, 'film': f, 'text':
+        f'Владелец ОТКАТИЛ ФИНАЛ «{t}» (stickmen/drafts/{f}): в готовом видео ошибка.\nЧто не так: {why}\n'
+        f'Прежний финал не удалён, лежит в {old} — посмотри его, если нужно найти место. Исправь сцену (и звук / сборку, если ошибка там), '
+        f'проверь пересечения, пересохрани кадры-превью исправленных мест и запиши в fixed.md, что исправил, С НОМЕРАМИ КАДРОВ («кадры 124–321») — '
+        f'по ним офис переделает только эти места. Финал сам не запускай: владелец посмотрит кадры и выберет «переделать часть черновика» или «финал».'}, post)
+    event(f'Финал «{t}» откатили — ролик у {name(anim)} на исправлении', 'handoff', desk=anim)
+    return f'↩ Финал «{t}» откатил: прежние файлы ({n}) — в {old}, ничего не удалено. Ролик вернулся к {name(anim)} на исправление: «{why[:300]}». Когда поправит — придут кадры исправленных мест.'
+
+
 def delete_film(f):
     """владелец нажал «Удалить ролик»: останавливаем рендер и сессии столов по этому ролику, закрываем вопросы, папку переносим в drafts/_otkaz/.
     Ничего не стираем: сцена, кадры и финал (если был) остаются на месте — вернуть ролик можно переносом папки обратно."""
@@ -1600,6 +1637,8 @@ def render_cmd(m, post):
                 os.makedirs(os.path.join(DRAFTS, '_otkaz'), exist_ok=True); t = pipeline.title_of(src)
                 shutil.move(src, os.path.join(DRAFTS, '_otkaz', os.path.basename(src)))
                 text = f'🗑 «{t}» убрал из роликов (лежит в stickmen/drafts/_otkaz/, если передумаешь).'
+        elif rq.get('rollback'):                                        # «Откатить финал» в карточке (владелец 2026-11-29)
+            text = rollback_final(os.path.basename(str(rq['rollback'])), str(rq.get('why') or ''), post)
         elif rq.get('del'):                                             # «Удалить ролик» в карточке (владелец 2026-11-19): работу остановить, папку — в drafts/_otkaz/
             text = delete_film(os.path.basename(str(rq['del'])))
         elif rq.get('longen'):                                          # вкладка «Общий монтаж»: «Английская дорожка»
@@ -1634,7 +1673,7 @@ def render_cmd(m, post):
             part = bool(a.get('part')) and kind == 'draft'; prs = pipeline.fixed_ranges(d) if part else []; pn = ''     # «Да» на «пересчитать ту часть черновика, где были правки?»
             if part:
                 set_film(f, part_draft=pipeline.status(d).get('draft_auto'))
-                pn = (' Пересчитываю только исправленные места: кадры ' + ', '.join('%d–%d' % r for r in prs) + '; остальной черновик остаётся.') if prs else ' В fixed.md нет номеров кадров — пересчитываю всё, что старше правок.'
+                pn = (' Переделываю только исправленные места: кадры ' + ', '.join('%d–%d' % r for r in prs) + '; остальной черновик остаётся.') if prs else ' В fixed.md нет номеров кадров — переделываю всё, что старше правок.'
             if LAPNODE:                                                    # ноутбук: одобрение отмечаем здесь, сам рендер — в общую очередь на Маке
                 if rq.get('approve') == 'preview': set_film(f, approved=True, **({'draft_ok': True, 'skip_draft': True} if kind == 'final' else {}))
                 if rq.get('approve') == 'draft': set_film(f, draft_ok=True)
@@ -1656,7 +1695,7 @@ def render_cmd(m, post):
             event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
     if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK
-    if rq.get('assign') or rq.get('drop') or rq.get('later') or rq.get('del'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
+    if rq.get('assign') or rq.get('drop') or rq.get('later') or rq.get('del') or rq.get('rollback'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 

@@ -913,6 +913,7 @@ function cleanHTML() {
     <small style="color:var(--faint)">Удаляет кадры рендера только у роликов из архива «выпущено на YouTube». Финальные видео, сцены и голоса остаются.</small></section>`;
 }
 const DELQ = new Set();                                              // «Удалить ролик»: первое нажатие — переспросить, второе (за 5 с) — удалить
+const rollBtn = f => f.long ? '' : `<button type="button" data-roll="${esc(f.id)}" data-t="${esc(f.title)}" title="В готовом видео ошибка: финал уйдёт в папку _rollback (не удаляется), ролик вернётся Аниматору">↩ Откатить финал</button>`;
 const delBtn = f => f.long ? '' : `<div class="acts"><button type="button" class="delbtn" data-del="${esc(f.id)}" data-t="${esc(f.title)}">${DELQ.has(f.id) ? 'Точно удалить? Нажми ещё раз' : '🗑 Удалить ролик'}</button></div>`;
 const APICK = [['', 'авто'], ['animator', '1'], ['animator2', '2'], ['animator3', '3']];
 function crewHTML(f) {                                                 // кто над роликом работал / работает / будет
@@ -941,7 +942,7 @@ function workCard(f) {
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
   <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}${f.long ? '' : coverBlockF(f)}
-  ${f.long ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(f.id)}" data-t="${esc(f.title)}">▶ Выпустил на YouTube</button></div>`}${delBtn(f)}</article>`;
+  ${f.long ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(f.id)}" data-t="${esc(f.title)}">▶ Выпустил на YouTube</button>${rollBtn(f)}</div>`}${delBtn(f)}</article>`;
 // очередь рендера: по одному ролику, по порядку; ✕ — убрать (идёт — второе нажатие останавливает)
 const STOP = new Set(); let ARCH_OPEN = false; const PUBO = {};   // нажал «Выпустил» / «Вернуть» — показываем сразу, пока Мак не прислал новое состояние (до 3 мин)              // архив «выпущено на YouTube» свёрнут, пока не откроешь
 function rqHTML() {
@@ -1263,6 +1264,12 @@ function renderFilms() {
     if (!CLEANQ.has(k)) { CLEANQ.add(k); lastFilms = ''; renderFilms(); setTimeout(() => { if (CLEANQ.delete(k)) { lastFilms = ''; renderFilms(); } }, 5000); return; }
     CLEANQ.delete(k); CLEANED[k] = Date.now(); lastFilms = ''; renderFilms();
     await fetch('/api/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clean: k }) }); });
+  q('[data-roll]', async b => {                                      // откатить финал: спросить, что не так → офис уберёт финал в _rollback и вернёт ролик Аниматору
+    const why = (prompt(`Что не так в финале «${b.dataset.t}»?\nФинал не удалится — уйдёт в папку _rollback, ролик вернётся Аниматору на исправление.`) || '').trim();
+    if (why.length < 5) return;
+    b.disabled = true;
+    await post('/api/render', { rollback: { film: b.dataset.roll, text: why }, title: b.dataset.t });
+    sent(b, 'Финал откатывается — ролик вернётся Аниматору'); setTimeout(load, 2500); });
   q('[data-del]', async b => {                                       // удалить ролик целиком: офис остановит работу и уберёт папку в drafts/_otkaz (второе нажатие подтверждает)
     const id = b.dataset.del;
     if (!DELQ.has(id)) { DELQ.add(id); lastFilms = ''; renderFilms(); setTimeout(() => { if (DELQ.delete(id)) { lastFilms = ''; renderFilms(); } }, 5000); return; }

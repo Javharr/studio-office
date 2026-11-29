@@ -291,6 +291,9 @@ class H(BaseHTTPRequestHandler):
                 rq = {'tolap': re.sub(r'[^\w-]', '', str(d['tolap']))[:80]}; text = 'На ноутбук — ' + str(d.get('title') or rq['tolap'])[:80]
             elif d.get('drop'):                                            # «Не надо» на сценарии — в drafts/_otkaz/ (не удаляем)
                 rq = {'drop': re.sub(r'[^\w-]', '', str(d['drop']))[:80]}; text = 'Сценарий не нужен — ' + str(d.get('title') or rq['drop'])[:80]
+            elif isinstance(d.get('rollback'), dict):                      # «Откатить финал» в карточке: в готовом видео ошибка (владелец 2026-11-29)
+                rb = d['rollback']; rq = {'rollback': re.sub(r'[^\w-]', '', str(rb.get('film') or ''))[:80], 'why': str(rb.get('text') or '').strip()[:1500]}
+                text = 'Откатить финал — ' + str(d.get('title') or rq['rollback'])[:80] + ': ' + rq['why'][:300]
             elif d.get('del'):                                             # «Удалить ролик» в карточке: работу остановить, папку — в drafts/_otkaz/ (владелец 2026-11-19)
                 rq = {'del': re.sub(r'[^\w-]', '', str(d['del']))[:80]}; text = 'Удалить ролик — ' + str(d.get('title') or rq['del'])[:80]
             elif d.get('longen'):                                          # вкладка «Общий монтаж»: записать английскую дорожку лонга
@@ -319,7 +322,7 @@ class H(BaseHTTPRequestHandler):
             elif d.get('clean') in ('mac', 'lap'):                         # внизу «Роликов»: очистить кадры выпущенных роликов (финальные видео остаются)
                 rq = {'clean': d['clean']}; text = 'Очистить кадры выпущенных роликов — ' + ('Ноутбук' if d['clean'] == 'lap' else 'Mac')
             if not rq: return self.send(400, b'bad request', 'text/plain')
-            fid = rq.get('later') or rq.get('drop') or rq.get('del') or rq.get('pub') or (rq.get('add') or {}).get('film') or (rq.get('assign') or {}).get('film')
+            fid = rq.get('later') or rq.get('drop') or rq.get('del') or rq.get('rollback') or rq.get('pub') or (rq.get('add') or {}).get('film') or (rq.get('assign') or {}).get('film')
             lapf = bool(fid) and any(f.get('id') == fid for pn in PUSHED_N.values() for f in (pn['state'] or {}).get('films') or []) or str(rq.get('cancel') or (rq.get('setdevs') or {}).get('id') or '').startswith('lr') or rq.get('clean') == 'lap'   # ролик ноутбука — команду выполняет его офис
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': 'lap_edit' if lapf else 'studio', 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued', 'rq': rq}
             MSGS.append(m); del MSGS[:-600]
@@ -337,7 +340,7 @@ class H(BaseHTTPRequestHandler):
                         if part:
                             devs = str(rd.get('devs') or 'mac,pc,lap')[:40]
                             MSGS.append({'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': m['desk'], 'role': 'user', 't': time.time(), 'state': 'queued',
-                                         'text': f'Черновик «{t}»: пересчитать исправленную часть ({" + ".join(DEVN.get(x, x) for x in devs.split(","))}) — в очередь.',
+                                         'text': f'Черновик «{t}»: переделать исправленную часть ({" + ".join(DEVN.get(x, x) for x in devs.split(","))}) — в очередь.',
                                          'film': m['ask'].get('film', ''), 'rq': {'add': {'film': m['ask'].get('film', ''), 'kind': 'draft', 'devs': devs, 'part': 1}}})
                             continue
                         what = {'draft': 'черновик', 'final': 'финал'}[kind]; devs = str(rd.get('devs') or 'mac,pc,lap')[:40]
