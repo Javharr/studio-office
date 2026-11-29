@@ -16,7 +16,7 @@ import longs
 import lapq
 import plat
 from staff import NODE, is_lap as staff_is_lap
-STUDIO_DEPTS = ('studio', 'long', 'lap')                               # комнаты, где делают ролики (ноутбук — та же студия, другая машина)
+STUDIO_DEPTS = ('studio', 'long', 'lap', 'lab')                               # комнаты, где делают ролики (ноутбук — та же студия, другая машина)
 LAPNODE = NODE == 'lap'                                                # второй офис (ноутбук): только конвейер ролика — без Сценариста, ПМ, дизайнеров, обложек, лонгов и очереди рендера
 
 SESS = os.path.join(HERE, 'sessions.json'); AG = os.path.join(HERE, 'agents.json')
@@ -1711,6 +1711,9 @@ def dispatch(m, post):
     if m.get('desk') in ('writer', 'lap_writer') and m.get('role') == 'user' and re.search(r'иде[яиюей]', t_) and not re.search(r'сценари|пиши \d|напиши', t_):
         m = dict(m, text=m['text'] + '\n\n[Офис: это просьба об ИДЕЯХ, не о сценариях. Ответь СПИСКОМ в чате: название, хук первой секунды, суть в 2–3 строки. '
                          'НИКАКИХ папок и файлов в stickmen/drafts — владелец сам выберет, какие писать. Сначала прочитай _pm/что_залетает.md; у каждой идеи последняя строка «Опора: …».]')
+    if m.get('desk') == 'labwriter' and m.get('role') == 'user' and re.search(r'иде[яиюей]', t_) and not re.search(r'сценари|пиши \d|напиши', t_):
+        m = dict(m, text=m['text'] + '\n\n[Офис: это просьба об ИДЕЯХ для Blocky Lab, не о сценариях. Ответь СПИСКОМ в чате: вопрос «What if …?» с переводом, первый кадр, ступени опыта, панч, '
+                         '«Источник: …». НИКАКИХ папок и файлов в stickmen/drafts — владелец сам выберет, какие писать. Сначала прочитай third_channel/ОФИС.md.]')
     fx = str(m.get('desk') or '').startswith('designer') and re.match(r'Поправь .*?\(_shared/_improve/([\w.-]+)\)', m.get('text') or '')
     if fx and os.path.isdir(os.path.join(IMPROVE, fx.group(1))):
         open(os.path.join(IMPROVE, fx.group(1), '.fix'), 'w').close()   # Мастерская: карточка → «переделывает»

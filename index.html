@@ -430,8 +430,10 @@ const DEPTS = [
              { id: 'lap_anim2', name: 'Аниматор 2 · ноутбук', map: 'Аним. 2', seat: [61, 350], hair: '#3a2a1a', shirt: '#3fa0ff' },
              { id: 'lap_anim3', name: 'Аниматор 3 · ноутбук', map: 'Аним. 3', seat: [95, 350], hair: '#7a4a2a', shirt: '#1f5fd0' },
              { id: 'lap_edit', name: 'Монтажёр · ноутбук', map: 'Монт.', seat: [129, 350], hair: '#c9772d', shirt: '#22b8a5' }] },
-  { id: 'work', name: 'Работа', lead: 'work', room: [216, 296, 93, 80], label: [262, 306], door: { x: 216, y: 338, side: 'l' },
-    agents: [{ id: 'qa', name: 'Тестировщик', seat: [240, 350], hair: '#1f1f1f', shirt: '#3b6fd8' }] },
+  { id: 'work', name: 'Работа', lead: 'work', room: [216, 296, 47, 80], label: [239, 306], door: { x: 216, y: 338, side: 'l' },
+    agents: [{ id: 'qa', name: 'Тестировщик', map: 'Тест.', seat: [240, 350], hair: '#1f1f1f', shirt: '#3b6fd8' }] },
+  { id: 'lab', name: 'Lab', lead: 'labwriter', room: [263, 296, 46, 80], label: [286, 306], door: { x: 263, y: 338, side: 'l' },   // третий канал Blocky Lab: свой Сценарист и чат (staff.py — labwriter); остальные столы общие
+    agents: [{ id: 'labwriter', name: 'Сценарист Blocky Lab', map: 'Сцен. Lab', seat: [284, 350], hair: '#e8e8ee', shirt: '#19b3a6' }] },
   { id: 'long', name: 'Лонг', lead: 'lwriter', room: [309, 296, 67, 80], label: [343, 306], door: { x: 309, y: 338, side: 'l' },   // длинные ролики 16:9 (staff.py — lwriter, lanim); вход через «Работу»
     agents: [{ id: 'lwriter', name: 'Сценарист лонгов', map: 'Сцен. Л', seat: [327, 350], hair: '#4a2c1a', shirt: '#d65db1' },
              { id: 'lanim', name: 'Аниматор лонгов', map: 'Аним. Л', seat: [359, 350], hair: '#2b2b2b', shirt: '#00a3a3' },
@@ -443,6 +445,7 @@ const THREADS = [
   { id: 'studio', title: 'Студия', quick: ['Дай 3 идеи для ролика', 'Как дела с роликами?', 'Сделай голоса для ', 'Запусти рендер '] },
   { id: 'study', title: 'Учёба', quick: ['Что сдать на неделе?', 'Что пишут профессора?', 'Объясни тему: '] },
   { id: 'lap', title: 'Ноутбук', quick: ['Дай 3 идеи для ролика', 'Напиши сценарий про ', 'Как дела с роликами на ноутбуке?'] },
+  { id: 'lab', title: 'Blocky Lab', quick: ['Дай 5 идей «What if…?»', 'Напиши сценарий про ', 'Как дела с роликами Blocky Lab?'] },
   { id: 'long', title: 'Лонг', quick: ['Дай 3 идеи для лонга', 'Напиши план лонга про ', 'Как дела с лонгом?'] },
   { id: 'work', title: 'Работа', quick: ['Составь тест-кейсы для ', 'Оформи протокол тестирования', 'Чек-лист для '] },
 ];
@@ -533,7 +536,8 @@ function drawBuffer() {
   DEPTS.find(d => d.id === 'lap').agents.forEach(({ seat: [sx, sy] }) => { const x = sx - 14, y = sy - 24; desk(x, y, 28, 14); r(b, x + 7, y + 2, 14, 8, '#2a2f3f'); r(b, x + 8, y + 3, 12, 6, '#7fd1ff'); r(b, x + 6, y + 10, 16, 2, '#c9ccd4'); chair(sx, sy + 6); });
   plant(16, 366); plant(134, 366);
   // работа: два стола, доска
-  r(b, 250, 300, 50, 9, '#f4f4f4'); r(b, 254, 302, 22, 1, '#5aa0c8'); r(b, 254, 305, 16, 1, '#e98b4f');
+  r(b, 222, 312, 34, 8, '#f4f4f4'); r(b, 225, 314, 20, 1, '#5aa0c8'); r(b, 225, 317, 14, 1, '#e98b4f');
+  r(b, 269, 312, 34, 8, '#f4f4f4'); r(b, 272, 314, 22, 1, '#19b3a6'); r(b, 272, 317, 12, 1, '#19b3a6');   // доска «What if…?» — комната Blocky Lab (второй стол бывшей «Работы»)
   [[221, 326], [265, 326]].forEach(([x, y]) => { desk(x, y, 38, 14); monitor(x + 12, y + 1, 1); keyboard(x + 13, y + 10); });
   [[240, 350], [284, 350]].forEach(([x, y]) => chair(x, y + 6));   // второй стол — координатор «Работы» (на карте его нет)
   plant(226, 366);
@@ -704,7 +708,7 @@ const freeOf = role => TEAM[role].find(k => !(S && S.desks && S.desks[k] && S.de
 const ANIMS = TEAM.animator, animOf = f => ANIMS.includes(f.desk) || f.desk === 'lanim' || f.desk === 'lanim2' ? f.desk : f.long ? 'lanim' : 'animator';   // кто из аниматоров ведёт ролик
 // новые сценарии (ещё не в работе) — в чате Сценариста: прочитал и одобрил одной кнопкой → Озвучка
 function newHTML(films) {
-  const fresh = to === 'writer' || to === 'lap_writer' ? films.filter(f => f.stage_i === 1 && !f.taken && (f.node === 'lap') === (to === 'lap_writer')).slice(0, 4) : [];
+  const fresh = to === 'writer' || to === 'lap_writer' || to === 'labwriter' ? films.filter(f => f.stage_i === 1 && !f.taken && (f.node === 'lap') === (to === 'lap_writer')).slice(0, 4) : [];
   if (!fresh.length) return '';
   return `<div class="pin"><h5>Новые сценарии</h5>${fresh.map(f => `<div class="row" style="grid-template-columns:1fr auto;align-items:center"><span><b>${esc(f.title)}</b><br><small style="color:var(--dim)">stickmen/drafts/${esc(f.id)}</small></span>
     <span class="acts" style="margin:0"><button type="button" class="p" data-step="${esc(f.id)}" data-desk="${freeOf('voice')}" data-t="${esc(f.title)}" data-what="Сделать голоса" data-vdir="">Берём → Озвучка</button></span></div>`).join('')}</div>`;
@@ -817,7 +821,7 @@ function openThread(id, person) { if (!THREADS.some(t => t.id === id)) id = 'stu
   if (view === 'map') setView('office'); }                          // на телефоне тап по карте открывает чат
 async function send(text, desk, extra) {
   text = text.trim(); if (!text || !CLOUD) return;
-  if (CH === 'lab' && !/Blocky Lab/.test(text)) text = '[Третий канал Blocky Lab — правила: third_channel/ОФИС.md] ' + text;
+  if (CH === 'lab' && thread !== 'lab' && !/Blocky Lab/.test(text)) text = '[Третий канал Blocky Lab — правила: third_channel/ОФИС.md] ' + text;
   const d = DEPTS.find(x => x.id === thread); desk = desk || (to !== 'all' ? to : d.lead);
   await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ desk, text }, extra || {})) });
   if (AG[desk]) { AG[desk].st = 'work'; AG[desk].think = 'делаю: ' + text; people(); }
@@ -908,7 +912,7 @@ function actCard(f) {
   let body = asksOf(f).map(a => askHTML(a, f)).join('');
   if (!body && f.script && !f.taken) body = `<div class="ask"><details class="sc" data-k="${esc(f.id)}"><summary>Читать сценарий</summary><pre>${esc(f.script)}</pre></details>
     <div class="acts"><button type="button" class="p" data-take="${esc(f.id)}" data-t="${esc(f.title)}">Берём в работу</button>${lapOn() && !f.long && f.node !== 'lap' ? `<button type="button" data-take="${esc(f.id)}" data-node="lap" data-t="${esc(f.title)}">💻 На ноутбук</button>` : ''}${fixBtn('s' + f.id, '✎ Поправить')}<button type="button" data-later="${esc(f.id)}" data-t="${esc(f.title)}">🕓 На потом</button><button type="button" data-drop="${esc(f.id)}" data-t="${esc(f.title)}">${DROPQ.has(f.id) ? 'Точно убрать?' : 'Не надо'}</button></div>
-    ${FIX.has('s' + f.id) ? box('s' + f.id, f.long ? 'lwriter' : f.node === 'lap' ? 'lap_writer' : 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
+    ${FIX.has('s' + f.id) ? box('s' + f.id, f.long ? 'lwriter' : chOf(f.id) === 'lab' ? 'labwriter' : f.node === 'lap' ? 'lap_writer' : 'writer', f.id, `Поправь сценарий stickmen/drafts/${f.id}/сценарий.md: `, 'Что поменять в сценарии?') : ''}</div>`;
   if (!body && f.needs_ok) { const dr = f.review === 'draft', desk = animOf(f);           // вопрос потерялся (перезапуск) — кнопки всё равно здесь
     body = `<div class="ask rev">${who(desk)}<div class="say">${f.stall ? esc(f.stall) : f.fixed_sheet ? `🛠 Правки черновика (${f.long ? 'недочёты нашёл Ревьюер в видео' : 'по твоим замечаниям'}) сделаны — кадры исправленных мест (${when(f.sheet_t)}). Черновик целиком — кнопка «▶ Черновик».` : `${dr ? 'Черновое видео' : 'Кадры-превью'} (версия ${when(dr ? f.draft_t : f.sheet_t)}) ${dr ? 'ждёт' : 'ждут'} твоего решения.`}</div><div class="mw">${media(dr && !f.fixed_sheet ? (f.draft_up ? f.draft : '') : f.sheet)}</div>
     ${devsHTML()}${dr && f.fixed_sheet && !f.stall && !NOPART.has(f.id) ? `<div class="acts"><div style="flex-basis:100%;font-weight:600;font-size:15px;margin-bottom:2px">Переделать ту часть черновика, где были правки?</div><button type="button" class="p" data-okf="${esc(f.id)}" data-rk="draft" data-dr="1" data-part="1">Да, переделать</button><button type="button" data-okf="${esc(f.id)}" data-rk="final" data-dr="1">Нет → финал</button>${fixBtn('k' + f.id, '✎ Поправить')}</div>` : `<div class="acts">${dr ? `<button type="button" class="p" data-okf="${esc(f.id)}" data-rk="final" data-dr="1">${f.fixed_sheet ? '✓ Финал' : '✓ Ок → финал'}</button>`
@@ -1066,7 +1070,7 @@ function filmsHTML() {
   if (LONG) return `<div class="fhead"><h1>Лонг</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${fin.length} готово</p></div>${longsHTML()}`;
   const done = fin.filter(f => !f.published), arch = fin.filter(f => f.published).sort((a, b) => b.published - a.published);
   return `<div class="fhead"><h1>${LONG ? 'Лонг' : 'Ролики'}</h1><p>${you.length ? `<b class="hot">${you.length} ждут тебя</b> · ` : ''}${work.length} в работе · ${done.length ? `<a href="#done" class="golink" data-godone>${done.length} готово ↓</a>` : '0 готово'}${arch.length ? ` · <a href="#arch" class="golink" data-goarch>${arch.length} на YouTube</a>` : ''}</p>${farm()}</div>
-    ${CH === 'lab' ? `<div class="chnote"><b>Третий канал — Blocky Lab</b> («What if…?», английский). Команда и очередь рендера общие с Blocky Life.${films.length ? '' : ' Роликов пока нет: открой «Офис» и напиши Сценаристу «идеи» — канал подставится сам.'}</div>` : ''}
+    ${CH === 'lab' ? `<div class="chnote"><b>Третий канал — Blocky Lab</b> («What if…?», английский). Команда и очередь рендера общие с Blocky Life.${films.length ? '' : ' Роликов пока нет: открой «Офис», чат «Blocky Lab», и напиши Сценаристу «идеи».'}</div>` : ''}
     ${lapEver() ? `<div class="nodef" role="group" aria-label="Чьи ролики">${[['all', 'Все'], ['mac', 'Мак'], ['lap', '💻 Ноутбук']].map(([k, n]) => `<button type="button" class="chipbtn ${NODEF === k ? 'p' : ''}" data-nodef="${k}">${n}</button>`).join('')}${lapOn() ? '' : '<small>ноутбук не на связи</small>'}</div>` : ''}
     ${LONG ? longsHTML() : rqHTML()}
     <section class="fsec"><h3>Ждёт тебя ${you.length ? `<em>${you.length}</em>` : ''}</h3>${you.length ? `<div class="fcol">${you.map(actCard).join('')}</div>` : '<div class="empty">Сейчас от тебя ничего не нужно ✓</div>'}</section>
@@ -1343,7 +1347,8 @@ function setView(v) { view = v; document.querySelectorAll('[data-view]').forEach
   document.getElementById('filmsView').hidden = v !== 'films' && v !== 'long'; document.getElementById('statsView').hidden = v !== 'stats'; document.getElementById('shopView').hidden = v !== 'shop';
   if (S) { if (v === 'shop') renderShop(); if (v === 'films' || v === 'long') { lastFilms = ''; renderFilms(); } if (v === 'stats') { document.getElementById('statsView').innerHTML = statsHTML(); bindGo(); } } }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
-chDraw(); document.getElementById('chsw').onclick = () => { CH = CH === 'lab' ? 'main' : 'lab'; LS.set('office_ch', CH); chDraw(); lastFilms = ''; load(); };
+chDraw(); document.getElementById('chsw').onclick = () => { CH = CH === 'lab' ? 'main' : 'lab'; LS.set('office_ch', CH); chDraw(); lastFilms = ''; load();
+  if (CH === 'lab') openThread('lab'); else if (thread === 'lab') openThread('studio'); };
 async function load() {
   try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined;
     chFilter(S);

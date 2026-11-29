@@ -31,3 +31,5 @@ peer_state.json
 sync_state.json
 lapq.json
 tg_pending.json
+
+sync_manifest.json
