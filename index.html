@@ -1349,8 +1349,15 @@ function setView(v) { view = v; document.querySelectorAll('[data-view]').forEach
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
 chDraw(); document.getElementById('chsw').onclick = () => { CH = CH === 'lab' ? 'main' : 'lab'; LS.set('office_ch', CH); chDraw(); lastFilms = ''; load();
   if (CH === 'lab') openThread('lab'); else if (thread === 'lab') openThread('studio'); };
-async function load() {
-  try { S = await (await fetch('/api/state')).json(); CLOUD = S.pushed_at !== undefined;
+const HV = {}, HH = {};                                    // крупные блоки состояния, которые уже скачаны: сервер шлёт их заново, только когда изменились (трафик облака платный)
+async function load(again) {
+  try { const hv = Object.keys(HH).map(k => k + ':' + HH[k]).join(',');
+    const N = await (await fetch('/api/state' + (hv ? '?have=' + hv : ''))).json(), same = N._same || [], hs = N._h || {};
+    if (same.some(k => !(k in HV))) { for (const k in HH) delete HH[k]; if (!again) return load(true); throw 0; }
+    for (const k of same) N[k] = JSON.parse(HV[k]);
+    for (const k in HH) if (!(k in hs)) { delete HH[k]; delete HV[k]; }
+    for (const k in hs) if (!same.includes(k)) { HV[k] = JSON.stringify(N[k]); HH[k] = hs[k]; }
+    S = N; CLOUD = S.pushed_at !== undefined;
     chFilter(S);
     if (S.films) S.films = S.films.filter(f => !(DELDONE[f.id] && Date.now() - DELDONE[f.id] < 90000));
     (S.films || []).forEach(f => { const q = (S.takes || {})[f.id]; if (q && !f.taken) { f.taken = true; f.queued = q; f.stage = 'в очереди'; } });   // взят, стол пока занят прошлым — не «ждёт тебя»

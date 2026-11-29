@@ -553,7 +553,17 @@ class H(BaseHTTPRequestHandler):
                 for a in ags:
                     if a['id'] == 'boss': a['status'] = 'wait'; a['task'] = a['task'] if a['task'] != 'всё проверено' else 'сотрудник ждёт ответа'
             st['agents'] = ags
-            return self.send(200, json.dumps(st, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8', etag=True)
+            # трафик облака платный: крупный блок, который у страницы уже есть (она присылает его отпечаток в ?have=), заново не шлём — только имя в _same
+            have = dict(x.split(':', 1) for x in parse_qs(u.query).get('have', [''])[0].split(',') if ':' in x)
+            parts, hs, same = [], {}, []
+            for k, v in st.items():
+                s = json.dumps(v, ensure_ascii=False)
+                if len(s) > 2000:
+                    hs[k] = hashlib.md5(s.encode('utf-8')).hexdigest()[:12]
+                    if have.get(k) == hs[k]: same.append(k); continue
+                parts.append(json.dumps(k) + ':' + s)
+            parts += ['"_h":' + json.dumps(hs), '"_same":' + json.dumps(same)]
+            return self.send(200, ('{' + ','.join(parts) + '}').encode('utf-8'), 'application/json; charset=utf-8', etag=True)
         if u.path == '/api/chat' and CLOUD:
             q = parse_qs(u.query); desk = q.get('desk', [''])[0]; dept = q.get('dept', [''])[0]
             desks = set(dept_desks(dept)) if dept in STAFF_DEPTS else {desk}
