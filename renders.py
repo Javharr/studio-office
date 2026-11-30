@@ -124,6 +124,14 @@ def recipe(film):
     except Exception: return None
 
 
+LAP_OFF = os.path.join(HERE, 'lap_off.flag')   # владелец занял ноутбук (2026-11-30): пока файл лежит, ноутбуку рендер не раздаём; вернуть — удалить файл
+
+
+def nolap(devs):
+    if devs and os.path.exists(LAP_OFF): devs = [d for d in devs if d != 'lap'] or ['mac', 'pc']
+    return devs
+
+
 def parse_devs(s):
     """'mac,pc,lap' / 'Mac + ПК + ноутбук' / 'Только ПК' → ['mac', 'pc', 'lap']."""
     s = (s or '').lower(); d = [k for k, keys in (('mac', ('mac',)), ('pc', ('pc', 'пк')), ('lap', ('lap', 'ноут'))) if any(x in s for x in keys)]
@@ -144,12 +152,12 @@ def add(film, kind, devs=None, **extra):
         q = load()
         j = next((x for x in q if x['film'] == film and x['kind'] == kind and x['state'] in ACTIVE + ('queued',)), None)
         if j:
-            if devs and j['state'] == 'queued': j['devs'] = devs
+            if devs and j['state'] == 'queued': j['devs'] = nolap(devs)
             if j['state'] == 'queued': j.update(extra)
         else:
             jid = 'r%d' % (time.time() * 1000)
             while any(x['id'] == jid for x in q): jid += 'x'                # два нажатия в одну миллисекунду
-            j = {'id': jid, 'film': film, 'kind': kind, 'devs': devs or ['mac', 'pc', 'lap'], 'state': 'queued', 't_add': time.time(), **extra}
+            j = {'id': jid, 'film': film, 'kind': kind, 'devs': nolap(devs or ['mac', 'pc', 'lap']), 'state': 'queued', 't_add': time.time(), **extra}
             q.append(j)
         save(q)
         line = [x['id'] for x in q if x['state'] in ACTIVE] + [x['id'] for x in q if x['state'] == 'queued']
@@ -162,7 +170,7 @@ def ctl_of(j):
 
 def set_devs(jid, devs):
     """машины ролика — до старта и прямо во время рендера (выключил ноутбук — его кусок вернётся в очередь, доделают другие)."""
-    devs = [d for d in ('mac', 'pc', 'lap') if d in devs]
+    devs = nolap([d for d in ('mac', 'pc', 'lap') if d in devs])
     j = get(jid)
     if not j or j['state'] not in ACTIVE + ('queued',) or not devs: return None
     update(jid, devs=devs); os.makedirs(LOGS, exist_ok=True)
@@ -355,6 +363,7 @@ def ranges(frames):
 
 def start_vqueue(j, rc, only=None):
     out = out_dir(rc, j['kind']); os.makedirs(LOGS, exist_ok=True)
+    if nolap(j['devs']) != j['devs']: j['devs'] = nolap(j['devs']); update(j['id'], devs=j['devs'])
     json.dump({'devs': j['devs']}, open(ctl_of(j), 'w'))
     env = dict(os.environ, VDEV=','.join(j['devs']), VCTL=ctl_of(j), VARGS=rc.get(j['kind'] + '_args') or ('--res 40 --samples 6' if j['kind'] == 'draft' else '--samples 24'),
                VSUB=rc.get('sub', ''), VWAIT='')                     # VWAIT='' — машина подключается, только когда на ней нет НИКАКОГО Blender
