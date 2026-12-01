@@ -63,11 +63,24 @@ def _ssh(cmd, timeout=120):
     return r.stdout.decode('utf-8', 'replace')
 
 
+def lap_small(dirs):
+    """файлы папок из _build ноутбука (пути от _build, через «/») — без тех, что крупнее pipeline.BIG."""
+    root = 'C:\\Videos\\stickmen\\_build\\'; fl = []
+    ps = "Get-ChildItem -Recurse -File %s | ForEach-Object { '{0}|{1}' -f $_.Length, $_.FullName }" % ','.join(root + d for d in dirs)
+    for ln in _ssh('powershell -NoProfile -Command "%s"' % ps).splitlines():
+        sz, _, fp = ln.strip().partition('|')
+        if not sz.isdigit() or not fp.lower().startswith(root.lower()): continue
+        rel = fp[len(root):].replace('\\', '/')
+        if int(sz) > pipeline.BIG: print('lap_pull: пропустил %s — %.1f ГБ, похоже на битый файл' % (rel, int(sz) / 1e9), flush=True)
+        elif re.fullmatch(r'[\w./-]+', rel): fl.append(rel)
+    return fl
+
+
 def lap_pull(film):
     """перед рендером ролика ноутбука: свежая папка ролика (render.json, голоса) и файлы его сцены из stickmen/_build ноутбука → на Мак.
     Из _build берём только файлы этой сцены (<сцена>.py, <сцена>_*.*) и те, которых на Маке нет; общие библиотеки Мака не перезаписываем."""
     os.makedirs(LAPD, exist_ok=True)
-    r = subprocess.run('ssh -o BatchMode=yes -o ConnectTimeout=15 %s "tar -cf - -C %s/stickmen/drafts %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, film, LAPD),
+    r = pipeline.shrun('ssh -o BatchMode=yes -o ConnectTimeout=15 %s "tar -cf - -C %s/stickmen/drafts %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, film, LAPD),
                        shell=True, capture_output=True, timeout=900)
     if r.returncode: raise RuntimeError('не забрал папку ролика с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
     rc = recipe(film)
@@ -77,7 +90,7 @@ def lap_pull(film):
     ok = re.compile(r'^[\w.-]+\.(py|wav|json|png|jpg|txt|npy|mp3|m4a|blend)$')
     want = [n for n in names if ok.match(n) and (n == stem + '.py' or n.startswith(stem + '_') or not os.path.exists(os.path.join(B, n)))]
     for i in range(0, len(want), 60):
-        r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(want[i:i + 60]), B),
+        r = pipeline.shrun('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(want[i:i + 60]), B),
                            shell=True, capture_output=True, timeout=1800)
         if r.returncode: raise RuntimeError('не забрал файлы сцены с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
     # папки с репликами (voice_<…>) — сборка заново сводит звук, без них на Маке падает (2026-11-17: 504, 505 застряли на «собирает Аниматор»)
@@ -87,11 +100,13 @@ def lap_pull(film):
             dirs |= set(re.findall(r"['\"](voice_[\w.-]+)['\"]", open(os.path.join(B, n), encoding='utf-8', errors='replace').read()))
     have = set(n.strip() for n in _ssh('cmd /c dir /b /ad C:\\Videos\\stickmen\\_build').splitlines())
     dirs = sorted(d for d in dirs if d in have)
-    if dirs:
-        r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(dirs), B), shell=True, capture_output=True, timeout=1800)
-        if r.returncode: raise RuntimeError('не забрал папку голосов с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
+    if dirs:                                                           # по файлам и без гигантов: в папке голосов может лежать битый wav на десятки ГБ (01.12.2026, №527)
+        fl = lap_small(dirs)
+        for i in range(0, len(fl), 60):
+            r = pipeline.shrun('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(fl[i:i + 60]), B), capture_output=True, timeout=900)
+            if r.returncode: raise RuntimeError('не забрал папку голосов с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
     if dirs:                                                           # сцены ноутбука читают реплики при сборке (…_timing.py) — на ПК папку голосов кладём сами: общая синхронизация wav не возит (508 падал на ПК)
-        try: subprocess.run('COPYFILE_DISABLE=1 tar -cf - -C "%s" %s | ssh -o BatchMode=yes -o ConnectTimeout=10 winrender "tar -xf - -C D:/Videos/stickmen/_build"' % (B, ' '.join(dirs)), shell=True, capture_output=True, timeout=900)
+        try: pipeline.shrun('COPYFILE_DISABLE=1 tar -cf - -C "%s" %s | ssh -o BatchMode=yes -o ConnectTimeout=10 winrender "tar -xf - -C D:/Videos/stickmen/_build"' % (B, ' '.join(dirs)), shell=True, capture_output=True, timeout=900)
         except Exception as e: print('lap_pull: голоса на ПК не ушли —', e, flush=True)
     # текстуры ролика (stickmen/_build/tex/<сцена>_*.png и те, что названы в его скриптах) — без них сцена на Маке и ПК падает (507: sg507_can_label.png)
     try: tex = [n.strip() for n in _ssh('cmd /c dir /b /a-d C:\\Videos\\stickmen\\_build\\tex').splitlines() if n.strip()]
@@ -103,7 +118,7 @@ def lap_pull(film):
     okn = re.compile(r'^[\w.-]+$')
     tw = [n for n in tex if okn.match(n) and (n.startswith(stem + '_') or n in named) and not os.path.exists(os.path.join(B, 'tex', n))]
     for i in range(0, len(tw), 60):
-        r = subprocess.run('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build/tex %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(tw[i:i + 60]), os.path.join(B, 'tex')),
+        r = pipeline.shrun('ssh -o BatchMode=yes %s "tar -cf - -C %s/stickmen/_build/tex %s" | tar -xf - -C "%s"' % (LAP_SSH, LAP_V, ' '.join(tw[i:i + 60]), os.path.join(B, 'tex')),
                            shell=True, capture_output=True, timeout=1800)
         if r.returncode: raise RuntimeError('не забрал текстуры с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
 
@@ -114,7 +129,7 @@ def lap_push(film, kind, res):
         r = subprocess.run(['scp', '-q', '-o', 'BatchMode=yes', res, '%s:%s/stickmen/drafts/%s/draft.mp4' % (LAP_SSH, LAP_V, film)], capture_output=True, timeout=1800)
     else:
         fin = os.path.dirname(res); _ssh('cmd /c if not exist C:\\Videos\\stickmen\\final mkdir C:\\Videos\\stickmen\\final')
-        r = subprocess.run('COPYFILE_DISABLE=1 tar -cf - -C "%s" "%s" | ssh -o BatchMode=yes %s "tar -xf - -C %s/stickmen/final"' % (os.path.dirname(fin), os.path.basename(fin), LAP_SSH, LAP_V),
+        r = pipeline.shrun('COPYFILE_DISABLE=1 tar -cf - -C "%s" "%s" | ssh -o BatchMode=yes %s "tar -xf - -C %s/stickmen/final"' % (os.path.dirname(fin), os.path.basename(fin), LAP_SSH, LAP_V),
                            shell=True, capture_output=True, timeout=1800)
     if r.returncode: raise RuntimeError('видео готово (%s), но на ноутбук не ушло: %s' % (os.path.relpath(res, V), (r.stderr or b'').decode('utf-8', 'replace')[-200:]))
 

@@ -145,6 +145,7 @@ def pc_run(cmd, timeout=90, shell=False):
         p = subprocess.Popen(cmd, stdout=fo, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, shell=shell, creationflags=NOWIN)
         try: p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
+            if os.name == 'nt': subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)], capture_output=True, creationflags=NOWIN)   # всё дерево: иначе tar и ssh из конвейера живут дальше (01.12.2026 — 16 зависших)
             p.kill(); p.wait(); raise RuntimeError('ПК не ответил за %d с' % timeout)
     out = open(tmp, 'rb').read().decode('utf-8', 'replace').strip()
     try: os.remove(tmp)
@@ -170,6 +171,19 @@ def pc_blenders(like=()):
 
 def pc_send(src, names, dst):
     """файлы и папки из src на ноутбуке → в dst на ПК (tar через ssh)."""
+    if not names: return
+    fl = []                                                            # папки — по файлам и без гигантов (битый wav на десятки ГБ в папке голосов №527, 01.12.2026)
+    for n in names:
+        pth = os.path.join(src, n)
+        if not os.path.isdir(pth): fl.append(n); continue
+        for dp, _, fs in os.walk(pth):
+            for f in fs:
+                fp = os.path.join(dp, f)
+                try: big = os.path.getsize(fp) > pipeline.BIG
+                except OSError: continue
+                if big: print('pc_send: пропустил %s — крупнее 1 ГБ, похоже на битый файл' % fp, flush=True)
+                else: fl.append(os.path.relpath(fp, src).replace('\\', '/'))
+    names = fl
     if not names: return
     os.makedirs(LOGS, exist_ok=True); lst = os.path.join(LOGS, 'lapq_pc_send.txt'); open(lst, 'w', encoding='mbcs').write('\n'.join(names) + '\n')
     rc_, out = pc_run('tar -cf - -C "%s" -T "%s" | %s "tar -xf - -C %s"' % (src, lst, SSHPC, dst), 1800, shell=True)   # канал между tar и ssh делает cmd — так не виснет

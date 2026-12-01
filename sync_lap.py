@@ -12,6 +12,7 @@
 import base64, json, os, re, subprocess, sys, time
 
 from staff import VIDEOS as V
+import pipeline
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SSH = os.environ.get('OFFICE_LAP_SSH', 'laprender'); LV = 'C:/Videos'; LO = 'C:/office'
@@ -57,7 +58,7 @@ def send(files):
     """файлы Мака → ноутбук, пачками."""
     for i in range(0, len(files), 400):
         lst = os.path.join(HERE, 'logs', 'sync_send.txt'); open(lst, 'w', encoding='utf-8').write('\n'.join(files[i:i + 400]) + '\n')
-        r = subprocess.run('COPYFILE_DISABLE=1 tar -cf - -C "%s" -T "%s" | ssh -o BatchMode=yes %s "tar -xf - -C %s"' % (V, lst, SSH, LV), shell=True, capture_output=True, timeout=7200)
+        r = pipeline.shrun('COPYFILE_DISABLE=1 tar -cf - -C "%s" -T "%s" | ssh -o BatchMode=yes %s "tar -xf - -C %s"' % (V, lst, SSH, LV), shell=True, capture_output=True, timeout=7200)
         if r.returncode: raise RuntimeError('копирование на ноутбук: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
 
 
@@ -69,7 +70,7 @@ def pull(files, dest=None):
     def go(b):
         ps("New-Item -ItemType Directory -Force '%s/logs' | Out-Null; [IO.File]::WriteAllLines('%s/logs/sync_pull.txt', @(%s), [Text.Encoding]::Default)"
            % (LO, LO, ','.join("'%s'" % x.replace("'", "''") for x in b)))
-        r = subprocess.run('set -o pipefail; ssh -o BatchMode=yes %s "tar -cf - -C %s -T %s/logs/sync_pull.txt" | tar -xf - -C "%s"' % (SSH, LV, LO, dest or V),
+        r = pipeline.shrun('set -o pipefail; ssh -o BatchMode=yes %s "tar -cf - -C %s -T %s/logs/sync_pull.txt" | tar -xf - -C "%s"' % (SSH, LV, LO, dest or V),
                            shell=True, executable='/bin/bash', capture_output=True, timeout=7200)
         if r.returncode: raise RuntimeError('копирование с ноутбука: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
     for f in files:

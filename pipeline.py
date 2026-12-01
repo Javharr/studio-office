@@ -12,6 +12,25 @@ vrender start … --render из задачи офиса сначала спра�
 import glob, json, os, re, sys, time
 
 from staff import TEAMS, VIDEOS as V
+
+BIG = 10 ** 9   # между машинами не возим файлы крупнее 1 ГБ: 01.12.2026 три «бесконечных» wav по 20–34 ГБ в папке голосов №527 забили диски Мака и ПК
+
+
+def shrun(cmd, timeout=None, **kw):
+    """subprocess.run(shell=True) с настоящим пределом по времени. Обычный run по таймауту гасит только оболочку, а ssh и tar из конвейера
+    остаются жить и пишут дальше (01.12.2026: 10 таких копирований на Маке и 16 на ноутбуке съели весь диск). Здесь гасим всё дерево."""
+    import signal, subprocess
+    win = os.name == 'nt'; kw.pop('shell', None)
+    if kw.pop('capture_output', False): kw.setdefault('stdout', subprocess.PIPE); kw.setdefault('stderr', subprocess.PIPE)
+    p = subprocess.Popen(cmd, shell=True, **({} if win else {'start_new_session': True}), **kw)
+    try: o, e = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if win: subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)], capture_output=True)
+        else:
+            try: os.killpg(p.pid, signal.SIGKILL)
+            except Exception: pass
+        p.kill(); p.communicate(); raise
+    return subprocess.CompletedProcess(cmd, p.returncode, o, e)
 B = os.path.join(V, 'stickmen', '_build'); DRAFTS = os.path.join(V, 'stickmen', 'drafts'); FINAL = os.path.join(V, 'stickmen', 'final'); FINAL_LONGS = os.path.join(V, 'stickmen', 'final_longs')   # финалы эпизодов лонгов — отдельно от шортов (владелец 2026-11-09)
 LONGS = os.path.join(V, 'stickmen', 'longs')                          # лонги: план и склейка; эпизоды — обычные ролики drafts/LNN_K_… (longs.py)
 LONG_RE = re.compile(r'^(L\d+)_(\d+)_')
