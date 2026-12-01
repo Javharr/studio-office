@@ -84,7 +84,9 @@ def set_film(film, **kw):
     """drafts/<ролик>/office.json — этап ролика для сайта."""
     d = os.path.join(DRAFTS, film)
     if not film or not os.path.isdir(d): return
-    p = os.path.join(d, 'office.json'); st = _load(p, {}); st.update(kw); st['since'] = time.time()
+    p = os.path.join(d, 'office.json'); st = _load(p, {})
+    if kw.get('draft_ok') and not st.get('draft_ok'): kw = dict(kw, final_due=time.time())   # черновик одобрен — ждём финал в очереди (final_lost)
+    st.update(kw); st['since'] = time.time()
     json.dump(st, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
@@ -1702,6 +1704,24 @@ def render_cmd(m, post):
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 
+def final_lost(post):
+    """черновик одобрен, а финал в очередь не встал (29.11.2026: «Столица Франции?!» — офис ноутбука перезапустился в момент одобрения,
+    карточка сутки висела на «рендер и сборка»). Через 10 минут ставим финал сами и пишем владельцу. Отменённый или упавший финал не трогаем:
+    метка final_due снимается, как только задание хоть раз попало в очередь."""
+    Q = lapq if LAPNODE else renders
+    for d, s in pipeline.films_in_work():
+        st = pipeline.status(d); due = st.get('final_due') or 0; f = os.path.basename(d)
+        if not due: continue
+        if not st.get('draft_ok') or s.get('stage') != 'рендер и сборка' or any(j.get('film') == f and j.get('kind') == 'final' and (j.get('t_add') or 0) >= due - 5 for j in Q.load()):
+            set_film(f, final_due=0); continue
+        if time.time() - due < 600 or st.get('later') or os.path.exists(os.path.join(d, '.later')) or not os.path.exists(os.path.join(d, 'render.json')): continue
+        j, n = Q.add(f, 'final'); set_film(f, final_due=0); t = pipeline.title_of(d)
+        text = f'🖥 Черновик «{t}» одобрен {time.strftime("%d.%m в %H:%M", time.localtime(due))}, а финал в очередь рендера не встал. Поставил сам — №{n} ({renders.devs_text(j["devs"])}).'
+        print(time.strftime('%H:%M:%S'), 'final_lost:', f, flush=True)
+        post({'id': 'fl%d' % (time.time() * 1000), 'desk': RENDER_DESK, 'role': 'bot', 'film': f, 'final': True, 'text': text})
+        event(f'Рендер: финал «{t}» потерялся после одобрения — офис поставил его в очередь №{n}', 'handoff', desk=RENDER_DESK); notify(text)
+
+
 def dispatch(m, post):
     if staff_is_lap(m.get('desk')) != LAPNODE and not m.get('rq') and ENQUEUE:   # задача столу другой машины (рендер ролика ноутбука упал → его Аниматору) — через облако
         ENQUEUE({k: m[k] for k in ('desk', 'text', 'film', 'kind') if m.get(k)}); return
@@ -1924,6 +1944,8 @@ def loop(get, post):
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'sync:', e, flush=True)
                 try: api_refresh()
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'api:', e, flush=True)
+                try: final_lost(post)
+                except Exception as e: print(time.strftime('%H:%M:%S'), 'final_lost:', e, flush=True)
                 try: check_runner(post)
                 except Exception as e: print(time.strftime('%H:%M:%S'), 'checks:', e, flush=True)
             if time.time() - tglast > 270:                                  # видео, которое не дошло в Telegram из-за сети, досылаем сами
