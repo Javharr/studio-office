@@ -700,6 +700,16 @@ def takes():
     return {j['m']['film']: j['desk'] for j in js.values() if (j.get('m') or {}).get('kind') == 'take' and j['m'].get('film')}
 
 
+def fxd(d):
+    """fixed.md, записанный после просьбы о правке черновика, когда лист кадров не обновлялся → его текст (иначе '')."""
+    try:
+        import pipeline
+        st = pipeline.status(d); p = os.path.join(d, 'fixed.md'); sh = os.path.join(d, 'preview_sheet.png'); t0 = st.get('fix_draft_t') or 0
+        if not t0 or not os.path.exists(p) or os.path.getmtime(p) <= t0 or (os.path.exists(sh) and os.path.getmtime(sh) > t0): return ''
+        return open(p, encoding='utf-8').read().strip()[:4000]
+    except Exception: return ''
+
+
 def fix_reply(d):
     """владелец попросил поправить, Аниматор ответил в чате и ничего не изменил (не нашёл / нужен скриншот) → его ответ. Без этого карточка писала
     «над правками никто не работает», а вопрос Аниматора владелец не видел (2026-11-21, «Беглец»: «будто бы лонги сломались»)."""
@@ -708,9 +718,12 @@ def fix_reply(d):
         st = pipeline.status(d); t0 = max(st.get('fix_draft_t') or 0, (st.get('fix_t') or 0) if st.get('fix_by') == 'owner' else 0)
         if not t0 or not st.get('desk'): return ''
         if any(os.path.getmtime(x) > t0 + 120 for x in glob.glob(os.path.join(d, '*')) if not x.endswith('office.json')): return ''   # что-то уже переделано — идёт обычным путём
-        best = ''
+        best = ''; me = os.path.basename(d); cur = ''
         for m in _j('chat.json', []):
-            if m.get('desk') != st['desk'] or m.get('role') != 'bot' or float(m.get('t') or 0) < t0: continue
+            if m.get('desk') != st['desk']: continue
+            if m.get('role') == 'user':                                    # о каком ролике спросили стол: ответ про ДРУГОЙ ролик сюда не берём
+                fm = re.search(r'drafts/([\w-]+)', str(m.get('text') or '')); cur = m.get('film') or (fm.group(1) if fm else ''); continue   # (01.12.2026: «Списыватель» показывал ответ про «Спящего»)
+            if m.get('role') != 'bot' or float(m.get('t') or 0) < t0 or (cur and cur != me): continue
             if m.get('final'): return best
             if len(str(m.get('text') or '')) > 120: best = str(m['text']).strip()[:4000]
     except Exception as e: print('fix_reply:', d, e, flush=True)
@@ -731,7 +744,7 @@ def stalled(fl, jobs):
         if ('drafts/%s/' % f['id']) in jt: continue
         last = max([f.get('since') or 0] + [os.path.getmtime(x) for x in glob.glob(os.path.join(d, '*'))])   # любая свежая работа в папке: кадры, проверки, разборы
         rep = fix_reply(d) if 'на исправлении' in (f.get('stage') or '') else ''
-        if any(x.get('film') == f['id'] and x.get('state') in ('queued', 'running', 'fetching', 'assembling') for x in rq) or (now - last < 2 * 3600 and not rep): continue
+        if any(x.get('film') == f['id'] and x.get('state') in ('queued', 'running', 'fetching', 'assembling') for x in rq) or (now - last < (600 if fxd(d) else 2 * 3600) and not rep): continue
         if f.get('stage') == 'рендер и сборка' and not os.path.exists(os.path.join(d, 'draft.mp4')) and not pipeline.status(d).get('draft_ok'):
             # кадры одобрены, черновика нет (владелец 2026-11-15: Попкорн сняли с черновика — карточка звала «Ок → финал»)
             c = max((x.get('t_end') or 0 for x in rq if x.get('film') == f['id'] and x.get('kind') == 'draft' and x.get('state') in ('cancelled', 'failed')), default=0)
@@ -745,7 +758,10 @@ def stalled(fl, jobs):
                             ('Черновик одобрен, но финала нет в очереди рендера: его убрали %s. Поставить финал снова?' % fmt(c))) if c else 'Черновик одобрен, но финал не запущен. Поставить финал в очередь?')
         elif 'на исправлении' in (f.get('stage') or ''):
             np_ = os.path.join(d, 'правки_черновика.md'); note = open(np_, encoding='utf-8').read().strip()[:4000] if os.path.exists(np_) and os.path.getmtime(np_) >= last - 3 * 3600 else ''
-            if rep and not note: f.update(owner='you', stall='Аниматор посмотрел твою правку и ничего не менял — ждёт твоего ответа: ' + rep.split('\n')[0][:300] + ' Весь ответ — ниже, «Разбор Аниматора».', stall_note=rep)
+            if fxd(d):                                                 # правки сделаны без новых кадров (звук, надписи) — лист не менялся, requeue_draft молчит; даём «Ок → финал» (01.12.2026, «Спящий»)
+                f.update(owner='you', needs_ok=True, review='draft', stall_note=fxd(d),
+                         stall='Правки черновика сделаны %s без новых кадров (звук, надписи, сборка) — черновик заново не собирался. «Ок → финал» или напиши, что ещё поправить. Что исправлено: %s' % (fmt(os.path.getmtime(os.path.join(d, 'fixed.md'))), ' • '.join(x.strip()[:160] for x in fxd(d).splitlines() if x.strip())[:900]))
+            elif rep and not note: f.update(owner='you', stall='Аниматор посмотрел твою правку и ничего не менял — ждёт твоего ответа: ' + rep.split('\n')[0][:300] + ' Весь ответ — ниже, «Разбор Аниматора».', stall_note=rep)
             else: f.update(owner='you', stall='Над правками никто не работает с %s%s. Напиши, что делать: переделывать, отложить или убрать.' % (fmt(last), ' — Аниматор разобрал черновик и ждёт твоего ответа' if note else ''), stall_note=note)
             f['next'] = f['stall']
 
