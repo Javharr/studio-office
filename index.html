@@ -897,6 +897,8 @@ function outs(f) {
   const o = [];
   if (f.video && f.video_up && !PLAY.has(f.id)) o.push(`<button type="button" class="chipbtn p" data-play="${f.id}">▶ Финал${f.video_dur ? ' · ' + Math.round(f.video_dur) + ' с' : ''}</button>`);
   if (f.draft && !f.video && f.draft_up && !PLAY.has(f.id + '-d')) o.push(`<button type="button" class="chipbtn" data-play="${f.id}-d">▶ Черновик</button>`);
+  if (f.video) o.push(`<button type="button" class="chipbtn" data-tg="${f.id}" data-k="final" data-t="${esc(f.title)}">📨 Финал в Telegram</button>`);
+  else if (f.draft) o.push(`<button type="button" class="chipbtn" data-tg="${f.id}" data-k="draft" data-t="${esc(f.title)}">📨 Черновик в Telegram</button>`);
   if (f.sheet) o.push(`<a class="chipbtn" href="${f.sheet}" target="_blank" rel="noopener">Кадры-превью</a>`);
   if (f.cover) o.push(`<a class="chipbtn" href="${f.cover}" target="_blank" rel="noopener">Обложка</a>`);
   if (f.collage) o.push(`<a class="chipbtn" href="${f.collage}" target="_blank" rel="noopener">Коллаж</a>`);
@@ -1270,6 +1272,7 @@ function renderFilms() {
   q('[data-dev]', b => { const s = devSel(), k = b.dataset.dev; s.has(k) ? (s.size > 1 && s.delete(k)) : s.add(k); LS.set('office_devs', [...s]); redo(); });
   q('[data-arch]', (b, e) => { e && e.preventDefault(); ARCH_OPEN = !ARCH_OPEN; redo(); });
   q('[data-goarch]', () => { ARCH_OPEN = true; redo(); setTimeout(() => { const a = document.getElementById('arch'); a && a.scrollIntoView({ behavior: 'smooth' }); }, 50); });
+  q('[data-tg]', async b => { b.disabled = true; await post('/api/render', { tg: { film: b.dataset.tg, kind: b.dataset.k }, title: b.dataset.t }); sent(b, 'Отправляю в Telegram'); });
   q('[data-pub]', async b => { b.disabled = true; const on = !b.dataset.off, f = ((S && S.films) || []).find(x => x.id === b.dataset.pub);
     await post('/api/render', { pub: b.dataset.pub, on, title: b.dataset.t });
     PUBO[b.dataset.pub] = { on, t: Date.now() / 1000 }; if (f) f.published = on ? Date.now() / 1000 : 0; ARCH_OPEN = ARCH_OPEN || !on; redo(); setTimeout(load, 1500); });

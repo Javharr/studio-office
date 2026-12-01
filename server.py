@@ -296,6 +296,9 @@ class H(BaseHTTPRequestHandler):
                 text = 'Откатить финал — ' + str(d.get('title') or rq['rollback'])[:80] + ': ' + rq['why'][:300]
             elif d.get('del'):                                             # «Удалить ролик» в карточке: работу остановить, папку — в drafts/_otkaz/ (владелец 2026-11-19)
                 rq = {'del': re.sub(r'[^\w-]', '', str(d['del']))[:80]}; text = 'Удалить ролик — ' + str(d.get('title') or rq['del'])[:80]
+            elif isinstance(d.get('tg'), dict):                            # «📨 В Telegram» у видео в карточке (владелец 2026-12-01): прислать черновик / финал ещё раз
+                tg = d['tg']; rq = {'tg': re.sub(r'[^\w-]', '', str(tg.get('film') or ''))[:80], 'kind': 'final' if tg.get('kind') == 'final' else 'draft'}
+                text = ('Финал' if rq['kind'] == 'final' else 'Черновик') + ' в Telegram — ' + str(d.get('title') or rq['tg'])[:80]
             elif d.get('longen'):                                          # вкладка «Общий монтаж»: записать английскую дорожку лонга
                 rq = {'longen': re.sub(r'[^\w-]', '', str(d['longen']))[:80]}; text = 'Лонг: английская дорожка — ' + str(d.get('title') or rq['longen'])[:80]
             elif d.get('longok'):                                          # вкладка «Лонг»: одобрить план / взять эпизод в работу
@@ -324,7 +327,7 @@ class H(BaseHTTPRequestHandler):
             elif d.get('clean') in ('mac', 'lap'):                         # внизу «Роликов»: очистить кадры выпущенных роликов (финальные видео остаются)
                 rq = {'clean': d['clean']}; text = 'Очистить кадры выпущенных роликов — ' + ('Ноутбук' if d['clean'] == 'lap' else 'Mac')
             if not rq: return self.send(400, b'bad request', 'text/plain')
-            fid = rq.get('later') or rq.get('drop') or rq.get('del') or rq.get('rollback') or rq.get('pub') or (rq.get('add') or {}).get('film') or (rq.get('assign') or {}).get('film')
+            fid = rq.get('tg') or rq.get('later') or rq.get('drop') or rq.get('del') or rq.get('rollback') or rq.get('pub') or (rq.get('add') or {}).get('film') or (rq.get('assign') or {}).get('film')
             lapf = bool(fid) and any(f.get('id') == fid for pn in PUSHED_N.values() for f in (pn['state'] or {}).get('films') or []) or str(rq.get('cancel') or (rq.get('setdevs') or {}).get('id') or '').startswith('lr') or rq.get('clean') == 'lap'   # ролик ноутбука — команду выполняет его офис
             m = {'id': '%d%03d' % (time.time() * 1000, len(MSGS) % 1000), 'desk': 'lap_edit' if lapf else 'studio', 'role': 'user', 'text': text, 't': time.time(), 'state': 'queued', 'rq': rq}
             MSGS.append(m); del MSGS[:-600]

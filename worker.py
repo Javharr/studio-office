@@ -1642,6 +1642,13 @@ def render_cmd(m, post):
         elif rq.get('sync'):                                            # «Обменяться сейчас» внизу «Роликов» (владелец 2026-11-29)
             if LAPNODE: text = 'Обмен запускает офис на Маке.'
             else: quick_sync(post, force=True); text = 'Начал обмен библиотекой с ноутбуком — итог придёт сюда.'
+        elif rq.get('tg'):                                              # «📨 В Telegram» у видео в карточке (владелец 2026-12-01)
+            f = os.path.basename(str(rq['tg'])); d = os.path.join(DRAFTS, f); fin = rq.get('kind') == 'final'
+            p_ = pipeline.final_mp4(d) if fin else os.path.join(d, 'draft.mp4')
+            if not os.path.isdir(d) or not p_ or not os.path.exists(p_): raise ValueError('нет видео у «%s»' % f)
+            t = pipeline.title_of(d); cap = ('🎬 Финал' if fin else '🎞 Черновое видео') + f' «{t}» — по кнопке с сайта (файл от {time.strftime("%d.%m %H:%M", time.localtime(os.path.getmtime(p_)))}).'
+            threading.Thread(target=notify, args=(cap, p_), daemon=True).start()
+            text = f'📨 {"Финал" if fin else "Черновик"} «{t}» отправляю в Telegram ({os.path.getsize(p_) / 1e6:.0f} МБ).' + (' Бот не шлёт файлы крупнее 50 МБ — придёт только текст.' if os.path.getsize(p_) > 5e7 else '')
         elif rq.get('rollback'):                                        # «Откатить финал» в карточке (владелец 2026-11-29)
             text = rollback_final(os.path.basename(str(rq['rollback'])), str(rq.get('why') or ''), post)
         elif rq.get('del'):                                             # «Удалить ролик» в карточке (владелец 2026-11-19): работу остановить, папку — в drafts/_otkaz/
@@ -1700,7 +1707,7 @@ def render_cmd(m, post):
             event(f'Рендер: {renders.KIND[kind]} «{t}» в очереди №{n}', 'handoff', desk=RENDER_DESK)
     except Exception as e: text = '⚠️ Очередь рендера: %s' % e
     if rq.get('add') or rq.get('cancel') or rq.get('setdevs'): desk = RENDER_DESK
-    if rq.get('assign') or rq.get('drop') or rq.get('later') or rq.get('del') or rq.get('rollback') or rq.get('sync'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
+    if rq.get('tg') or rq.get('assign') or rq.get('drop') or rq.get('later') or rq.get('del') or rq.get('rollback') or rq.get('sync'): desk = 'studio'                # рендер и сборку ведёт офис — подписываем Монтажёром (этап «монтаж»), а не Аниматором
     post({'id': m['id'], 'desk': desk, 'role': 'bot', 'text': text, 'final': True})
 
 
