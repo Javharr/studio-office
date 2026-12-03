@@ -436,7 +436,7 @@ def lap_final_waits():
     for jid in names:
         try:
             job = json.loads(renders._ssh('cmd /c type %s\\%s\\job.json' % (WQ, jid), 25))
-            if job.get('kind') == 'final' and any(re.fullmatch(r'todo_\d+_\d+', f) for f in renders._ssh('cmd /c dir /b %s\\%s' % (WQ, jid), 25).split()):
+            if (job.get('kind') == 'final' or not pipeline.long_of(job.get('film', ''))) and any(re.fullmatch(r'todo_\d+_\d+', f) for f in renders._ssh('cmd /c dir /b %s\\%s' % (WQ, jid), 25).split()):   # 03.12.2026: и черновики шортов ноутбука — впереди лонгов (владелец: «почему он опять первым делает лонги»)
                 want |= set(job.get('devs', [])) & {'mac', 'pc'}
         except Exception: continue
     return want
@@ -504,11 +504,23 @@ def _help(ctx, force=False):
                 for f in range(a, b + 1):                                   # старые кадры того же номера на Маке не годятся (сцену могли править)
                     p = os.path.join(outp, '%04d.png' % f)
                     if os.path.exists(p): os.remove(p)
-                r = subprocess.run(['nice', '-n', '5', MACB, '-b', '-P', job['scene'], '--', '--out', outp, '--render'] + job['args'] + ['--frames', '%d-%d' % (a, b)],
-                                   cwd=B, capture_output=True, timeout=4 * 3600)
+                blog = os.path.join(HERE, 'logs', 'lapq_help_blender.log'); t0_ = time.time()
+                with open(blog, 'wb') as bl_:                                # вывод в файл: Popen с PIPE без чтения встал бы на полном буфере
+                    pr_ = subprocess.Popen(['nice', '-n', '5', MACB, '-b', '-P', job['scene'], '--', '--out', outp, '--render'] + job['args'] + ['--frames', '%d-%d' % (a, b)],
+                                           cwd=B, stdout=bl_, stderr=subprocess.STDOUT)
+                    while pr_.poll() is None:                               # владелец 03.12.2026: «отключил Мак от рендера, но он всё ещё горячий» — кусок шёл до конца (до получаса)
+                        time.sleep(20)
+                        off_ = False
+                        try: off_ = 'mac' not in json.loads(renders._ssh('cmd /c type %s\\job.json' % jd, 25)).get('devs', [])
+                        except Exception: pass                              # ноутбук не ответил — не повод бросать кусок
+                        if off_ or time.time() - t0_ > 4 * 3600:
+                            pr_.terminate()
+                            try: pr_.wait(30)
+                            except Exception: pr_.kill(); pr_.wait()
+                            raise RuntimeError('Мак сняли с ролика на сайте — кусок остановлен и возвращён' if off_ else 'кусок шёл дольше 4 ч')
                 names_ = ['%04d.png' % f for f in range(a, b + 1)]
                 if not all(os.path.exists(os.path.join(outp, n)) and os.path.getsize(os.path.join(outp, n)) > 0 for n in names_):
-                    raise RuntimeError('кадры %d–%d на Маке не отрендерились: %s' % (a, b, (r.stdout or b'').decode('utf-8', 'replace')[-300:]))
+                    raise RuntimeError('кадры %d–%d на Маке не отрендерились: %s' % (a, b, open(blog, 'rb').read()[-300:].decode('utf-8', 'replace')))
                 lst = os.path.join(HERE, 'logs', 'lapq_send.txt'); open(lst, 'w').write('\n'.join(names_) + '\n')
                 r = subprocess.run('COPYFILE_DISABLE=1 tar -cf - -C "%s" -T "%s" | ssh -o BatchMode=yes %s "tar -xf - -C C:/Videos/stickmen/_build/%s"' % (outp, lst, renders.LAP_SSH, out),
                                    shell=True, capture_output=True, timeout=3600)

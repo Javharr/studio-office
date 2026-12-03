@@ -174,8 +174,10 @@ def check_runner(post):
             if done.get('told'): continue
             anim = renders.anim_of(film); title = pipeline.title_of(d); rel = os.path.relpath(d, V)
             lines = '\n'.join('• ' + x for x in done.get('summary') or []) or '• (проверки не запускались)'
-            rnd_p = os.path.join(ck, 'rounds.json'); rnd = _load(rnd_p, {}).get('n', 0) + 1
-            json.dump({'n': rnd, 't': time.time()}, open(rnd_p, 'w'))
+            rnd_p = os.path.join(ck, 'rounds.json'); ran = bool(done.get('summary') or done.get('stills') or done.get('motion'))
+            rnd = _load(rnd_p, {}).get('n', 0) + ran                     # сцена так и не запустилась (очередь, тайм-аут) — это не круг проверок (02.12)
+            if ran: json.dump({'n': rnd, 't': time.time()}, open(rnd_p, 'w'))
+            rnd = max(rnd, 1)
             last_round = rnd >= 2
             how = (f'Это {rnd}-й круг проверок — ПОСЛЕДНИЙ. Исправь только ОБЯЗАТЕЛЬНОЕ (заметно зрителю): персонаж сквозь мебель / другого персонажа '
                    f'(строки CLIP с частями тела), обрезанный краем кадра ГЛАВНЫЙ герой шутки (FRAMECUT) и грубые находки движения (SIT / FOOT / PHYSCUT ГРУБО, список выше). Остальные находки (предмет мелковат, лицо в профиль, '
@@ -310,6 +312,7 @@ def _advance(post):
             check_frames(post, d, st, title)
         elif ps['stage'] == 'черновик на исправлении':                   # правки черновика сделаны, а черновик заново не поставлен — офис ставит сам
             requeue_draft(post, d, st, title)
+            fix_no_stills(post, d, pipeline.status(d), title)
         elif ps.get('dcheck'):                                           # черновик сначала смотрит Ревьюер (лонги — 2026-11-08, шорты — 2026-11-11)
             check_long_draft(post, d, st, title)
         elif ps.get('needs_ok') and not ps.get('fixed_sheet'):           # кадры-превью / черновое видео → показать владельцу, ждать «Ок»
@@ -853,7 +856,8 @@ def check_long_draft(post, d, st, title):
                   f'обрезанный герой, монтаж (план слишком длинный, скачок камеры), рот/реакция не к той реплике, тишина или обрыв звука. '
                   + ('' if lg else 'Шорт: первая секунда — понятный хук (кто, где, что), последние 2–3 с — панч, без затянутых пауз. '
                                     'МОНТАЖ (владелец 13.11: «главное — монтаж хороший»): первый кадр — конфликт крупным планом, не спокойная вводная сцена; камера живая на каждом плане (наезд, резкий наезд на ключевом слове, тряска на ударе); '
-                                    'планы до 2,5 с, статичного дольше 3 с нет; звук на каждой склейке и гэге, короткая тишина перед панчем; ключевая фраза крупной надписью. НАДПИСИ: тема ролика вверху с первого кадра; каждую надпись нарежь отдельным кадром в полном размере, прочитай буква за буквой и выпиши в отчёт — оборвана, с опечаткой, срезана краем, мелькает меньше 1 с, ниже 0,75 кадра → ПРАВКИ. Нет чего-то из этого — ПРАВКИ с секундой. ')
+                                    'планы до 2,5 с, статичного дольше 3 с нет; звук на каждой склейке и гэге, короткая тишина перед панчем; ключевая фраза крупной надписью. НАДПИСИ: тема ролика вверху с первого кадра; каждую надпись нарежь отдельным кадром в полном размере, прочитай буква за буквой и выпиши в отчёт — оборвана, с опечаткой, срезана краем, мелькает меньше 1 с, ниже 0,75 кадра → ПРАВКИ. Нет чего-то из этого — ПРАВКИ с секундой. '
+                                    f'ЭПИЧНЫЙ МОНТАЖ (с 03.12): прочитай stickmen/drafts/{f}/checks/montage.txt (строка «МОНТАЖ: …» набора montage.py) — файла нет у шорта, начатого после 03.12, или «самый длинный отрезок без акцента» больше 3 с → ПРАВКИ с секундой; приём без повода в сценарии (вспышка или хлёст просто так) — тоже ПРАВКИ. ')
                   + loop_seam_note(d, f) + len_note(d, f, True) +
                   f'Итог — stickmen/drafts/{f}/review_draft.md: первая строка «ВЕРДИКТ: ОК» или «ВЕРДИКТ: ПРАВКИ», дальше список с секундами (мм:сс) и что не так. Только заметное зрителю.'}, post)
         event(f'{name(anim)} → {name(who)}: черновик «{title}» на проверку', 'handoff', desk=anim, to=who)
@@ -880,6 +884,26 @@ def fixed_list(d, mp4):
         head = 'Что нашёл Ревьюер (Аниматор список исправлений не записал):'
     rows = [r if len(r) <= 220 else r[:217] + '…' for r in rows[:8]]
     return ('\n\n' + head + '\n' + '\n'.join('• ' + r for r in rows) + '\n') if rows else ''
+
+
+def fix_no_stills(post, d, st, title):
+    """Аниматор поправил СЦЕНУ после просьбы о правке черновика (сцена новее черновика, есть fixed.md), а кадры исправленных мест не пересохранил —
+    владелец открывал карточку без картинки (03.12.2026, «Чат с папой»: «так он даже кадры не показал»). Один раз на правку возвращаем ему работу."""
+    f = os.path.basename(d); t0 = st.get('fix_draft_t') or 0; fx = os.path.join(d, 'fixed.md'); sheet = os.path.join(d, 'preview_sheet.png'); mp4 = os.path.join(d, 'draft.mp4')
+    if not t0 or st.get('fix_nudge') == t0 or not os.path.exists(fx) or not os.path.exists(mp4): return
+    tf = os.path.getmtime(fx)
+    if tf <= t0 or time.time() - tf < 600 or (os.path.exists(sheet) and os.path.getmtime(sheet) > t0): return
+    rc = renders.recipe(f) or {}; sc = os.path.join(V, 'stickmen', '_build', rc.get('scene') or '-')
+    if not os.path.exists(sc) or os.path.getmtime(sc) <= os.path.getmtime(mp4): return          # сцену не трогал (звук, надписи, сборка) — кадры не нужны
+    anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
+    if not idle(anim) or any(x.get('desk') == anim and x.get('film') in (None, '', f) for x in bg().values()): return
+    pipeline.save_status(d, fix_nudge=t0)
+    rs = ', '.join('%d–%d' % r for r in pipeline.fixed_ranges(d) if r != (1, 1)) or 'смотри fixed.md'
+    dispatch({'id': 'fn%d' % (time.time() * 1000), 'desk': anim, 'film': f,
+              'text': f'Ты поправил черновик «{title}» в сцене ({rc.get("scene")}), но кадры-превью исправленных мест не пересохранил — владелец видит карточку без картинки. '
+                      f'Пересними кадры исправленных мест (кадры {rs}; по 2–3 кадра на место) из текущей сцены и пересохрани stickmen/drafts/{f}/preview_sheet.png. '
+                      'Сцену и реплики не меняй, рендер черновика и финала не запускай — офис покажет кадры владельцу сам.'}, post)
+    event(f'Офис → {name(anim)}: «{title}» — правки сделаны без кадров, верни кадры исправленных мест', 'handoff', desk='studio', to=anim)
 
 
 def requeue_draft(post, d, st, title):
