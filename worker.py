@@ -629,7 +629,7 @@ def designer(post):
         if st == 'review' and not pics:                                 # «готово» без картинки «было / стало» владельцу не показываем (03.12.2026: собака, монстры, школа v3 — «и где же фотки все»)
             if slug not in ds.setdefault('nopic', []) and now - os.path.getmtime(fn) > 300:
                 ds['nopic'].append(slug); save(); d_ = to(slug)
-                dispatch({'id': 'dp%d' % (now * 1000), 'desk': d_, 'text': f'В улучшении «{title}» ({rel}) есть note.md, но нет before_after.png — владелец открыл карточку без картинки. '
+                dispatch({'id': 'dp%d' % (now * 1000), 'desk': d_, 'text': f'В улучшении «{title}» ({os.path.relpath(fd, V)}) есть note.md, но нет before_after.png — владелец открыл карточку без картинки. '
                           'Собери before_after.png (было | стало, одни и те же виды; для нескольких ассетов — по ряду на каждый) из готовых рендеров и положи в эту папку. '
                           'Больше ничего не меняй. Впредь note.md пиши только ПОСЛЕ того, как before_after.png лежит в папке.'}, post)
             continue
