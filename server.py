@@ -759,8 +759,9 @@ def stalled(fl, jobs):
         elif 'на исправлении' in (f.get('stage') or ''):
             np_ = os.path.join(d, 'правки_черновика.md'); note = open(np_, encoding='utf-8').read().strip()[:4000] if os.path.exists(np_) and os.path.getmtime(np_) >= last - 3 * 3600 else ''
             if fxd(d):                                                 # правки сделаны без новых кадров (звук, надписи) — лист не менялся, requeue_draft молчит; даём «Ок → финал» (01.12.2026, «Спящий»)
-                f.update(owner='you', needs_ok=True, review='draft', stall_note=fxd(d),
-                         stall='Правки черновика сделаны %s без новых кадров (звук, надписи, сборка) — черновик заново не собирался. «Ок → финал» или напиши, что ещё поправить. Что исправлено: %s' % (fmt(os.path.getmtime(os.path.join(d, 'fixed.md'))), ' • '.join(x.strip()[:160] for x in fxd(d).splitlines() if x.strip())[:900]))
+                f.update(owner='you', needs_ok=True, review='draft', stall_note=fxd(d), fix_redo=bool(pipeline.fixed_ranges(d)),   # 03.12: кнопка «переделать часть черновика» пропадала в этом состоянии («Чат с папой»)
+                        
+                         stall='Правки черновика сделаны %s — новый черновик не собирался, кадры-превью исправленных мест Аниматор не пересохранял. «Переделать часть черновика» — увидеть правки в видео, «Ок → финал» — сразу финал, или напиши, что ещё поправить. Что исправлено: %s' % (fmt(os.path.getmtime(os.path.join(d, 'fixed.md'))), ' • '.join(x.strip()[:160] for x in fxd(d).splitlines() if x.strip())[:900]))
             elif rep and not note: f.update(owner='you', stall='Аниматор посмотрел твою правку и ничего не менял — ждёт твоего ответа: ' + rep.split('\n')[0][:300] + ' Весь ответ — ниже, «Разбор Аниматора».', stall_note=rep)
             else: f.update(owner='you', stall='Над правками никто не работает с %s%s. Напиши, что делать: переделывать, отложить или убрать.' % (fmt(last), ' — Аниматор разобрал черновик и ждёт твоего ответа' if note else ''), stall_note=note)
             f['next'] = f['stall']
