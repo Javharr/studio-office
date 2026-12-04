@@ -258,8 +258,12 @@ def done_frames(j):
     try: txt = open(log_of(j), encoding='utf-8', errors='replace').read()
     except OSError: return 0
     got = set()
-    for a, b in re.findall(r'finished (\d+) (\d+)', txt): got.update(range(int(a), int(b) + 1))
-    return len(got) + in_progress(j, txt, got)
+    try: end = int((recipe(j['film']) or {}).get('end') or 0) or 10 ** 5
+    except (TypeError, ValueError): end = 10 ** 5
+    for a, b in re.findall(r'finished (\d+) (\d+)\b', txt):
+        a, b = int(a), int(b)
+        if 1 <= a <= b <= end and b - a < 2000: got.update(range(a, b + 1))   # склеенная строка лога «finished 1171 12001231» давала 12 млн «кадров» (04.12.2026, «Списыватель»: 12001231/1904)
+    return min(len(got) + in_progress(j, txt, got), end)
 
 
 LIVE = {}                                                               # задание → (время, кадров в недоделанных кусках)
