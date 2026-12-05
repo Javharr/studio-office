@@ -673,10 +673,10 @@ def designer(post):
 
 def director_tick(post):
     """ИИ-директор (владелец 2026-12-05): будим стол director, когда у его роликов (метка .ai_director) что-то изменилось, роликов меньше двух
-    или прошло 3 ч. Включён, пока есть файл _pm/director/on. Не чаще раза в 20 мин и только когда стол свободен."""
+    или прошло 3 ч. Включён, пока есть файл _pm/director/on. Не чаще раза в час и только когда стол свободен."""
     if 'director' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'director', 'on')): return
     sp = os.path.join(HERE, 'director_state.json'); st = _load(sp, {}); now = time.time()
-    if now - st.get('last', 0) < 1200 or busy('director'): return
+    if now - st.get('last', 0) < 3600 or busy('director'): return   # не чаще раза в час (владелец 2026-12-05: токены)
     sig = []
     for d, ps in pipeline.films_in_work():
         if not os.path.exists(os.path.join(d, '.ai_director')): continue
