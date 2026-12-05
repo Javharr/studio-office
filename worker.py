@@ -342,6 +342,8 @@ def _advance(post):
             threading.Thread(target=notify_ready, args=(d, title), daemon=True).start()
     if LAPNODE: return                                                  # дальше — только Мак: дизайнеры, лонги, обложки
     designer(post)
+    try: director_tick(post)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'director:', e, flush=True)
     try: lessons()
     except Exception as e: print(time.strftime('%H:%M:%S'), 'lessons:', e, flush=True)
     long_glue(post); check_long_montage(post); long_en(post)
@@ -667,6 +669,24 @@ def designer(post):
         post({'desk': 'designer', 'role': 'bot', 'text': f'🔁 Ревьюер нашёл {len(new)} повторяющихся ошибок — готовлю предложение, что с ними сделать.'})
         dispatch({'id': 'ds%d' % (now * 1000), 'desk': pick_designer(), 'text': task}, post)
         event(f'Ревьюер → 3D-дизайнер: {len(new)} повторяющихся ошибок', 'handoff', desk='reviewer', to='designer')
+
+
+def director_tick(post):
+    """ИИ-директор (владелец 2026-12-05): будим стол director, когда у его роликов (метка .ai_director) что-то изменилось, роликов меньше двух
+    или прошло 3 ч. Включён, пока есть файл _pm/director/on. Не чаще раза в 20 мин и только когда стол свободен."""
+    if 'director' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'director', 'on')): return
+    sp = os.path.join(HERE, 'director_state.json'); st = _load(sp, {}); now = time.time()
+    if now - st.get('last', 0) < 1200 or busy('director'): return
+    sig = []
+    for d, ps in pipeline.films_in_work():
+        if not os.path.exists(os.path.join(d, '.ai_director')): continue
+        mt = [int(os.path.getmtime(p)) for p in (os.path.join(d, n) for n in ('script_review.md', 'review.md', 'review_draft.md', 'viewer.md', 'draft.mp4', 'preview_sheet.png')) if os.path.exists(p)]
+        sig.append([os.path.basename(d), ps.get('stage'), bool(ps.get('needs_ok')), ps.get('review'), mt])
+    if sig == st.get('sig') and len(sig) >= 2 and now - st.get('last', 0) < 3 * 3600: return
+    if sig == st.get('sig') and now - st.get('last', 0) < 3600: return          # роликов меньше двух, но идея уже у Сценариста — ждём час
+    st.update(last=now, sig=sig); json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False)
+    dispatch({'id': 'dr%d' % (now * 1000), 'desk': 'director', 'text': 'Обход ИИ-директора. Прочитай _docs/13_ии_директор.md и _pm/director/состояние.md, '
+              'сделай следующий шаг по каждому своему ролику (`python3 _shared/_tools/director.py list`). Сейчас у тебя роликов в работе: %d.' % len(sig)}, post)
 
 
 def autopilot(post):

@@ -315,7 +315,7 @@
   .outs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .chipbtn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 999px; background: var(--sunk); color: var(--ink); text-decoration: none; }
   .nodef { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; } .nodef small { color: var(--muted, #8a8f9c); }
-  .ntag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--sunk); } .ntag.l { background: #2f7cf6; color: #fff; }
+  .ntag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--sunk); } .ntag.l { background: #2f7cf6; color: #fff; } .ntag.ai { background: #7a3b8f; color: #fff; }
   .chipbtn.p { background: var(--accent); color: #fff; } .chipbtn:focus-visible { outline: 2px solid var(--accent); }
   .meta { font-size: 12.5px; color: var(--faint); overflow-wrap: anywhere; } .meta code { font: 11.5px var(--mono); }
   .sent { font-size: 14px; font-weight: 600; color: var(--ok); }
@@ -409,6 +409,7 @@ const DEPTS = [
     // три колонки столов; новый сотрудник (id из TEAMS в staff.py) — ещё одна строка здесь, стол и стул нарисуются сами
     agents: [{ id: 'writer', name: 'Сценарист', seat: [246, 48], hair: '#6b3f22', shirt: '#ff7a45' },
              { id: 'pm', name: 'ПМ', seat: [296, 48], hair: '#20242c', shirt: '#e5484d' },
+             { id: 'director', name: 'ИИ-директор', seat: [396, 48], hair: '#3a3f4b', shirt: '#7a3b8f' },
              { id: 'cover', name: 'Художник обложек', map: 'Обложки', seat: [346, 48], hair: '#7a3b8f', shirt: '#ffd23f' },
              { id: 'voice', name: 'Озвучка', seat: [246, 91], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [296, 91], hair: '#d9a066', shirt: '#5b6cf6' },
              { id: 'animator', name: 'Аниматор', seat: [246, 134], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [296, 134], hair: '#2b2b2b', shirt: '#e0457b' },
@@ -862,7 +863,8 @@ function chFilter(s) { const ok = id => chOf(id) === CH;
 function chDraw() { document.body.dataset.ch = CH; const b = document.getElementById('chsw'); if (b) b.innerHTML = `<b>${CHS[CH]}</b><small>⇄ ${CHS[CH === 'lab' ? 'main' : 'lab']}</small>`; }
 let NODEF = LS.get('office_node', 'all');                                 // «Ролики»: все / Мак / ноутбук (запоминается на устройстве)
 const nodeTag = f => lapEver() ? `<span class="ntag ${f.node === 'lap' ? 'l' : ''}">${f.node === 'lap' ? '💻 Ноутбук' : 'Мак'}</span> ` : '';
-const head = (f, pill) => `<header><div><h4>${esc(f.title)}</h4><small>${nodeTag(f)}${esc(f.id)}${f.since && f.stage_i < 5 ? ' · ' + when(f.since) : ''}</small></div>${pill}</header>`;
+const aiTag = f => f.ai ? '<span class="ntag ai" title="Этот ролик ведёт ИИ-директор: идею, сценарий, кадры и черновик принимает он">🤖 Делает ИИ-директор</span> ' : '';
+const head = (f, pill) => `<header><div><h4>${esc(f.title)}</h4><small>${aiTag(f)}${nodeTag(f)}${esc(f.id)}${f.since && f.stage_i < 5 ? ' · ' + when(f.since) : ''}</small></div>${pill}</header>`;
 const farm = () => `<div class="farm">${((S && S.render && S.render.machines) || [{ name: 'Mac' }, { name: 'ПК' }, { name: 'Ноутбук' }]).map(m =>
   `<span><i class="dot ${m.running ? 'work' : m.online === false ? 'wait' : ''}"></i>${esc(m.name)} — ${m.online === false ? 'не в сети' : m.running ? 'рендерит' + (m.frames ? ' · ' + m.frames + ' кадр.' : '') : 'свободен'}</span>`).join('')}</div>`;
 // поле «Поправить» / «Написать»: текст уйдёт сотруднику сообщением (ans — вопрос, который закрыть как «на исправление»)
@@ -967,7 +969,7 @@ function workCard(f) {
   return `<article class="fc" data-f="${esc(f.id)}">${head(f, `<span class="pill ${d || f.rjob || f.checking ? 'work' : ''}">${f.rjob ? 'рендер' : d ? 'в работе' : f.checking ? 'проверка' : esc(f.stage)}</span>`)}${steps(f)}${sentHTML(f)}${rjobHTML(f.rjob)}${crewHTML(f)}${f.rjob ? '' : now}${pick}${lastH}${outs(f)}${talk(f)}${delBtn(f)}</article>`;
 }
 const doneCard = f => `<article class="fc done" data-f="${esc(f.id)}">${f.collage ? `<a class="tw" href="${f.collage}" target="_blank" rel="noopener"><img class="thumb" src="${f.collage}" alt="Коллаж" loading="lazy"></a>` : '<span class="tw"><span class="thumb"></span></span>'}
-  <div><h4>${esc(f.title)}</h4><small>${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}${f.long ? '' : coverBlockF(f)}
+  <div><h4>${esc(f.title)}</h4><small>${aiTag(f)}${esc(f.id)}</small></div>${f.desc ? `<pre class="desc2">${esc(f.desc)}</pre>` : ''}${outs(f)}${f.long ? '' : coverBlockF(f)}
   ${f.long ? '' : `<div class="acts"><button type="button" class="pubbtn" data-pub="${esc(f.id)}" data-t="${esc(f.title)}">▶ Выпустил на YouTube</button>${rollBtn(f)}</div>`}${delBtn(f)}</article>`;
 // очередь рендера: по одному ролику, по порядку; ✕ — убрать (идёт — второе нажатие останавливает)
 const STOP = new Set(); let ARCH_OPEN = false; const PUBO = {};   // нажал «Выпустил» / «Вернуть» — показываем сразу, пока Мак не прислал новое состояние (до 3 мин)              // архив «выпущено на YouTube» свёрнут, пока не откроешь
