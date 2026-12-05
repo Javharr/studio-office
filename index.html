@@ -402,14 +402,14 @@ const DEPTS = [
   // планировка 2026-11-15 (владелец: «чтобы все сидели в правильных местах»): слева сверху вниз — Ресепшен, Учёба, Мастерская 3D, Ноутбук;
   // справа — Студия (ряды по ходу конвейера: сценарий и план → голоса → анимация → ревью → монтаж, внизу стойки рендера), под ней Работа и Лонг
   { id: 'lobby', name: 'Ресепшен', lead: 'secretary', room: [8, 8, 160, 56], label: [44, 14], door: { x: 168, y: 36, side: 'r' },
-    agents: [{ id: 'secretary', name: 'Секретарь', seat: [88, 44], hair: '#3a2a1f', shirt: '#2f3346' }] },
+    agents: [{ id: 'secretary', name: 'Секретарь', seat: [88, 44], hair: '#3a2a1f', shirt: '#2f3346' },
+             { id: 'director', name: 'ИИ-директор', seat: [140, 44], hair: '#3a3f4b', shirt: '#7a3b8f' }] },   // владелец 06.12: «рядом с секретарём»
   { id: 'study', name: 'Учёба', lead: 'curator', room: [8, 67, 160, 59], label: [40, 73], door: { x: 168, y: 96, side: 'r' },
     agents: [{ id: 'curator', name: 'Куратор', seat: [60, 108], hair: '#2b2b2b', shirt: '#2fa36b' } ] },
   { id: 'studio', name: 'Студия', lead: 'studio', room: [216, 8, 160, 288], label: [296, 14], door: { x: 216, y: 198, side: 'l' },
     // три колонки столов; новый сотрудник (id из TEAMS в staff.py) — ещё одна строка здесь, стол и стул нарисуются сами
     agents: [{ id: 'writer', name: 'Сценарист', seat: [246, 48], hair: '#6b3f22', shirt: '#ff7a45' },
              { id: 'pm', name: 'ПМ', seat: [296, 48], hair: '#20242c', shirt: '#e5484d' },
-             { id: 'director', name: 'ИИ-директор', seat: [396, 48], hair: '#3a3f4b', shirt: '#7a3b8f' },
              { id: 'cover', name: 'Художник обложек', map: 'Обложки', seat: [346, 48], hair: '#7a3b8f', shirt: '#ffd23f' },
              { id: 'voice', name: 'Озвучка', seat: [246, 91], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [296, 91], hair: '#d9a066', shirt: '#5b6cf6' },
              { id: 'animator', name: 'Аниматор', seat: [246, 134], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [296, 134], hair: '#2b2b2b', shirt: '#e0457b' },
