@@ -676,12 +676,16 @@ def director_tick(post):
     или прошло 3 ч. Включён, пока есть файл _pm/director/on. Не чаще раза в час и только когда стол свободен."""
     if 'director' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'director', 'on')): return
     sp = os.path.join(HERE, 'director_state.json'); st = _load(sp, {}); now = time.time()
-    if now - st.get('last', 0) < 3600 or busy('director'): return   # не чаще раза в час (владелец 2026-12-05: токены)
+    if now - st.get('last', 0) < 600 or busy('director'): return
     sig = []
-    for d, ps in pipeline.films_in_work():
-        if not os.path.exists(os.path.join(d, '.ai_director')): continue
+    for d in sorted(glob.glob(os.path.join(V, 'stickmen', 'drafts', '*', '.ai_director'))):   # не films_in_work: сценарий до «берём» там не виден
+        d = os.path.dirname(d); ps = pipeline.state(d)
+        if ps.get('stage_i', 0) >= 5: continue
+        if not os.path.exists(os.path.join(d, 'office.json')) and os.path.exists(os.path.join(d, 'script_review.md')): ps['needs_ok'] = True   # сценарий проверен — ждёт его решения
         mt = [int(os.path.getmtime(p)) for p in (os.path.join(d, n) for n in ('script_review.md', 'review.md', 'review_draft.md', 'viewer.md', 'draft.mp4', 'preview_sheet.png')) if os.path.exists(p)]
         sig.append([os.path.basename(d), ps.get('stage'), bool(ps.get('needs_ok')), ps.get('review'), mt])
+    gate = any(x[2] for x in sig) and sig != st.get('sig')              # ролик дошёл до его решения (сценарий, кадры, черновик) — не держим час (владелец 2026-12-05: «а чё он стоит?»)
+    if not gate and now - st.get('last', 0) < 3600: return              # остальное — не чаще раза в час (токены)
     if sig == st.get('sig') and len(sig) >= 2 and now - st.get('last', 0) < 3 * 3600: return
     if sig == st.get('sig') and now - st.get('last', 0) < 3600: return          # роликов меньше двух, но идея уже у Сценариста — ждём час
     st.update(last=now, sig=sig); json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False)
