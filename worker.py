@@ -951,6 +951,8 @@ def requeue_draft(post, d, st, title):
         try: dn = json.load(open(os.path.join(d, 'checks', 'done.json'), encoding='utf-8'))
         except (OSError, ValueError): dn = {}
         if dn.get('t_req') != os.path.getmtime(rq) or os.path.getmtime(rq) > mt: return
+    if os.path.exists(os.path.join(d, '.ai_director')):                 # ролик ИИ-директора: лист правок смотрит он (director.py redo / draft-ok), владельца не спрашиваем
+        pipeline.save_status(d, draft_auto=mt); return
     url = '/file?p=' + os.path.relpath(sheet, V)
     try:
         if UPLOAD: UPLOAD(url)
@@ -1091,6 +1093,8 @@ def show_review(post, d, kind, st, title):
                 answered(who, f); post({'desk': who, 'close_ask': f, 'review': 'draft'}); pipeline.save_status(d, shown_draft=None)
                 draft_fix(post, d, f, title, who, st.get('dreview_desk'), mt, text.split('\n', 1)[1].strip() if '\n' in text else ''); return
     if st.get('shown_' + kind) == mt: return
+    if os.path.exists(os.path.join(d, '.ai_director')):                 # ролик ИИ-директора: кадры, черновик и финал решает он (director.py) — владельцу кнопку не шлём (владелец 2026-12-07: «пусть ИИ-директор финал тоже делает»)
+        pipeline.save_status(d, **{'shown_' + kind: mt}); return
     who = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]
     url = '/file?p=' + os.path.relpath(path, V)
     try:
