@@ -697,7 +697,7 @@ def director_tick(post):
 
 def scout_tick(post):
     """Разведчик (владелец 2026-12-08): держит запас из 5 карточек идей для ИИ-директора (_docs/14_разведчик.md). Включён, пока есть файл _pm/scout/on.
-    Будим, когда в запасе меньше 5 (карточка без строки «РЕШЕНИЕ ДИРЕКТОРА»), не чаще раза в 2 ч, с 9 до 23, и пока Озвучка свободна — Chrome у них общий."""
+    Будим, когда в запасе меньше 5 (карточка без строки «РЕШЕНИЕ ДИРЕКТОРА»), не чаще раза в 2 ч, с 9 до 23."""
     if 'scout' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'scout', 'on')): return
     sp = os.path.join(HERE, 'scout_state.json'); st = _load(sp, {}); now = time.time()
     if not 9 <= time.localtime(now).tm_hour < 23 or now - st.get('last', 0) < 2 * 3600 or busy('scout'): return
@@ -705,7 +705,7 @@ def scout_tick(post):
     for f in os.listdir(cd) if os.path.isdir(cd) else []:
         try: have += f.endswith('.md') and 'РЕШЕНИЕ ДИРЕКТОРА' not in open(os.path.join(cd, f), encoding='utf-8').read()
         except OSError: pass
-    if have >= 5 or any(busy(k) for k in TEAMS['voice']): return
+    if have >= 5: return                                                # Озвучку не ждём: тест 08.12 — оба работали в Chrome одновременно, каждый в своей вкладке
     st.update(last=now); json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False)
     dispatch({'id': 'sc%d' % (now * 1000), 'desk': 'scout', 'text': 'Заход Разведчика: в запасе %d из 5 карточек — добери %d и остановись. Прочитай _docs/14_разведчик.md: '
               'сначала свои авторы (scout.py channels → scan), потом лента Shorts, только смотреть. В конце — короткий отчёт.' % (have, 5 - have)}, post)
