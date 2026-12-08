@@ -344,6 +344,8 @@ def _advance(post):
     designer(post)
     try: director_tick(post)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'director:', e, flush=True)
+    try: scout_tick(post)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'scout:', e, flush=True)
     try: lessons()
     except Exception as e: print(time.strftime('%H:%M:%S'), 'lessons:', e, flush=True)
     long_glue(post); check_long_montage(post); long_en(post)
@@ -691,6 +693,19 @@ def director_tick(post):
     st.update(last=now, sig=sig); json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False)
     dispatch({'id': 'dr%d' % (now * 1000), 'desk': 'director', 'text': 'Обход ИИ-директора. Прочитай _docs/13_ии_директор.md и _pm/director/состояние.md, '
               'сделай следующий шаг по каждому своему ролику (`python3 _shared/_tools/director.py list`). Сейчас у тебя роликов в работе: %d.' % len(sig)}, post)
+
+
+def scout_tick(post):
+    """Разведчик (владелец 2026-12-08): листает ленту Shorts и пишет карточки идей ИИ-директору (_docs/14_разведчик.md). Включён, пока есть файл
+    _pm/scout/on. Не чаще 2 раз в день, между заходами ≥ 6 ч, с 9 до 23, и только когда Озвучка свободна — Chrome у них общий."""
+    if 'scout' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'scout', 'on')): return
+    sp = os.path.join(HERE, 'scout_state.json'); st = _load(sp, {}); now = time.time(); day = time.strftime('%Y-%m-%d')
+    if not 9 <= time.localtime(now).tm_hour < 23 or now - st.get('last', 0) < 6 * 3600 or busy('scout'): return
+    if st.get('day') == day and st.get('n', 0) >= 2: return
+    if any(busy(k) for k in TEAMS['voice']): return
+    st.update(last=now, day=day, n=(st.get('n', 0) if st.get('day') == day else 0) + 1); json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False)
+    dispatch({'id': 'sc%d' % (now * 1000), 'desk': 'scout', 'text': 'Заход Разведчика. Прочитай _docs/14_разведчик.md и сделай один обход: лента Shorts '
+              '(не больше 40 роликов, только смотреть), цифры, разбор лучших 3–5, карточки в _pm/scout/карточки/. В конце — короткий отчёт.'}, post)
 
 
 def autopilot(post):
