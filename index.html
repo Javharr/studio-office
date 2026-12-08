@@ -1366,7 +1366,7 @@ async function load(again) {
     chFilter(S);
     if (S.films) S.films = S.films.filter(f => !(DELDONE[f.id] && Date.now() - DELDONE[f.id] < 90000));
     (S.films || []).forEach(f => { const q = (S.takes || {})[f.id]; if (q && !f.taken) { f.taken = true; f.queued = q; f.stage = 'в очереди'; } });   // взят, стол пока занят прошлым — не «ждёт тебя»
-    (S.films || []).forEach(f => { if (f.ai && f.stage_i < 5) { if (f.needs_ok || (f.script && !f.taken)) f.stage = 'решает ИИ-директор'; f.needs_ok = false; f.taken = true; if (f.owner === 'you') f.owner = ''; } });   // ролик ИИ-директора ждёт его, а не владельца
+    (S.films || []).forEach(f => { if (f.ai && f.stage_i < 5) { if (f.needs_ok || (f.script && !f.taken)) f.stage = f.needs_ok || f.srev ? 'решает ИИ-директор' : 'сценарий пишется и проверяется'; f.needs_ok = false; f.taken = true; if (f.owner === 'you') f.owner = ''; } });   // ролик ИИ-директора ждёт его, а не владельца
     apply(); shopRetry(); }
   catch (e) { const off = document.getElementById('offline'); off.hidden = false; off.textContent = 'Нет связи с сайтом'; }
 }

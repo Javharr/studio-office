@@ -142,6 +142,8 @@ def films():
         if ps['stage_i'] <= 1 and not ps['taken']:                     # свободный сценарий — на странице «Ролики»
             try: item['script'] = open(os.path.join(d, 'сценарий.md'), encoding='utf-8').read()[:7000]
             except OSError: pass
+            try: item['srev'] = os.path.getmtime(os.path.join(d, 'script_review.md')) >= os.path.getmtime(os.path.join(d, 'сценарий.md'))   # Ревьюер сценариев уже посмотрел эту версию
+            except OSError: item['srev'] = False
         sheet = os.path.join(d, 'preview_sheet.png')
         if os.path.exists(sheet): item['sheet'] = '/file?p=%s&v=%d' % (os.path.relpath(sheet, V), os.path.getmtime(sheet)); item['sheet_t'] = os.path.getmtime(sheet)
         draft = os.path.join(d, 'draft.mp4')
