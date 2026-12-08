@@ -696,16 +696,19 @@ def director_tick(post):
 
 
 def scout_tick(post):
-    """Разведчик (владелец 2026-12-08): листает ленту Shorts и пишет карточки идей ИИ-директору (_docs/14_разведчик.md). Включён, пока есть файл
-    _pm/scout/on. Не чаще 2 раз в день, между заходами ≥ 6 ч, с 9 до 23, и только когда Озвучка свободна — Chrome у них общий."""
+    """Разведчик (владелец 2026-12-08): держит запас из 5 карточек идей для ИИ-директора (_docs/14_разведчик.md). Включён, пока есть файл _pm/scout/on.
+    Будим, когда в запасе меньше 5 (карточка без строки «РЕШЕНИЕ ДИРЕКТОРА»), не чаще раза в 2 ч, с 9 до 23, и пока Озвучка свободна — Chrome у них общий."""
     if 'scout' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'scout', 'on')): return
-    sp = os.path.join(HERE, 'scout_state.json'); st = _load(sp, {}); now = time.time(); day = time.strftime('%Y-%m-%d')
-    if not 9 <= time.localtime(now).tm_hour < 23 or now - st.get('last', 0) < 6 * 3600 or busy('scout'): return
-    if st.get('day') == day and st.get('n', 0) >= 2: return
-    if any(busy(k) for k in TEAMS['voice']): return
-    st.update(last=now, day=day, n=(st.get('n', 0) if st.get('day') == day else 0) + 1); json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False)
-    dispatch({'id': 'sc%d' % (now * 1000), 'desk': 'scout', 'text': 'Заход Разведчика. Прочитай _docs/14_разведчик.md и сделай один обход: лента Shorts '
-              '(не больше 40 роликов, только смотреть), цифры, разбор лучших 3–5, карточки в _pm/scout/карточки/. В конце — короткий отчёт.'}, post)
+    sp = os.path.join(HERE, 'scout_state.json'); st = _load(sp, {}); now = time.time()
+    if not 9 <= time.localtime(now).tm_hour < 23 or now - st.get('last', 0) < 2 * 3600 or busy('scout'): return
+    cd = os.path.join(V, '_pm', 'scout', 'карточки'); have = 0
+    for f in os.listdir(cd) if os.path.isdir(cd) else []:
+        try: have += f.endswith('.md') and 'РЕШЕНИЕ ДИРЕКТОРА' not in open(os.path.join(cd, f), encoding='utf-8').read()
+        except OSError: pass
+    if have >= 5 or any(busy(k) for k in TEAMS['voice']): return
+    st.update(last=now); json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False)
+    dispatch({'id': 'sc%d' % (now * 1000), 'desk': 'scout', 'text': 'Заход Разведчика: в запасе %d из 5 карточек — добери %d и остановись. Прочитай _docs/14_разведчик.md: '
+              'сначала свои авторы (scout.py channels → scan), потом лента Shorts, только смотреть. В конце — короткий отчёт.' % (have, 5 - have)}, post)
 
 
 def autopilot(post):
