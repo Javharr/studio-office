@@ -129,13 +129,6 @@ def notify(text, media=None, as_file=False):
     except Exception as e: print(time.strftime('%H:%M:%S'), 'telegram: ошибка —', e, flush=True)
 
 
-def running(desk):
-    """стол занят задачей САМОГО офиса (отметка WHO). Отметку «work», которую стол поставил себе через office.py и не снял, не считаем:
-    из-за неё ИИ-директор 08.12 не просыпался 40 мин после каждого обхода (владелец: «а чё за пауза у него?»)."""
-    c = (_load(AG, {}).get(desk) or {}).get(WHO)
-    return isinstance(c, dict) and c.get('status') == 'work' and time.time() - c.get('updated', 0) < 2400
-
-
 def busy(desk):
     m = [c for c in (_load(AG, {}).get(desk) or {}).values() if isinstance(c, dict) and time.time() - c.get('updated', 0) < 2400]
     return bool(m and m[0].get('status') == 'work')
@@ -685,7 +678,7 @@ def director_tick(post):
     или прошло 3 ч. Включён, пока есть файл _pm/director/on. Не чаще раза в час и только когда стол свободен."""
     if 'director' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'director', 'on')): return
     sp = os.path.join(HERE, 'director_state.json'); st = _load(sp, {}); now = time.time()
-    if now - st.get('last', 0) < 300 or running('director'): return
+    if now - st.get('last', 0) < 300 or 'director' in running: return
     sig = []
     for d in sorted(glob.glob(os.path.join(V, 'stickmen', 'drafts', '*', '.ai_director'))):   # не films_in_work: сценарий до «берём» там не виден
         d = os.path.dirname(d); ps = pipeline.state(d)
@@ -707,7 +700,7 @@ def scout_tick(post):
     Будим, когда в запасе меньше 5 (карточка без строки «РЕШЕНИЕ ДИРЕКТОРА»), не чаще раза в 2 ч, с 9 до 23."""
     if 'scout' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'scout', 'on')): return
     sp = os.path.join(HERE, 'scout_state.json'); st = _load(sp, {}); now = time.time()
-    if not 9 <= time.localtime(now).tm_hour < 23 or now - st.get('last', 0) < 2 * 3600 or running('scout'): return
+    if not 9 <= time.localtime(now).tm_hour < 23 or now - st.get('last', 0) < 2 * 3600 or 'scout' in running: return
     cd = os.path.join(V, '_pm', 'scout', 'карточки'); have = 0
     for f in os.listdir(cd) if os.path.isdir(cd) else []:
         try: have += f.endswith('.md') and 'РЕШЕНИЕ ДИРЕКТОРА' not in open(os.path.join(cd, f), encoding='utf-8').read()
