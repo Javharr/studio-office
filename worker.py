@@ -678,7 +678,7 @@ def director_tick(post):
     или прошло 3 ч. Включён, пока есть файл _pm/director/on. Не чаще раза в час и только когда стол свободен."""
     if 'director' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'director', 'on')): return
     sp = os.path.join(HERE, 'director_state.json'); st = _load(sp, {}); now = time.time()
-    if now - st.get('last', 0) < 300 or 'director' in running: return
+    if now - st.get('last', 0) < 300 or 'director' in running or held('director'): return
     sig = []
     for d in sorted(glob.glob(os.path.join(V, 'stickmen', 'drafts', '*', '.ai_director'))):   # не films_in_work: сценарий до «берём» там не виден
         d = os.path.dirname(d); ps = pipeline.state(d)
@@ -700,7 +700,7 @@ def scout_tick(post):
     Будим, когда в запасе меньше 5 (карточка без строки «РЕШЕНИЕ ДИРЕКТОРА»), не чаще раза в 2 ч, с 9 до 23."""
     if 'scout' not in DESKS or not os.path.exists(os.path.join(V, '_pm', 'scout', 'on')): return
     sp = os.path.join(HERE, 'scout_state.json'); st = _load(sp, {}); now = time.time()
-    if not 9 <= time.localtime(now).tm_hour < 23 or now - st.get('last', 0) < 2 * 3600 or 'scout' in running: return
+    if not 9 <= time.localtime(now).tm_hour < 23 or now - st.get('last', 0) < 2 * 3600 or 'scout' in running or held('scout'): return
     cd = os.path.join(V, '_pm', 'scout', 'карточки'); have = 0
     for f in os.listdir(cd) if os.path.isdir(cd) else []:
         try: have += f.endswith('.md') and 'РЕШЕНИЕ ДИРЕКТОРА' not in open(os.path.join(cd, f), encoding='utf-8').read()
@@ -1260,7 +1260,8 @@ def pause(e, err, post):
     """задача упёрлась в лимит Claude → в paused.json; после сброса офис продолжит её в той же сессии (unpause)."""
     desk = e['desk']; tries = e.get('tries', 0) + 1; reset = limit_reset(err)
     at = (reset + 120) if reset and reset > time.time() else time.time() + 20 * 60      # время сброса не сказали — пробуем раз в 20 мин
-    if (e.get('acc') or acc_of(desk)) == 'acc2':                         # лимит второго аккаунта: Ревьюеры и др. пока перейдут на основной
+    soft = bool(e.get('weekstop'))                                      # не кончился, а дошёл до порога week_stop — остаток бережём владельцу
+    if (e.get('acc') or acc_of(desk)) == 'acc2' and not soft:            # лимит второго аккаунта: Ревьюеры и др. пока перейдут на основной
         with lock: json.dump({'acc2': at}, open(ACC_LIM, 'w'))
     if tries > 15:                                                       # ~5 ч без толку — сдаёмся, пусть решает владелец
         post({'id': None if e.get('answered') else e['id'], 'desk': desk, 'role': 'bot', 'final': not e.get('answered'),
@@ -1272,14 +1273,48 @@ def pause(e, err, post):
         json.dump(ps_, open(PAUSED, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     hm = time.strftime('%H:%M', time.localtime(at))
     post({'id': None if e.get('answered') else e['id'], 'desk': desk, 'role': 'bot', 'final': not e.get('answered'),
-          'text': f'⏸ Кончился лимит Claude — работа на паузе. В {hm} продолжу сам с того места, где остановился.'})
+          'text': (f'⏸ Недельный лимит Claude дошёл до порога — остановился, остаток владельцу. {time.strftime("%d.%m", time.localtime(at))} в {hm} продолжу сам с того места.' if soft else
+                   f'⏸ Кончился лимит Claude — работа на паузе. В {hm} продолжу сам с того места, где остановился.')})
     mark(desk, 'wait', f'пауза до {hm}: лимит Claude'); event(f'{name(desk)}: пауза до {hm} — лимит Claude', 'info', desk=desk)
+    if soft: return
     if time.time() - LIMIT_TOLD[0] > 1800:                               # в Telegram — один раз, а не от каждого сотрудника
         LIMIT_TOLD[0] = time.time(); notify(f'⏸ Кончился лимит Claude — сотрудники на паузе. Продолжат сами примерно в {hm}. Рендер в очереди идёт дальше.')
 
 
 LIMIT_TOLD = [0]
 HOLD = os.path.join(HERE, 'hold.json')   # столы на паузе по слову владельца (лимит Google у Озвучки): {desk: {until, why, queue}}
+
+
+WEEK = os.path.join(HERE, 'week_usage.json')      # {'main': {'util': 0.88, 'reset': время, 't': когда видели}} — недельный лимит Claude из логов столов (rate_limit_event)
+WEEK_CFG = os.path.join(HERE, 'week_stop.json')   # {"stop": 0.92} — порог; 0 — выключить. Файла нет — 0.92
+
+
+def week_full(acc):
+    """недельный лимит аккаунта дошёл до порога (владелец 2026-12-10: «больше 92 % — анимации остановились и почти не ели»: токены нужны ему самому)."""
+    w = _load(WEEK, {}).get(acc) or {}; stop = _load(WEEK_CFG, {}).get('stop', 0.92)
+    return bool(stop) and w.get('util', 0) >= stop and w.get('reset', 0) > time.time()
+
+
+def week_note(e, info, post):
+    """claude сообщил, сколько недельного лимита занято (пишет с 75 %). Дошло до порога — все столы этого аккаунта на паузу до сброса; True — остановить и эту задачу."""
+    w = (info.get('unifiedWindows') or {}).get('seven_day') or (info if info.get('rateLimitType') == 'seven_day' else {})
+    if w.get('utilization') is None or not w.get('resetsAt'): return False
+    acc = e.get('acc') or acc_of(e['desk'])
+    with lock:
+        d = _load(WEEK, {}); d[acc] = {'util': w['utilization'], 'reset': w['resetsAt'], 't': time.time()}
+        json.dump(d, open(WEEK, 'w', encoding='utf-8'))
+    if not week_full(acc): return False
+    until = w['resetsAt'] + 120; why = 'недельный лимит Claude %d %% — остаток владельцу' % round(w['utilization'] * 100); new = False
+    with lock:
+        h = _load(HOLD, {})
+        for k in DESKS:
+            if staff_is_lap(k) == LAPNODE and (e.get('acc') or 'main') == ('acc2' if k in ACC2_DESKS else 'main') and (h.get(k) or {}).get('until', 0) < until:
+                h[k] = {'until': until, 'why': why, 'queue': (h.get(k) or {}).get('queue') or []}; new = True
+        if new: json.dump(h, open(HOLD, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    if new:
+        hm = time.strftime('%d.%m %H:%M', time.localtime(until))
+        event('Столы на паузе до %s — %s' % (hm, why), 'info'); notify('⏸ %s. Столы на паузе до %s, продолжат сами. Рендер в очереди идёт дальше. Твои сообщения столам работают.' % (why[0].upper() + why[1:], hm))
+    return not e.get('own')                                             # задачу, которую владелец дал сам, не обрываем
 
 
 def held(desk):
@@ -1328,6 +1363,10 @@ def follow(e, alive, post, until_answer):
     for ev, pos in tail(e['log'], e['pos'], alive):
         e['pos'] = pos
         if ev.get('session_id'): e['sid'] = ev['session_id']
+        if ev.get('type') == 'rate_limit_event':
+            if not e.get('weekstop') and not e.get('dead') and week_note(e, ev.get('rate_limit_info') or {}, post):
+                e['weekstop'] = (ev['rate_limit_info'].get('unifiedWindows') or {}).get('seven_day', ev['rate_limit_info'])['resetsAt']; bg(e); plat.kill(e['pid'], 15)
+            continue
         if ev.get('type') == 'assistant':
             acted = True
             u = (ev.get('message') or {}).get('usage') or {}             # длина истории сессии — сколько читает каждый шаг
@@ -1387,6 +1426,8 @@ def finish(e, final, handoffs, renderq, post):
             m2 = _load(SMETA, {}); m2[desk] = {'sid': e['sid'], 'film': e.get('film', ''), 'ctx': e.get('ctx') or (m2.get(desk) or {}).get('ctx', 0), 'acc': e.get('acc') or acc_of(desk)}
             json.dump(m2, open(SMETA, 'w', encoding='utf-8'), indent=1)
     err = None
+    if e.get('weekstop'):                                               # остановили сами: недельный лимит дошёл до порога — продолжит после сброса
+        pause(e, 'usage limit reached|%d' % e['weekstop'], post); jobs(drop=e['id']); return None
     if final and final.get('is_error') and is_limit(str(final.get('result') or '')):   # кончился лимит Claude — продолжим сами после сброса
         pause(e, str(final.get('result') or ''), post); jobs(drop=e['id']); return None
     if final is None: err = 'работа прервана (завис: 30 мин тишины после %d мин работы, или сбой)' % (TIMEOUT_LONG.get(desk, TIMEOUT) // 60)
@@ -1482,7 +1523,7 @@ def run_job(msg, post):
                CLAUDE_CODE_AUTO_COMPACT_WINDOW='300000')
     if acc_of(desk) == 'acc2': env['CLAUDE_CONFIG_DIR'] = ACC2                # второй аккаунт Claude — его лимит (staff.ACC2_DESKS)                 # история длиннее ~300k — Claude сам сжимает (каждое пробуждение перечитывает её целиком)   # vrender: рендер только после «Ок»
     mark(desk, 'work', msg['text'][:60]); event(f'{nm}: новая задача — {msg["text"][:70]}', 'start', desk=desk)
-    e = {'desk': desk, 'acc': acc_of(desk), 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
+    e = {'desk': desk, 'acc': acc_of(desk), 'own': msg.get('role') == 'user' and not msg.get('kind'), 'id': msg['id'], 'text': msg['text'][:80], 'log': os.path.join(LOGS, '%s-%s.jsonl' % (desk, msg['id'])), 'pos': 0, 't0': time.time(), 'sid': sid,
          'film': film or (desk_film(desk) if dept in STUDIO_DEPTS else ''), 'full': msg.get('task') or msg['text'][:4000], 'tries': msg.get('tries', 0)}
     final, handoffs, renderq, pr = None, [], [], None
     try:
