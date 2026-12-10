@@ -142,8 +142,18 @@ def recipe(film):
 LAP_OFF = os.path.join(HERE, 'lap_off.flag')   # владелец занял ноутбук (2026-11-30): пока файл лежит, ноутбуку рендер не раздаём; вернуть — удалить файл
 
 
+DEV_OFF = os.path.join(HERE, 'render_off.json')   # {"mac": время, "lap": время} — машина не рендерит до этого часа (владелец 2026-12-10: «на ноутбуке и на маке отключи до 20:00»); прошло — работает снова сама
+
+
+def dev_off(d):
+    """до какого часа машина выключена из рендера (unix-время); работает — 0."""
+    try: t = json.load(open(DEV_OFF)).get(d, 0); return t if t > time.time() else 0
+    except Exception: return 0
+
+
 def nolap(devs):
     if devs and os.path.exists(LAP_OFF): devs = [d for d in devs if d != 'lap'] or ['mac', 'pc']
+    if devs and any(dev_off(d) for d in devs): devs = [d for d in devs if not dev_off(d)] or ['pc']
     return devs
 
 

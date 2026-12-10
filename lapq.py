@@ -391,6 +391,13 @@ def tick(ctx):
         if j['state'] == 'running' and not (t and t.is_alive()):
             t = threading.Thread(target=run, args=(j['id'], ctx), daemon=True); THREADS[j['id']] = t; t.start()
         if j['state'] == 'assembling' and not (t and t.is_alive()): update(j['id'], state='running')   # офис перезапустили на сборке — повторить её
+    off = renders.dev_off('lap')                                        # render_off.json: ноутбук выключен из рендера до этого часа
+    if off:
+        for j in act:
+            if j['state'] == 'running':                                 # идущий — на паузу: run() сам остановит свой Blender, готовые кадры остаются, после паузы досчитает остальное
+                update(j['id'], state='queued', t_wait=off, note='пауза: рендер на ноутбуке выключен до ' + time.strftime('%H:%M', time.localtime(off)))
+                ctx['event'](f'Рендер: «{pipeline.title_of(os.path.join(DRAFTS, j["film"]))}» на паузе до {time.strftime("%H:%M", time.localtime(off))} — ноутбук выключен из рендера', 'info', desk='lap_edit')
+        return
     if act: return
     nx = next((j for j in sorted(q, key=lambda x: x.get('t_add', 0)) if j['state'] == 'queued' and j.get('t_wait', 0) < time.time() and recipe(j['film'])), None)
     if nx:
@@ -484,7 +491,7 @@ def _help(ctx, force=False):
             except Exception: pass                                          # ноутбук выключен — попробуем в следующий раз
         try: yield_longs()
         except Exception as e: print(time.strftime('%H:%M:%S'), 'lapq yield:', e, flush=True)
-        if not force and mac_busy(): HELP['next'] = time.time() + 60; return
+        if renders.dev_off('mac') or (not force and mac_busy()): HELP['next'] = time.time() + 60; return   # render_off.json: Мак не помогает
         try: names = renders._ssh('cmd /c dir /b %s 2>nul' % WQ, 25).split()
         except Exception: HELP['next'] = time.time() + 180; return          # ноутбук выключен
         for jid in names:
