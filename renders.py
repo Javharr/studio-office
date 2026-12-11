@@ -311,7 +311,7 @@ def pull(dev, out, frames):
     except Exception: return
     want = [n for n in ('%04d.png' % f for f in frames) if n in there]
     for i in range(0, len(want), 80):
-        subprocess.run('ssh -o BatchMode=yes %s "tar cf - -C %s/Videos/stickmen/_build/%s %s" | tar xf - -C "%s"' % (host, root, out, ' '.join(want[i:i + 80]), os.path.join(B, out)),
+        subprocess.run('ssh -o BatchMode=yes %s "tar cf - -C %s/Videos/stickmen/_build/%s %s" | tar xf - --keep-newer-files -C "%s"' % (host, root, out, ' '.join(want[i:i + 80]), os.path.join(B, out)),
                        shell=True, capture_output=True, timeout=1800)
 
 

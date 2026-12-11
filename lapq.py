@@ -244,7 +244,7 @@ def pc_render(jid, rc, out, args, a, b, mine):
 
 def pc_fetch(out, outp, a, b):
     names = ['%04d.png' % f for f in range(a, b + 1)]
-    try: pc_run('%s "tar -cf - -C D:/Videos/stickmen/_build/%s %s" | tar -xf - -C "%s"' % (SSHPC, out, ' '.join(names), outp), 1800, shell=True)
+    try: pc_run('%s "tar -cf - -C D:/Videos/stickmen/_build/%s %s" | tar -xf - --keep-newer-files -C "%s"' % (SSHPC, out, ' '.join(names), outp), 1800, shell=True)
     except Exception: pass
     return [n for n in names if not (os.path.exists(os.path.join(outp, n)) and os.path.getsize(os.path.join(outp, n)) > 0)]
 
@@ -529,7 +529,7 @@ def _help(ctx, force=False):
                 if not all(os.path.exists(os.path.join(outp, n)) and os.path.getsize(os.path.join(outp, n)) > 0 for n in names_):
                     raise RuntimeError('кадры %d–%d на Маке не отрендерились: %s' % (a, b, open(blog, 'rb').read()[-300:].decode('utf-8', 'replace')))
                 lst = os.path.join(HERE, 'logs', 'lapq_send.txt'); open(lst, 'w').write('\n'.join(names_) + '\n')
-                r = subprocess.run('COPYFILE_DISABLE=1 tar -cf - -C "%s" -T "%s" | ssh -o BatchMode=yes %s "tar -xf - -C C:/Videos/stickmen/_build/%s"' % (outp, lst, renders.LAP_SSH, out),
+                r = subprocess.run('COPYFILE_DISABLE=1 tar -cf - -C "%s" -T "%s" | ssh -o BatchMode=yes %s "tar -xf - --keep-newer-files -C C:/Videos/stickmen/_build/%s"' % (outp, lst, renders.LAP_SSH, out),
                                    shell=True, capture_output=True, timeout=3600)
                 if r.returncode: raise RuntimeError('кадры не ушли на ноутбук: ' + (r.stderr or b'').decode('utf-8', 'replace')[-200:])
                 renders._ssh('cmd /c ren %s\\%s done_%d_%d' % (jd, mine, a, b), 25)
