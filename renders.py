@@ -147,7 +147,10 @@ DEV_OFF = os.path.join(HERE, 'render_off.json')   # {"mac": время, "lap": �
 
 def dev_off(d):
     """до какого часа машина выключена из рендера (unix-время); работает — 0."""
-    try: t = json.load(open(DEV_OFF)).get(d, 0); return t if t > time.time() else 0
+    try:
+        t = json.load(open(DEV_OFF)).get(d, 0)                     # число — «до часа»; [с, до] — окно (владелец 11.12: Мак с 16:30 до 19:00)
+        if isinstance(t, list): return t[1] if t[0] <= time.time() < t[1] else 0
+        return t if t > time.time() else 0
     except Exception: return 0
 
 
