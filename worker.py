@@ -1237,6 +1237,14 @@ def tail(path, pos, alive):
 LIMIT = re.compile(r"hit your (?:\w+ )?limit|usage limit|limit reached|rate.?limit|resets? |quota|\b429\b|credit balance|overloaded", re.I)
 
 
+NETERR = re.compile(r"can't reach the api|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|network error|fetch failed|connection error|socket hang up", re.I)
+
+
+def is_net(text):
+    """сеть пропала посреди задачи (09.12.2026: три задачи Аниматоров упали с ENOTFOUND, офис их не повторил — ролики 187/188/190 стояли двое суток)."""
+    return bool(text) and bool(NETERR.search(text))
+
+
 def is_limit(text):
     return bool(text) and bool(LIMIT.search(text)) and 'login' not in text.lower()
 
@@ -1259,9 +1267,9 @@ def limit_reset(text):
 def pause(e, err, post):
     """задача упёрлась в лимит Claude → в paused.json; после сброса офис продолжит её в той же сессии (unpause)."""
     desk = e['desk']; tries = e.get('tries', 0) + 1; reset = limit_reset(err)
-    at = (reset + 120) if reset and reset > time.time() else time.time() + 20 * 60      # время сброса не сказали — пробуем раз в 20 мин
+    at = (reset + 120) if reset and reset > time.time() else time.time() + (5 if e.get('net') else 20) * 60      # время сброса не сказали — пробуем раз в 20 мин; нет сети — раз в 5
     soft = bool(e.get('weekstop'))                                      # не кончился, а дошёл до порога week_stop — остаток бережём владельцу
-    if (e.get('acc') or acc_of(desk)) == 'acc2' and not soft:            # лимит второго аккаунта: Ревьюеры и др. пока перейдут на основной
+    if (e.get('acc') or acc_of(desk)) == 'acc2' and not soft and not e.get('net'):            # лимит второго аккаунта: Ревьюеры и др. пока перейдут на основной
         with lock: json.dump({'acc2': at}, open(ACC_LIM, 'w'))
     if tries > 15:                                                       # ~5 ч без толку — сдаёмся, пусть решает владелец
         post({'id': None if e.get('answered') else e['id'], 'desk': desk, 'role': 'bot', 'final': not e.get('answered'),
@@ -1274,9 +1282,11 @@ def pause(e, err, post):
     hm = time.strftime('%H:%M', time.localtime(at))
     post({'id': None if e.get('answered') else e['id'], 'desk': desk, 'role': 'bot', 'final': not e.get('answered'),
           'text': (f'⏸ Недельный лимит Claude дошёл до порога — остановился, остаток владельцу. {time.strftime("%d.%m", time.localtime(at))} в {hm} продолжу сам с того места.' if soft else
+                   f'⏸ Нет связи с Claude (сеть) — в {hm} повторю сам с того места.' if e.get('net') else
                    f'⏸ Кончился лимит Claude — работа на паузе. В {hm} продолжу сам с того места, где остановился.')})
-    mark(desk, 'wait', f'пауза до {hm}: лимит Claude'); event(f'{name(desk)}: пауза до {hm} — лимит Claude', 'info', desk=desk)
-    if soft: return
+    why = 'нет связи с Claude' if e.get('net') else 'лимит Claude'
+    mark(desk, 'wait', f'пауза до {hm}: {why}'); event(f'{name(desk)}: пауза до {hm} — {why}', 'info', desk=desk)
+    if soft or e.get('net'): return
     if time.time() - LIMIT_TOLD[0] > 1800:                               # в Telegram — один раз, а не от каждого сотрудника
         LIMIT_TOLD[0] = time.time(); notify(f'⏸ Кончился лимит Claude — сотрудники на паузе. Продолжат сами примерно в {hm}. Рендер в очереди идёт дальше.')
 
@@ -1430,6 +1440,8 @@ def finish(e, final, handoffs, renderq, post):
         pause(e, 'usage limit reached|%d' % e['weekstop'], post); jobs(drop=e['id']); return None
     if final and final.get('is_error') and is_limit(str(final.get('result') or '')):   # кончился лимит Claude — продолжим сами после сброса
         pause(e, str(final.get('result') or ''), post); jobs(drop=e['id']); return None
+    if final and final.get('is_error') and is_net(str(final.get('result') or '')):     # нет связи с Claude — повторим сами через 5 мин (до 15 раз, дальше раз в 20 мин решает pause)
+        e['net'] = True; pause(e, '', post); jobs(drop=e['id']); return None
     if final is None: err = 'работа прервана (завис: 30 мин тишины после %d мин работы, или сбой)' % (TIMEOUT_LONG.get(desk, TIMEOUT) // 60)
     elif final.get('is_error'):
         r = str(final.get('result') or final.get('subtype') or 'ошибка')
