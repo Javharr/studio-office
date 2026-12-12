@@ -215,8 +215,10 @@ def fixed_ranges(d):
         txt = open(fx, encoding='utf-8', errors='replace').read()
     except OSError: return []
     rs = []
-    for m in re.finditer(r'кадр[а-я]*\s+(\d+)(?:\s*[–—-]\s*(\d+))?', txt, re.I):
-        a = int(m.group(1)); b = int(m.group(2) or a); rs.append((min(a, b), max(a, b)))
+    # 12.12 (191, четвёртый черновик из старых кадров): «кадры 227–348, 593–655, 691–728» — раньше бралось только первое 227–348; теперь весь список через «,» / «и»
+    for m in re.finditer(r'кадр[а-я]*\s+(\d+(?:\s*[–—-]\s*\d+)?(?:\s*(?:,|и)\s*\d+(?:\s*[–—-]\s*\d+)?)*)', txt, re.I):
+        for g in re.finditer(r'(\d+)(?:\s*[–—-]\s*(\d+))?', m.group(1)):
+            a = int(g.group(1)); b = int(g.group(2) or a); rs.append((min(a, b), max(a, b)))
     out = []
     for a, b in sorted(rs):
         if out and a <= out[-1][1] + 1: out[-1] = (out[-1][0], max(out[-1][1], b))
