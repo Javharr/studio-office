@@ -133,7 +133,18 @@ def kill_stale(outp):
 
 
 # ============================================================ ПК в помощь (ноутбук ходит на него сам по ssh)
-PCH = 'bohod@100.98.227.96'; PCB = 'D:\\Videos\\stickmen\\_build'; NOWIN = 0x08000000
+def _pc_host():
+    """адрес ПК для ssh (пользователь@адрес) — из OFFICE_PC_SSH: переменная окружения или .env рядом с офисом, в коде его нет."""
+    v = os.environ.get('OFFICE_PC_SSH', '')
+    if not v:
+        try:
+            for line in open(os.path.join(HERE, '.env'), encoding='utf-8'):
+                if line.startswith('OFFICE_PC_SSH='): v = line.strip().split('=', 1)[1]
+        except Exception: pass
+    return v or 'pcrender'                               # нет настройки — имя из ~/.ssh/config
+
+
+PCH = _pc_host(); PCB = 'D:\\Videos\\stickmen\\_build'; NOWIN = 0x08000000
 PCBL = 'C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe'
 
 

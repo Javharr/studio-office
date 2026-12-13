@@ -3,8 +3,8 @@
 Пиксельный офис: сотрудники (чаты Claude и скрипты) за столами, рендер на Mac/ПК/ноутбуке, ролики по этапам, «ждёт твоего OK».
 
 - Запуск: `python3 ~/projects/office/server.py` (или в Claude Code — конфиг `office` в `.claude/launch.json`).
-- Открыть: на Маке `http://localhost:8770`; с телефона/ПК/ноутбука через Tailscale `http://100.71.44.12:8770`
-  (или `http://macbook-air-javhar:8770`). На телефоне «Поделиться → На экран Домой» — открывается как приложение.
+- Открыть: на Маке `http://localhost:8770`; с телефона/ПК/ноутбука через Tailscale `http://<адрес Мака в Tailscale>:8770`
+  (или `http://<имя Мака>:8770`). На телефоне «Поделиться → На экран Домой» — открывается как приложение.
 - Чаты отмечаются: `python3 ~/projects/office/office.py work|wait|idle <стол> "задача" [--who "чат 1"]`.
   Столы: writer, voice, animator, farm (сам, по vrender), editor, boss (сам: ролики с кадрами-превью без финала).
 - Этап ролика берётся из папок: `drafts/NN_*` (сценарий.md → голоса golosa*.wav → preview_sheet.png) и `final/NN_*/*.mp4`.
