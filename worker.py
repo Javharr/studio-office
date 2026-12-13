@@ -690,11 +690,11 @@ def director_tick(post):
     gate = any(x[2] and prev.get(x[0]) != x for x in sig)   # 11.12: сам этот ролик изменился и ждёт решения. Было «ждёт любой + изменился любой»: отложенный №185 вечно ждал, и директора будило каждое изменение у остальных (22 обхода в день)
     #             # ролик дошёл до его решения (сценарий, кадры, черновик) — не держим час (владелец 2026-12-05: «а чё он стоит?»)
     if not gate and now - st.get('last', 0) < 3600: return              # остальное — не чаще раза в час (токены)
-    if sig == st.get('sig') and len(sig) >= 2 and now - st.get('last', 0) < 3 * 3600: return
+    if sig == st.get('sig') and len(sig) >= 5 and now - st.get('last', 0) < 3 * 3600: return
     if sig == st.get('sig') and now - st.get('last', 0) < 3600: return          # роликов меньше двух, но идея уже у Сценариста — ждём час
     st.update(last=now, sig=sig); json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False)
     dispatch({'id': 'dr%d' % (now * 1000), 'desk': 'director', 'text': 'Обход ИИ-директора. Прочитай _docs/13_ии_директор.md и _pm/director/состояние.md, '
-              'сделай следующий шаг по каждому своему ролику (`python3 _shared/_tools/director.py list`). Сейчас у тебя роликов в работе: %d.' % len(sig)}, post)
+              'сделай следующий шаг по каждому своему ролику (`python3 _shared/_tools/director.py list`). Сейчас у тебя роликов в работе: %d из 5; цель владельца (13.12) — 2 готовых шорта в день: меньше пяти — бери новую идею.' % len(sig)}, post)
 
 
 def scout_tick(post):
