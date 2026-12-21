@@ -306,7 +306,7 @@ TEAMS = {'voice': ('voice', 'voice2'), 'animator': ('animator', 'animator2', 'an
          'reviewer': ('reviewer', 'reviewer2', 'reviewer3'), 'designer': ('designer', 'designer2')}
 ROLE = {'voice': ('Озвучка', VOICE, True, ('opus', 'medium')), 'animator': ('Аниматор', ANIM, False, ('opus', 'high')),
         'editor': ('Монтажёр', EDIT, False, ('opus', 'medium')), 'reviewer': ('Ревьюер', REVIEW, False, ('opus', 'high')),
-        'designer': ('3D-дизайнер', DESIGN, False, ('claude-fable-5-2', 'medium'))}   # Fable 5.2, medium (владелец, 2026-12-03: «давай лучше фейбл медиум, токенов может не хватить»); было Opus 5.5 с 2026-11-14      # роль → (имя, правила, нужен ли браузер, (модель, усилие))
+        'designer': ('3D-дизайнер', DESIGN, False, ('opus', 'high'))}   # Opus 5.5 high (владелец, 2026-12-21: «всех с Фейбла на Опус 5.5 хай»); было Fable 5.2 medium (владелец, 2026-12-03: «давай лучше фейбл медиум, токенов может не хватить»); было Opus 5.5 с 2026-11-14      # роль → (имя, правила, нужен ли браузер, (модель, усилие))
 
 
 def team(role):
@@ -401,8 +401,9 @@ DESKS['cover'] = ('Художник обложек', 'studio', VIDEOS, COVER, Tr
 # На нём столы полегче, чтобы не тратить лимит основного; Аниматоры и Озвучка — на основном (у Pro лимит в разы меньше).
 ACC2 = os.path.expanduser('~/.claude-acc2')
 ACC2_DESKS = set()       # подписка второго аккаунта закончилась — все столы на основном (владелец, 2026-11-12); было {'animator3', 'designer', 'designer2'} if os.path.exists(os.path.join(ACC2, '.claude.json')) else set()
-MODELS = {'writer': ('claude-fable-5-2', 'medium'), 'pm': ('opus', 'medium'), 'cover': ('opus', 'high'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids},
-          'lwriter': ('claude-fable-5-2', 'high'), 'lanim': ('opus', 'high'), 'lanim2': ('opus', 'high')}   # лонг: сценарист и аниматор — Opus high (владелец, 2026-11-11)   # стол → (модель, усилие); остальные — по умолчанию
+MODELS = {'writer': ('opus', 'high'),   # 2026-12-21: все бывшие Fable-столы → Opus 5.5 high (владелец)
+          'pm': ('opus', 'medium'), 'cover': ('opus', 'high'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids},
+          'lwriter': ('opus', 'high'), 'lanim': ('opus', 'high'), 'lanim2': ('opus', 'high')}   # лонг: сценарист и аниматор — Opus high (владелец, 2026-11-11)   # стол → (модель, усилие); остальные — по умолчанию
 NEXT = {k: 'editor' for k in TEAMS['animator']}           # конвейер; сценарий → Озвучка и голоса → Аниматор офис передаёт сам (pipeline.py)
 HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa',)}
 
