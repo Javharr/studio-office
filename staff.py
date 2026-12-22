@@ -548,3 +548,5 @@ WRITERS = ('writer', 'lap_writer', 'labwriter')           # все Сценар�
 
 def dept_desks(dept):
     return [k for k, v in DESKS.items() if v[1] == dept]
+
+for _d in DESKS: MODELS.setdefault(_d, (OPUS, 'medium'))   # столы без своей строки — тоже Opus 5.6 (владелец 2026-12-22: «все агенты»)
