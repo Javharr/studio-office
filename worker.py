@@ -876,6 +876,39 @@ def loop_seam_note(d, f):
     except Exception as e: print('loopseam:', f, e, flush=True); return ''
 
 
+def self_check(post, d, st, title, anim, mt):
+    """самопроверка Аниматора (владелец 2026-12-22, проба «меньше кругов правок»): первый черновик шорта он сам смотрит по кадрам ДО Ревьюера и чинит.
+    Один раз на ролик. True — можно отдавать Ревьюеру. Выключить: файл selfcheck_off рядом с worker.py. Итог Аниматора — drafts/<ролик>/self_check.md."""
+    f = os.path.basename(d); sc = os.path.join(d, 'self_check.md')
+    if os.path.exists(os.path.join(HERE, 'selfcheck_off')) or st.get('dreview_req') or st.get('fix_draft'): return True   # ролик уже был у Ревьюера / на правках — как раньше
+    if st.get('self_done'):                                             # проверил; были правки — ждём новый черновик (не дольше 12 ч)
+        return st.get('self_wait') != mt or time.time() - st.get('self_done', 0) > 43200
+    if not st.get('self_t'):
+        if not idle(anim): return time.time() - mt > 7200               # Аниматор занят другим: ждём до 2 ч, потом сразу Ревьюеру
+        jid = 'sc%d' % (time.time() * 1000); pipeline.save_status(d, self_t=time.time(), self_job=jid)
+        post({'desk': anim, 'role': 'bot', 'film': f, 'text': f'👀 Черновик «{title}» готов — сначала смотрю его сам по кадрам.'})
+        dispatch({'id': jid, 'desk': anim, 'film': f, 'text':
+                  f'САМОПРОВЕРКА ЧЕРНОВИКА «{title}» — до Ревьюера, один раз. Цель — поймать самому всё, за что ролик вернули бы на круг.\n'
+                  f'1) python3 _shared/_tools/viewer_frames.py stickmen/drafts/{f}/draft.mp4 — открой листы viewer/flow_*.jpg подряд (все), крупные close_* — на планах с вещами и лицами; действия (берёт, падает, летит) нарежь гуще: ffmpeg fps=10.\n'
+                  f'2) На каждом плане проверь глазами: рука или вещь сквозь тело / мебель; вещь висит, прыгает, пропадает; ноги не на опоре, едут; герой обрезан, мелкий, спиной на своей реплике; лицо закрыто; движение рывком или замер дольше 2,5 с; надпись на лице или оборвана; первый кадр — понятный конфликт; петля и хвост после панча; действие понятно без сценария.\n'
+                  f'3) Грубое и заметное зрителю исправь сразу в сцене (мелочи — одной строкой в fixes_left.md), пересними stills исправленных мест и посмотри их; потом stickmen/drafts/{f}/fixed.md: «0:05 (кадры 169–173) — что было → что стало».\n'
+                  f'4) Итог — stickmen/drafts/{f}/self_check.md: первая строка «САМОПРОВЕРКА: ЧИСТО» или «САМОПРОВЕРКА: ИСПРАВЛЕНО», дальше что нашёл, с секундами. Рендер сам не ставь: офис пересчитает исправленные кадры и отдаст черновик Ревьюеру.'}, post)
+        event(f'{name(anim)}: сам смотрит черновик «{title}» до Ревьюера', 'handoff', desk=anim)
+        return False
+    fresh = os.path.exists(sc) and os.path.getmtime(sc) >= st['self_t']
+    if not fresh or not idle(anim):                                     # ещё смотрит; молчит больше 3 ч и свободен — не держим ролик
+        if idle(anim) and time.time() - st['self_t'] > 10800: pipeline.save_status(d, self_done=time.time(), self_wait=0); return True
+        return False
+    fixed = bool(re.search(r'САМОПРОВЕРКА:\s*ИСПРАВЛ', open(sc, encoding='utf-8', errors='replace').read(), re.I))
+    pipeline.save_status(d, self_done=time.time(), self_wait=mt if fixed else 0)
+    if not fixed: event(f'{name(anim)}: сам проверил черновик «{title}» — чисто', 'done', desk=anim); return True
+    prs = pipeline.fixed_ranges(d)
+    if LAPNODE: lapq.add(f, 'draft', None, part=[list(r) for r in (prs or [(1, 10 ** 6)])])
+    else: renders.add(f, 'draft', None, **({'same': pipeline.same_of(prs, (renders.recipe(f) or {}).get('end') or prs[-1][1])} if prs else {}))
+    event(f'{name(anim)}: нашёл и исправил ошибки в черновике «{title}» — пересчёт', 'handoff', desk=anim)
+    return False
+
+
 def check_long_draft(post, d, st, title):
     """черновик эпизода лонга → Ревьюер смотрит видео до владельца (на видео недочёты видно лучше, чем на кадрах). Один круг на версию.
     ПРАВКИ → Аниматору (дальше как правки черновика: кадры исправленных мест → владельцу). ОК → True: показать черновик владельцу с заметкой."""
@@ -884,6 +917,7 @@ def check_long_draft(post, d, st, title):
     anim = st.get('desk') if st.get('desk') in TEAMS['animator'] else ('lanim' if lg else TEAMS['animator'][0])
     if st.get('dreview_done') == mt: return True
     if time.time() - mt < 60: return False                              # видео ещё пишется
+    if not lg and not self_check(post, d, st, title, anim, mt): return False   # шорт: сначала Аниматор сам
     rvd = st.get('dreview_desk') if st.get('dreview_desk') in TEAMS['reviewer'] else None
     if st.get('dreview_req') != mt or (st.get('dreview_job') not in jobs() and rvd and idle(rvd) and not any(x.get('desk') == rvd for x in _load(PAUSED, []))
                                        and not (os.path.exists(rv) and os.path.getmtime(rv) >= st.get('dreview_t', 0)) and time.time() - st.get('dreview_t', 0) > 300):
@@ -1298,12 +1332,12 @@ HOLD = os.path.join(HERE, 'hold.json')   # столы на паузе по сл�
 
 
 WEEK = os.path.join(HERE, 'week_usage.json')      # {'main': {'util': 0.88, 'reset': время, 't': когда видели}} — недельный лимит Claude из логов столов (rate_limit_event)
-WEEK_CFG = os.path.join(HERE, 'week_stop.json')   # {"stop": 0.92} — порог; 0 — выключить. Файла нет — 0.92
+WEEK_CFG = os.path.join(HERE, 'week_stop.json')   # {"stop": 0.92} — порог; 0 — выключить. Файла нет — 0.97 (владелец 2026-12-22; было 0.92)
 
 
 def week_full(acc):
     """недельный лимит аккаунта дошёл до порога (владелец 2026-12-10: «больше 92 % — анимации остановились и почти не ели»: токены нужны ему самому)."""
-    w = _load(WEEK, {}).get(acc) or {}; stop = _load(WEEK_CFG, {}).get('stop', 0.92)
+    w = _load(WEEK, {}).get(acc) or {}; stop = _load(WEEK_CFG, {}).get('stop', 0.97)
     return bool(stop) and w.get('util', 0) >= stop and w.get('reset', 0) > time.time()
 
 
