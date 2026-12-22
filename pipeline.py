@@ -73,6 +73,8 @@ def title_of(d):
         m = re.search(r'«([^»]+)»', open(os.path.join(d, 'сценарий.md'), encoding='utf-8').readline())
         if m: return m.group(1)
     except Exception: pass
+    try: return re.search(r'«([^»]+)»', open(os.path.join(d, 'идея.md'), encoding='utf-8').readline()).group(1)   # сценария ещё нет (один Аниматор)
+    except Exception: pass
     return key.replace('_', ' ')
 
 
@@ -94,6 +96,18 @@ def described(fin):
 def final_mp4(d):
     fin = final_dir(d); v = glob.glob(os.path.join(fin, '*.mp4')) if fin else []
     return max(v, key=os.path.getmtime) if v else None
+
+
+SOLO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'solo_on')   # «один Аниматор — весь ролик» (владелец 2026-12-22): есть файл — новые шорты идут так
+
+
+def is_solo(d): return os.path.exists(os.path.join(d, '.solo'))
+
+
+def solo_fit(f):
+    """подходит ли ролик: шорт Blocky Life без готовых голосов (лонги и Blocky Lab — прежним конвейером)."""
+    f = os.path.basename(f or ''); d = os.path.join(DRAFTS, f)
+    return bool(f) and os.path.exists(SOLO) and os.path.isdir(d) and bool(re.match(r'\d', f)) and not glob.glob(os.path.join(d, 'golosa*.wav')) and status(d).get('desk') not in TEAMS['voice']
 
 
 def state(d):
@@ -145,6 +159,9 @@ def state(d):
             out.update(stage='кадры ждут OK', stage_i=3, owner='you', next='Посмотреть кадры-превью', needs_ok=True, review='preview')
         else:
             out.update(stage='кадры на проверке', stage_i=3, owner=st.get('review_desk') if st.get('review_desk') in TEAMS.get('reviewer', ()) else TEAMS['reviewer'][0], next='Проверить кадры-превью', review='preview')
+    elif is_solo(d) and not golosa:                                     # один Аниматор ведёт весь ролик: сценарий и голоса делает сам (worker.solo_tick)
+        who = st.get('desk') if st.get('desk') in TEAMS['animator'] else ''
+        out.update(stage='сценарий и голоса' if who else 'ждёт свободного Аниматора', stage_i=2, owner=who, next='Сценарий и голоса (ведёт весь ролик сам)' if who else '')
     elif golosa:
         who = st.get('desk') if st.get('desk') in TEAMS['animator'] else TEAMS['animator'][0]     # кто из аниматоров (свободного выбирает worker)
         out.update(stage='сцена', stage_i=3, owner=who, next='Делать сцену и кадры-превью')
