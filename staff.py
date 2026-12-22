@@ -304,9 +304,10 @@ ENDING = ('КОНЦОВКА НЕ ОБРЫВАЕТСЯ (владелец, 2026-11
 LONG_ANIMS = ('lanim', 'lanim2')                                         # Аниматоры лонгов: два стола, чтобы разные лонги шли одновременно (владелец 2026-11-21: «добавь второго аниматора для лонга»)
 TEAMS = {'voice': ('voice', 'voice2'), 'animator': ('animator', 'animator2', 'animator3', 'lanim', 'lanim2'), 'editor': ('editor', 'editor2', 'editor3'),
          'reviewer': ('reviewer', 'reviewer2', 'reviewer3'), 'designer': ('designer', 'designer2')}
-ROLE = {'voice': ('Озвучка', VOICE, True, ('opus', 'medium')), 'animator': ('Аниматор', ANIM, False, ('opus', 'high')),
-        'editor': ('Монтажёр', EDIT, False, ('opus', 'medium')), 'reviewer': ('Ревьюер', REVIEW, False, ('opus', 'high')),
-        'designer': ('3D-дизайнер', DESIGN, False, ('opus', 'high'))}   # Opus 5.5 high (владелец, 2026-12-21: «всех с Фейбла на Опус 5.5 хай»); было Fable 5.2 medium (владелец, 2026-12-03: «давай лучше фейбл медиум, токенов может не хватить»); было Opus 5.5 с 2026-11-14      # роль → (имя, правила, нужен ли браузер, (модель, усилие))
+OPUS = 'claude-opus-5-6'   # владелец 2026-12-22: «все агенты под Опус 5.6». Полный id: короткое 'opus' в Claude Code 2.1.332 — ещё 5.5. Новая модель — менять только здесь
+ROLE = {'voice': ('Озвучка', VOICE, True, (OPUS, 'medium')), 'animator': ('Аниматор', ANIM, False, (OPUS, 'high')),
+        'editor': ('Монтажёр', EDIT, False, (OPUS, 'medium')), 'reviewer': ('Ревьюер', REVIEW, False, (OPUS, 'high')),
+        'designer': ('3D-дизайнер', DESIGN, False, (OPUS, 'high'))}   # Opus 5.5 high (владелец, 2026-12-21: «всех с Фейбла на Опус 5.5 хай»); было Fable 5.2 medium (владелец, 2026-12-03: «давай лучше фейбл медиум, токенов может не хватить»); было Opus 5.5 с 2026-11-14      # роль → (имя, правила, нужен ли браузер, (модель, усилие))
 
 
 def team(role):
@@ -401,9 +402,9 @@ DESKS['cover'] = ('Художник обложек', 'studio', VIDEOS, COVER, Tr
 # На нём столы полегче, чтобы не тратить лимит основного; Аниматоры и Озвучка — на основном (у Pro лимит в разы меньше).
 ACC2 = os.path.expanduser('~/.claude-acc2')
 ACC2_DESKS = set()       # подписка второго аккаунта закончилась — все столы на основном (владелец, 2026-11-12); было {'animator3', 'designer', 'designer2'} if os.path.exists(os.path.join(ACC2, '.claude.json')) else set()
-MODELS = {'writer': ('opus', 'high'),   # 2026-12-21: все бывшие Fable-столы → Opus 5.5 high (владелец)
-          'pm': ('opus', 'medium'), 'cover': ('opus', 'high'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids},
-          'lwriter': ('opus', 'high'), 'lanim': ('opus', 'high'), 'lanim2': ('opus', 'high')}   # лонг: сценарист и аниматор — Opus high (владелец, 2026-11-11)   # стол → (модель, усилие); остальные — по умолчанию
+MODELS = {'writer': (OPUS, 'high'),   # 2026-12-21: все бывшие Fable-столы → Opus 5.5 high (владелец)
+          'pm': (OPUS, 'medium'), 'cover': (OPUS, 'high'), **{k: ROLE[r][3] for r, ids in TEAMS.items() for k in ids},
+          'lwriter': (OPUS, 'high'), 'lanim': (OPUS, 'high'), 'lanim2': (OPUS, 'high')}   # лонг: сценарист и аниматор — Opus high (владелец, 2026-11-11)   # стол → (модель, усилие); остальные — по умолчанию
 NEXT = {k: 'editor' for k in TEAMS['animator']}           # конвейер; сценарий → Озвучка и голоса → Аниматор офис передаёт сам (pipeline.py)
 HANDOFF_TO = {'studio': ('writer', 'voice', 'animator', 'editor'), 'work': ('qa',)}
 
@@ -452,7 +453,7 @@ DIRECTOR = ('ИИ-директор студии (владелец, 2026-12-05: �
             'Сам не анимируешь и не пишешь сценарии — решаешь и проверяешь. Отвечай коротко, по-русски.')
 DESKS['writer'] = (*DESKS['writer'][:3], DESKS['writer'][3] + IDEA_W, *DESKS['writer'][4:])
 DESKS['director'] = ('ИИ-директор', 'studio', VIDEOS, DIRECTOR, False)
-MODELS['director'] = ('opus', 'high')   # владелец 2026-12-05: «оставь директора опус хай»
+MODELS['director'] = (OPUS, 'high')   # владелец 2026-12-05: «оставь директора опус хай»
 SCOUT = ('Разведчик студии (владелец, 2026-12-08: «ИИ-агент, который будет смотреть шортсы, искать подходящее видео по лайкам и скачивать его; потом отдаёт '
          'ИИ-директору с идеей»). Перед любым действием прочитай _docs/14_разведчик.md и действуй строго по нему: листаешь ленту Shorts в Claude in Chrome '
          '(основной профиль, deviceId 4aadf736-d666-4076-8a7b-94ff7b817fd8), считаешь цифры и разбираешь ролики командой `python3 _shared/_tools/scout.py …`, '
@@ -460,7 +461,7 @@ SCOUT = ('Разведчик студии (владелец, 2026-12-08: «ИИ-
          'не проходишь — останавливаешься и пишешь владельцу. Берём идею, не ролик: чужие кадры, реплики и музыка в наши ролики не идут. Код не правишь, '
          'роликов не ведёшь, Сценаристу и директору не пишешь. Отвечай коротко, по-русски.')
 DESKS['scout'] = ('Разведчик', 'studio', VIDEOS, SCOUT, True)
-MODELS['scout'] = ('claude-sonnet-5-5', 'medium')   # владелец 2026-12-08: «под соннет 5.5»
+MODELS['scout'] = (OPUS, 'medium')   # 2026-12-22: все столы на Opus 5.6; раньше:   # владелец 2026-12-08: «под соннет 5.5»
 # свой Сценарист ноутбука (владелец, 2026-11-15: «создай ему сценариста») — идеи и сценарии без Мака; номера роликов — от 500, чтобы не совпасть с Маком
 DESKS['lap_writer'] = ('Сценарист · ноутбук', 'lap', VIDEOS, DESKS['writer'][3] + LAP_NOTE + (
     '\n\nНОМЕРА РОЛИКОВ НА НОУТБУКЕ: твои ролики нумеруются с 500 (500, 501, …) — следующий свободный номер от 500 по папкам C:/Videos/stickmen/drafts/, '
