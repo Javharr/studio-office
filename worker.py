@@ -9,7 +9,7 @@
 import glob, json, os, queue, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC2_DESKS, SHORT_COVERS, LONG_ANIMS
+from staff import DESKS, MODELS, NEXT, HANDOFF_TO, TEAMS, VIDEOS as V, ACC2, ACC2_DESKS, SHORT_COVERS, LONG_ANIMS, SOLO as SOLO_RULES, VOICE as VOICE_RULES
 import pipeline
 import renders
 import longs
@@ -275,6 +275,8 @@ def _advance(post):
               and (pipeline.status(d).get('desk') in staff_ or pipeline.status(d).get('asked') in staff_)]
     for d, ps in fw:
         f = os.path.basename(d); st = pipeline.status(d); title = pipeline.title_of(d)
+        if ps['stage'] == 'озвучка' and st.get('script_ok') and not LAPNODE and pipeline.solo_fit(f):   # новый шорт → одному Аниматору целиком (solo_tick)
+            solo_mark(f); continue
         if ps['stage'] == 'озвучка' and st.get('script_ok') and st.get('desk') not in TEAMS['voice'] and st.get('asked') not in TEAMS['voice']:
             if pipeline.long_of(f):                                     # эпизод лонга: план одобрен, эпизоды по порядку, не больше LONG_ACTIVE за раз
                 if not long_turn(f, fw): continue
@@ -341,6 +343,8 @@ def _advance(post):
             event(f'«{title}» готов полностью: видео, проверка и описание', 'done', desk=RENDER_DESK if LAPNODE else 'editor')
             threading.Thread(target=notify_ready, args=(d, title), daemon=True).start()
     if LAPNODE: return                                                  # дальше — только Мак: дизайнеры, лонги, обложки
+    try: solo_tick(post)
+    except Exception as e: print(time.strftime('%H:%M:%S'), 'solo:', e, flush=True)
     designer(post)
     try: director_tick(post)
     except Exception as e: print(time.strftime('%H:%M:%S'), 'director:', e, flush=True)
@@ -876,6 +880,63 @@ def loop_seam_note(d, f):
     except Exception as e: print('loopseam:', f, e, flush=True); return ''
 
 
+SOLO_MAX = 3                                                            # роликов «один Аниматор» сразу; пока ни один не дошёл до черновика — 1
+
+
+def solo_mark(f):
+    d = os.path.join(DRAFTS, os.path.basename(f)); open(os.path.join(d, '.solo'), 'a').close()
+    pipeline.save_status(d, script_ok=True, since=time.time())
+
+
+def solo_tick(post):
+    """один Аниматор ведёт шорт целиком (владелец 2026-12-22). Метка — файл .solo в папке ролика; новые шорты получают её, пока есть файл solo_on.
+    Шаг 1 — сценарий и голоса, шаг 2 — сцена и кадры (двумя задачами: одна не влезает в таймаут). Замолчал — напоминаем до 3 раз, потом пишем владельцу."""
+    films = [(d, ps) for d, ps in pipeline.films_in_work() if pipeline.is_solo(d) and not os.path.exists(os.path.join(d, '.postponed')) and not os.path.exists(os.path.join(d, '.later'))]
+    proven = any(pipeline.status(os.path.dirname(p)).get('shown_draft') for p in glob.glob(os.path.join(DRAFTS, '*', '.solo')))
+    now = time.time(); act = 0; wait = []
+    for d, ps in films:
+        f = os.path.basename(d); st = pipeline.status(d); who = st.get('desk'); title = pipeline.title_of(d)
+        if who not in TEAMS['animator']:
+            if ps['stage_i'] < 4: wait.append((d, f, st, title))
+            continue
+        if ps['stage_i'] < 4 and not ps.get('needs_ok'): act += 1
+        if ps['stage'] not in ('сценарий и голоса', 'сцена'): continue
+        if not idle(who) or held(who) or checks_pending(d) or any(x['desk'] == who and pid_alive(x['pid']) for x in bg().values()) or any(x.get('desk') == who for x in _load(PAUSED, [])): continue
+        step = 2 if ps['stage'] == 'сцена' else 1
+        if step == 2 and st.get('solo_step') != 2:                      # голоса готовы → сразу сцена
+            g = max(glob.glob(os.path.join(d, 'golosa*.wav')), key=os.path.getmtime)
+            if now - os.path.getmtime(g) > 30: solo_send(post, d, f, title, who, 2)
+        elif now - max(st.get('solo_t', 0), st.get('since', 0)) > 900:
+            n = st.get('solo_try', 0) + 1
+            if n <= 3: solo_send(post, d, f, title, who, step, n)
+            elif not st.get('solo_stop'):
+                pipeline.save_status(d, solo_stop=True); event(f'{name(who)}: «{title}» стоит — три напоминания не помогли', 'info', desk=who)
+                notify(f'⚠️ «{title}» стоит на этапе «{ps["stage"]}»: {name(who)} не закончил после трёх напоминаний.')
+    for d, f, st, title in wait:
+        if act >= (SOLO_MAX if proven else 1): break
+        w = st.get('want_anim'); who = (w if idle(w) else None) if w in TEAMS['animator'] and w not in LONG_ANIMS else free('animator', f)
+        if not who or held(who): continue
+        act += 1; pipeline.save_status(d, desk=who, asked=who, since=now)
+        solo_send(post, d, f, title, who, 1)
+        event(f'{name(who)} взял «{title}» целиком: сценарий, голоса, сцена, проверка', 'handoff', desk=who, to=who)
+
+
+def solo_send(post, d, f, title, who, step, n=0):
+    pipeline.save_status(d, solo_step=step, solo_t=time.time(), solo_try=n)
+    p = f'stickmen/drafts/{f}/'
+    if step == 1:
+        have = os.path.exists(os.path.join(d, 'сценарий.md'))
+        t = (f'Ты ведёшь ролик «{title}» целиком, один. Прочитай _docs/15_один_аниматор.md. ШАГ 1 из 2 — сценарий и голоса. '
+             + (f'Сценарий уже одобрен: {p}сценарий.md — реплики и историю не меняй, продумай по нему кадры. ' if have else f'Идея: {p}идея.md. Напиши {p}сценарий.md. ')
+             + f'Запиши голоса, проверь Whisper и сохрани {p}golosa.wav. Есть golosa.wav — закончи ответ: сцену офис поручит тебе следующим сообщением.')
+    else:
+        t = (f'«{title}», ШАГ 2 из 2 — сцена (_docs/15_один_аниматор.md): сценарий {p}сценарий.md, голоса {p}golosa.wav. Построй сцену, посмотри её сам и отдай кадры-превью, render.json и сборку. '
+             'Ревьюера на кадрах нет — ты последний, кто их проверяет до показа.')
+    if n: t = f'Продолжи с места, где остановился (напоминание {n} из 3): посмотри, что уже есть в {p} и в stickmen/_build, готовое не переделывай. ' + t
+    post({'desk': who, 'role': 'bot', 'film': f, 'text': ('🔁 Продолжаю' if n else '🎬 Веду целиком') + f' «{title}»: ' + ('сценарий и голоса.' if step == 1 else 'сцена и кадры.')})
+    dispatch({'id': 'so%d' % (time.time() * 1000), 'desk': who, 'film': f, 'kind': 'take', 'text': t}, post)
+
+
 def self_check(post, d, st, title, anim, mt):
     """самопроверка Аниматора (владелец 2026-12-22, проба «меньше кругов правок»): первый черновик шорта он сам смотрит по кадрам ДО Ревьюера и чинит.
     Один раз на ролик. True — можно отдавать Ревьюеру. Выключить: файл selfcheck_off рядом с worker.py. Итог Аниматора — drafts/<ролик>/self_check.md."""
@@ -1046,6 +1107,8 @@ def check_frames(post, d, st, title):
                 and time.time() - st.get('fix_t', 0) > 600): pipeline.save_status(d, reviewed=mt, fix_sheet=None)   # не пересохранил — решает владелец
         return
     if time.time() - mt < 30 or not idle(anim): return                  # аниматор ещё пишет кадры
+    if pipeline.is_solo(d):                                             # один Аниматор: кадры проверил сам, Ревьюер — один раз, на черновике
+        pipeline.save_status(d, reviewed=mt); event(f'{name(anim)}: кадры «{title}» готовы, проверил сам', 'done', desk=anim); return
     n = len(glob.glob(os.path.join(d, 'stills', '*.png'))); rvd = st.get('review_desk') if st.get('review_desk') in TEAMS['reviewer'] else TEAMS['reviewer'][0]
     if st.get('review_req') != mt or (st.get('review_job') not in jobs() and idle(rvd) and not fresh(rv, st) and time.time() - st.get('review_t', 0) > 120):
         who = next((k for k in [rvd] + list(TEAMS['reviewer']) if idle(k)), None)   # тот же Ревьюер (помнит прошлый круг) или свободный
@@ -1539,6 +1602,7 @@ def run_job(msg, post):
     if not msg.get('film') and fix_film(desk, msg.get('text')): msg['film'] = fix_film(desk, msg.get('text'))
     if desk not in DESKS: return post({'id': msg['id'], 'desk': desk, 'role': 'bot', 'text': '⚠️ Нет такого сотрудника.', 'final': True})
     nm, dept, cwd, _, chrome = DESKS[desk]
+    solo = desk in TEAMS['animator'] and bool(msg.get('film')) and pipeline.is_solo(os.path.join(DRAFTS, msg['film'])); chrome = chrome or solo   # ведёт ролик целиком: голоса пишет сам — нужен Chrome
     os.makedirs(cwd, exist_ok=True); os.makedirs(LOGS, exist_ok=True)
     sid, fresh = msg.get('sid'), ''                                     # продолжение после лимита — та самая сессия
     if not sid:
@@ -1554,7 +1618,7 @@ def run_job(msg, post):
     if fresh: note += brief(desk, msg.get('film') or (desk_film(desk) if dept in STUDIO_DEPTS else ''))
     exe = shutil.which('claude') or os.path.expanduser('~/.local/bin/claude')
     cmd = [exe, '-p', msg['text'], '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto',
-           '--append-system-prompt', system_prompt(desk) + note, '--disallowedTools', *(DENY + ([] if chrome else ['mcp__claude-in-chrome__*']))]
+           '--append-system-prompt', system_prompt(desk) + ('\n\n' + SOLO_RULES + VOICE_RULES if solo else '') + note, '--disallowedTools', *(DENY + ([] if chrome else ['mcp__claude-in-chrome__*']))]
     cmd += ['--chrome'] if chrome else ['--no-chrome']
     if cwd != V and dept in STUDIO_DEPTS: cmd += ['--add-dir', V]
     if desk in MODELS: cmd += ['--model', MODELS[desk][0], '--effort', MODELS[desk][1]]
@@ -1914,6 +1978,9 @@ def dispatch(m, post):
         if own in DESKS and own != m.get('desk'): m = dict(m, desk=own)  # правку — тому, кто делал это улучшение
     cp = m.get('desk') == 'cover' and re.match(r'\s*Беру (\d)\s*\((stickmen/(?:longs|drafts)/[\w.-]+/cover)\)', m.get('text') or '')
     if cp: return cover_pick(cp, post)                                  # кнопка «Выбрать N» в карточке лонга — копируем сами, без Claude
+    if not LAPNODE and m.get('kind') == 'take' and m.get('desk') in TEAMS['voice'] and pipeline.solo_fit(m.get('film')):   # «Берём в работу» → не Озвучке, а одному Аниматору целиком
+        solo_mark(m['film'])
+        return post({'id': m['id'], 'desk': m['desk'], 'role': 'bot', 'final': True, 'film': m['film'], 'text': f'🎬 «{pipeline.title_of(os.path.join(DRAFTS, m["film"]))}» целиком ведёт один Аниматор: голоса, сцена, проверка. Возьмёт первый свободный.'})
     if m.get('rq'): return render_cmd(m, post)                          # рендер — сразу, без Claude
     desk = m.get('desk')
     if held(desk) and (m.get('kind') or m.get('role') != 'user'):     # стол на паузе: задачи офиса откладываем (твои сообщения в чат — идут)
