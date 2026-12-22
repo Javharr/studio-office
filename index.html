@@ -412,13 +412,13 @@ const DEPTS = [
     agents: [{ id: 'writer', name: 'Сценарист', seat: [246, 48], hair: '#6b3f22', shirt: '#ff7a45' },
              { id: 'pm', name: 'ПМ', seat: [296, 48], hair: '#20242c', shirt: '#e5484d' },
              { id: 'cover', name: 'Художник обложек', map: 'Обложки', seat: [346, 48], hair: '#7a3b8f', shirt: '#ffd23f' },
-             { id: 'voice', name: 'Озвучка', seat: [246, 91], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [296, 91], hair: '#d9a066', shirt: '#5b6cf6' },
-             { id: 'animator', name: 'Аниматор', seat: [246, 134], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [296, 134], hair: '#2b2b2b', shirt: '#e0457b' },
-             { id: 'animator3', name: 'Аниматор 3', map: 'Аним. 3', seat: [346, 134], hair: '#9b5a2b', shirt: '#7cb342' },
-             { id: 'reviewer', name: 'Ревьюер', seat: [246, 177], hair: '#3d2b1f', shirt: '#f2c94c' }, { id: 'reviewer2', name: 'Ревьюер 2', map: 'Ревь. 2', seat: [296, 177], hair: '#a0522d', shirt: '#e0b030' },
-             { id: 'reviewer3', name: 'Ревьюер 3', map: 'Ревь. 3', seat: [346, 177], hair: '#1f1f1f', shirt: '#c9a227' },
-             { id: 'editor', name: 'Монтажёр', seat: [246, 220], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [296, 220], hair: '#7a4a2a', shirt: '#d9a521' },
-             { id: 'editor3', name: 'Монтажёр 3', map: 'Монт. 3', seat: [346, 220], hair: '#2b2b2b', shirt: '#4fb38a' },
+             { id: 'voice', name: 'Озвучка', seat: [346, 148], hair: '#2b2b2b', shirt: '#8a5cf6' }, { id: 'voice2', name: 'Озвучка 2', map: 'Озв. 2', seat: [246, 198], hair: '#d9a066', shirt: '#5b6cf6' },
+             { id: 'animator', name: 'Аниматор', seat: [246, 98], hair: '#5a3a22', shirt: '#2f7cf6' }, { id: 'animator2', name: 'Аниматор 2', map: 'Аним. 2', seat: [296, 98], hair: '#2b2b2b', shirt: '#e0457b' },
+             { id: 'animator3', name: 'Аниматор 3', map: 'Аним. 3', seat: [346, 98], hair: '#9b5a2b', shirt: '#7cb342' },
+             { id: 'reviewer', name: 'Ревьюер', seat: [246, 148], hair: '#3d2b1f', shirt: '#f2c94c' }, { id: 'reviewer2', name: 'Ревьюер 2', map: 'Ревь. 2', seat: [296, 198], hair: '#a0522d', shirt: '#e0b030' },
+             { id: 'reviewer3', name: 'Ревьюер 3', map: 'Ревь. 3', seat: [346, 198], hair: '#1f1f1f', shirt: '#c9a227' },
+             { id: 'editor', name: 'Монтажёр', seat: [296, 148], hair: '#c9772d', shirt: '#22b8a5' }, { id: 'editor2', name: 'Монтажёр 2', map: 'Монт. 2', seat: [246, 238], hair: '#7a4a2a', shirt: '#d9a521' },
+             { id: 'editor3', name: 'Монтажёр 3', map: 'Монт. 3', seat: [296, 238], hair: '#2b2b2b', shirt: '#4fb38a' },
              { id: 'designer', name: '3D-дизайнер', map: '3D-диз.', seat: [46, 214], hair: '#4a2c1a', shirt: '#ff5a8a' },       // сидят в «Мастерской 3D», чат — в Студии
              { id: 'designer2', name: '3D-дизайнер 2', map: '3D-диз. 2', seat: [100, 214], hair: '#2b2b2b', shirt: '#ff9a3c' }] },
   { id: 'kitchen', name: 'Мастерская 3D', room: [8, 128, 136, 120], label: [54, 134], door: { x: 144, y: 188, side: 'r' },   // 3D-дизайнеры (улучшают инструменты и библиотеку); тут же кофе
@@ -452,6 +452,16 @@ const THREADS = [
   { id: 'work', title: 'Работа', quick: ['Составь тест-кейсы для ', 'Оформи протокол тестирования', 'Чек-лист для '] },
 ];
 const AG = {}; DEPTS.forEach(d => d.agents.forEach(a => { AG[a.id] = a; a.dept = d; a.st = 'idle'; a.think = ''; }));
+// 2026-12-22: шорт целиком ведёт один Аниматор — эти столы больше не сидят в офисе. Стол сам появляется, пока он работает или ждёт ответа (лонги, старые ролики), и снова уходит.
+const REST = ['voice', 'voice2', 'reviewer2', 'reviewer3', 'editor2', 'editor3', 'scout'];
+DEPTS.forEach(d => d.all = d.agents);
+function seatStaff() {                                                 // true — состав изменился, карту надо перерисовать
+  let ch = false;
+  Object.values(AG).forEach(a => { const c = (S && S.chat && S.chat[a.id]) || {}, hid = REST.includes(a.id) && !(a.st === 'work' || a.st === 'wait' || c.asks || c.busy || a.walking || to === a.id);
+    if (!!a.hid !== hid) { a.hid = hid; ch = true; } });
+  if (ch) DEPTS.forEach(d => d.agents = d.all.filter(a => !a.hid));
+  return ch;
+}
 AG.designer.dept = AG.designer2.dept = DEPTS.find(d => d.id === 'kitchen');   // ходят через дверь Мастерской (чат — в Студии)
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -526,6 +536,9 @@ function drawBuffer() {
   DEPTS.find(d => d.id === 'studio').agents.forEach(({ seat: [sx, sy] }) => { const x = sx - 17, y = sy - 22;
     desk(x, y, 34, 14); monitor(x + 2, y + 1, 1); monitor(x + 21, y + 2); keyboard(x + 11, y + 10); chair(sx, sy + 6); });
   r(b, 226, 11, 40, 10, '#1d2030'); r(b, 228, 13, 36, 6, '#244a6b'); for (let i = 0; i < 4; i++) r(b, 231 + i * 8, 15, 5, 2, '#5ee38f');
+  if (!['voice2', 'reviewer2', 'reviewer3', 'editor2', 'editor3'].some(k => !AG[k].hid)) {   // на месте убранных столов — диванная
+    rug(244, 186, 104, 52, '#2b3a5c', '#3b5079', '#c9a24a'); sofa(258, 190, 76, 14, '#ff7a45', '#c95a2c'); sofa(250, 208, 14, 24, '#2f7cf6', '#2059b8'); sofa(328, 208, 14, 24, '#2f7cf6', '#2059b8');
+    desk(282, 212, 28, 12); plant(232, 200); plant(360, 200); }
   DEVICES.forEach(dv => { rack(dv.x - 7, dv.y); rack(dv.x - 7 + 15, dv.y); }); plant(368, 16);
   r(b, 330, 11, 22, 9, '#3a3f55'); r(b, 332, 13, 18, 5, '#ffcf4a'); plant(224, 286); plant(368, 286);
   // мастерская 3D: стойка с кофемашиной, холодильник, стенд с моделью, диван, кулер; столы дизайнеров рисует цикл студии
@@ -579,7 +592,7 @@ function along(p, u) {
   for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const k = seg[i] ? Math.min(1, d / seg[i]) : 1; return [p[i][0] + (p[i + 1][0] - p[i][0]) * k, p[i][1] + (p[i + 1][1] - p[i][1]) * k]; } d -= seg[i]; }
 }
 const walks = []; let walk = null; const SPEED = 26;
-function queueWalk(from, target, carry) { if (AG[from] && (target === 'coffee' || AG[target]) && walks.length < 4) walks.push({ from, target, carry }); }
+function queueWalk(from, target, carry) { if (AG[from] && !AG[from].hid && (target === 'coffee' || (AG[target] && !AG[target].hid)) && walks.length < 4) walks.push({ from, target, carry }); }
 function frame(ts) {
   if (!walk && walks.length && !reduce) { walk = walks.shift(); walk.path = route(AG[walk.from], walk.target); walk.len = walk.path.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - walk.path[i][0], q[1] - walk.path[i][1]), 0); walk.phase = 'out'; walk.t0 = ts; AG[walk.from].walking = walk.carry; people(); }
   if (walk) {
@@ -590,7 +603,7 @@ function frame(ts) {
       else { AG[walk.from].walking = ''; walk = null; people(); } }
   }
   g.drawImage(bg, 0, 0);
-  Object.values(AG).forEach(a => { if (walk && walk.from === a.id) return; person(a.seat[0], a.seat[1], a, ts, false, false); });
+  Object.values(AG).forEach(a => { if (a.hid || (walk && walk.from === a.id)) return; person(a.seat[0], a.seat[1], a, ts, false, false); });
   if (walk) {
     const a = AG[walk.from], u = walk.phase === 'give' ? 1 : Math.min(1, (ts - walk.t0) / (walk.len * SPEED)), p = along(walk.path, u);
     g.globalAlpha = .55; g.strokeStyle = '#ffcf4a'; g.lineWidth = 1.5; g.setLineDash([3, 5]); g.beginPath();
@@ -604,7 +617,7 @@ function frame(ts) {
 }
 setInterval(() => {                                       // idle people sometimes go for coffee (only when nothing real is happening)
   if (walk || walks.length || document.hidden) return;
-  const idle = Object.values(AG).filter(a => a.st === 'idle' && a.dept.id !== 'lobby');
+  const idle = Object.values(AG).filter(a => !a.hid && a.st === 'idle' && a.dept.id !== 'lobby');
   if (idle.length && Math.random() < .35) queueWalk(idle[Math.floor(Math.random() * idle.length)].id, 'coffee', 'иду за кофе ☕');
 }, 25000);
 
@@ -633,6 +646,7 @@ function place(a, p) { const w = document.getElementById('who-' + a.id), t = doc
 function people() {
   const map = document.getElementById('map'); map.querySelectorAll('.who, .think').forEach(e => e.remove());
   Object.values(AG).forEach(a => {
+    if (a.hid) return;
     const w = document.createElement('div'); w.className = 'who'; w.id = 'who-' + a.id; w.textContent = a.map || a.name;
     const t = document.createElement('div'); t.id = 'th-' + a.id; const walking = !!a.walking;
     const zzz = !walking && a.st === 'idle' && !a.think;
@@ -813,8 +827,8 @@ function chips() {
 function strip() {
   document.getElementById('strip').innerHTML = THREADS.map(t => { const d = DEPTS.find(x => x.id === t.id);
     const img = t.id === 'lobby' ? avatar(AG.secretary) : groupAvatar(d).toDataURL();
-    const last = Math.max(0, ...Object.entries((S && S.chat) || {}).filter(([k]) => (d.agents.some(a => a.id === k) || d.lead === k)).map(([, c]) => c.last_t || 0));
-    const asks = Object.entries((S && S.chat) || {}).filter(([k]) => d.agents.some(a => a.id === k) || d.lead === k).reduce((s, [, c]) => s + (c.asks || 0), 0);
+    const last = Math.max(0, ...Object.entries((S && S.chat) || {}).filter(([k]) => (d.all.some(a => a.id === k) || d.lead === k)).map(([, c]) => c.last_t || 0));
+    const asks = Object.entries((S && S.chat) || {}).filter(([k]) => d.all.some(a => a.id === k) || d.lead === k).reduce((s, [, c]) => s + (c.asks || 0), 0);
     const badge = asks || (t.id !== thread && last > (seen[t.id] || 0) ? '•' : '');
     return `<button class="th ${thread === t.id ? 'on' : ''}" data-th="${t.id}"><img src="${img}" alt=""><span>${t.title}</span>${badge ? `<i class="badge">${badge}</i>` : ''}</button>`; }).join('');
   document.querySelectorAll('[data-th]').forEach(b => b.onclick = () => openThread(b.dataset.th));
@@ -1120,9 +1134,10 @@ function toast(text, th) { document.querySelectorAll('.toast').forEach(e => e.re
 function apply() {
   const D = S.desks || {};
   Object.values(AG).forEach(a => { const d = D[a.id]; if (!d) return; a.st = d.status || 'idle'; a.think = d.status === 'wait' ? short(d.task) : d.status === 'work' ? short(d.task || 'работаю…') : short(d.task); });
+  if (seatStaff()) { drawBuffer(); chips(); strip(); }
   const ev = S.events || [], fresh = ev.filter(e => e.t > lastEvent);
   if (lastEvent) fresh.forEach(e => { if (e.kind === 'handoff' && e.desk && e.to) queueWalk(e.desk, e.to, 'несу задачу → ' + deskName(e.to));
-    if (e.kind === 'done' || e.kind === 'handoff') { const dep = (DEPTS.find(d => d.agents.some(a => a.id === e.desk)) || {}).id; if (dep !== thread || view !== 'office') toast(e.text, dep); } });
+    if (e.kind === 'done' || e.kind === 'handoff') { const dep = (DEPTS.find(d => d.all.some(a => a.id === e.desk)) || {}).id; if (dep !== thread || view !== 'office') toast(e.text, dep); } });
   if (ev.length) { lastEvent = Math.max(lastEvent, ...ev.map(e => e.t)); LS.set('office_lastev', lastEvent); }
   const work = Object.values(D).filter(d => d.status === 'work').length, wait = Object.values(D).filter(d => d.status === 'wait').length;
   document.getElementById('status').innerHTML = `<span><i class="dot work"></i>${work} работают</span><span><i class="dot wait"></i>${wait} ждут тебя</span>`;
@@ -1373,7 +1388,7 @@ async function load(again) {
 }
 cv.addEventListener('click', e => {
   const rc = cv.getBoundingClientRect(), x = (e.clientX - rc.left) / rc.width * 384, y = (e.clientY - rc.top) / rc.height * 384;
-  const p = Object.values(AG).find(a => Math.hypot(a.seat[0] - x, a.seat[1] - y + 4) < 14);
+  const p = Object.values(AG).find(a => !a.hid && Math.hypot(a.seat[0] - x, a.seat[1] - y + 4) < 14);
   if (p) { if (p.id === 'pm') { openThread('studio', 'pm'); return; } openThread(p.dept.id, p.dept.agents.length > 1 ? p.id : 'all'); return; }
   const d = DEPTS.find(q => { const [rx, ry, w, h] = q.room; return x >= rx && x <= rx + w && y >= ry && y <= ry + h; }); if (d) openThread(d.id === 'kitchen' ? 'studio' : d.id);
 });
@@ -1384,7 +1399,7 @@ if (/tgWebApp/.test(location.hash) || LS.get('tgapp', 0) > Date.now() - 6e5) { c
     try { tg.ready(); tg.expand(); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
       tg.setHeaderColor && tg.setHeaderColor(bg); tg.setBackgroundColor && tg.setBackgroundColor(bg); tg.setBottomBarColor && tg.setBottomBarColor(bg); } catch (e) {}
     setView('films'); }; document.head.appendChild(sc); }
-drawBuffer(); people(); chips(); strip(); load().then(() => { chips(); loadChat(true); });
+seatStaff(); drawBuffer(); people(); chips(); strip(); load().then(() => { chips(); loadChat(true); });
 setInterval(() => { if (!document.hidden) load(); }, 5000); setInterval(() => { if (!document.hidden) loadChat(); }, 3000);   // скрытая вкладка не качает
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadChat(); } });
 requestAnimationFrame(frame);
